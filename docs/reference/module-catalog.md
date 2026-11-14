@@ -2,7 +2,7 @@
 title: Module Catalog
 ---
 
-Catalog of all 25 Kreiscraft modules: purpose, dependencies, services, and events.
+Catalog of all 26 Kreiscraft modules: purpose, dependencies, services, and events.
 
 ---
 
@@ -19,6 +19,7 @@ Catalog of all 25 Kreiscraft modules: purpose, dependencies, services, and event
 | `clickthrough` | `de.kreiscraft.modules.clickthrough` | stable | none | — | Lets players open containers and Ender Chests through wall signs and filled item frames; toggled through always-available player preferences. |
 | `combat` | `de.kreiscraft.modules.combat` | stable | none | combat | Tags players as in combat on damage; optionally removes elytra while tagged; combat display follows a player preference with a module default. |
 | `effects` | `de.kreiscraft.modules.effects` | stable | none | effects | Lets players report, toggle, and choose a personal particle trail emitted on a configurable schedule (default 5 ticks) independent of movement; state and particle persist as player preferences. |
+| `dragon-egg` | `de.kreiscraft.modules.dragonegg` | implemented | none | — | Glowing tracking compass, direct-carrier buffs, ender-chest restrictions and configurable offline return. |
 | `firework` | `de.kreiscraft.modules.firework` | stable | none | — | Registers a custom-model-data firework rocket crafting recipe. |
 | `invsee` | `de.kreiscraft.modules.invsee` | stable | none | invsee, enderchest | Allows admins to view (and optionally edit) another player's inventory or ender chest. |
 | `jail` | `de.kreiscraft.modules.jail` | stable | none | jail, kerker | Jails players at a configured jail location and restricts a configurable set of commands while jailed; `/jail` and `/kerker` also release already-jailed players. |
@@ -54,8 +55,28 @@ implementation is not live acceptance. See its [current scope and operator guide
 
 ## Per-Module Entries
 
-For command syntax and permissions, see [Commands and Permissions](/reference/commands-and-permissions/).
-For config keys and defaults, see [Configuration](/reference/configuration/).
+## `dragon-egg`
+
+**Package:** `de.kreiscraft.modules.dragonegg`
+
+**Depends on:** none
+
+**Default enabled:** true
+
+Craft a glowing tracking compass with one compass and one dragon head (shapeless). It tracks the
+first observed single egg through players, drops, placed blocks and nested containers. Right-click
+shows distance and seconds until the next ping above the hotbar, or the target dimension;
+unavailable targets make the compass spin.
+Ordinary compasses are unchanged, and later eggs never replace the tracked egg, even after destruction.
+
+Direct inventory possession grants Strength I and Haste II; cursor/nested possession grants no buffs.
+Every dragon egg is blocked from ender-chest insertion, including inside containers. Offline carriers'
+eggs return in a barrel at their logout location (or a nearby safe block), with broadcast/login notices.
+Ping interval and offline-drop delay are configurable, defaulting to **1 minute** and **24 real hours**.
+Tracking/compass/offline checks and buff scans run every 5 seconds; buffs last 10 seconds.
+
+See the [dragon egg guide](/reference/dragon-egg/) for configuration, recovery safeguards and live
+acceptance checks. Tracking state is Activity Data: do not delete `data/dragon-egg.yml` to repair an egg.
 
 ---
 

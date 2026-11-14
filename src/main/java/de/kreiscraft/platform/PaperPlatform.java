@@ -10,4 +10,10 @@ import org.bukkit.plugin.java.JavaPlugin;
  * mock and production code never touches static Bukkit state.
  */
 public record PaperPlatform(JavaPlugin plugin, Server server) {
+    /** Flushes and verifies a container against the caller's expected block, items and marker. */
+    public void saveAndVerifyContainer(org.bukkit.Location location, org.bukkit.NamespacedKey blockEntityType,
+            java.util.List<SlottedItem> expectedItems, org.bukkit.NamespacedKey markerKey,
+            String markerValue) throws java.io.IOException {
+        NmsContainerStorage.saveAndVerify(location, blockEntityType, expectedItems, markerKey, markerValue);
+    }
 }

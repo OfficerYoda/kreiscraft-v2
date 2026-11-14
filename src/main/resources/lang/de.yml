@@ -1,4 +1,13 @@
 prefix: "<gray>[<gold>Kreiscraft</gold>]</gray>"
+dragon-egg:
+  offline-drop: "<gray>Das <gold>Drachenei</gold> wurde in einem Fass bei <gold><x>, <y>, <z></gold> abgelegt</gray>."
+  offline-return: "<prefix> <red>Dein Drachenei wurde an deinem Abmeldeort abgelegt, weil du zu lange offline warst. Das Fass steht bei <x>, <y>, <z> (auf einem sicheren Nachbarblock, falls dein Abmeldeblock belegt war)."
+  return-recovering: "<red>Die Rückgabe deines Dracheneis wird wiederhergestellt. Bitte versuche es gleich erneut; kontaktiere einen Administrator, falls das Problem bestehen bleibt."
+  ender-chest-blocked: "<prefix> <red>Das Drachenei darf nicht in Endertruhen gelagert werden."
+  compass-name: "<gold>Drachenei-Kompass"
+  ping: "<gray><gold><distance></gold> Blöcke entfernt, <gold><seconds></gold> Sekunden bis zum nächsten Signal"
+  dimension: "<gray><dimension>, <seconds> Sekunden bis zum nächsten Signal"
+  unavailable: "<yellow>Der Standort des Dracheneis ist nicht verfügbar."
 core:
   reload:
     success: "<prefix> <green>Konfiguration neu geladen."
@@ -30,6 +39,7 @@ server-config:
     chat-format: "Chat-Format"
     clickthrough: "Click-throgh"
     combat: "Combat"
+    dragon-egg: "Drachenei"
     effects: "Effekte"
     firework: "Feuerwerk"
     invsee: "Inventaransicht"
@@ -83,6 +93,8 @@ server-config:
     combat-excluded-worlds: "Ausgenommene Welten"
     combat-default-display: "Combat-Anzeige"
     effects-default-particle: "Standard-Partikel"
+    dragon-egg-ping-interval: "Intervall der Drachenei-Ortung"
+    dragon-egg-offline-drop-delay: "Offline-Frist bis zur Ei-Rückgabe"
     effects-schedule: "Emissionsintervall"
     effects-count: "Effekt-Anzahl"
     effects-offset-x: "Effekt-Versatz X"
