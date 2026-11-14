@@ -1,11 +1,11 @@
 prefix: "<gray>[<gold>Kreiscraft</gold>]</gray>"
 dragon-egg:
-  offline-drop: "<prefix> <yellow>The dragon egg was returned in a barrel at <dimension> <x>, <y>, <z> because its carrier was offline for 24 hours."
-  offline-return: "<prefix> <red>Your dragon egg was dropped at your logout location because you were offline for 24 hours. The barrel is at <dimension> <x>, <y>, <z> (a nearby safe block if your logout block was occupied)."
+  offline-drop: "<gray>The <gold>dragon egg</gold> was returned in a barrel at <gold><x>, <y>, <z></gold></gray>."
+  offline-return: "<prefix> <red>Your dragon egg was dropped at your logout location because you were offline too long. The barrel is at <x>, <y>, <z> (a nearby safe block if your logout block was occupied)."
   return-recovering: "<red>Your dragon egg return is being recovered. Please try joining again shortly; contact an administrator if this persists."
-  ender-chest-blocked: "<prefix> <red>Dragon eggs cannot be stored in ender chests, even inside containers."
+  ender-chest-blocked: "<prefix> <red>The Dragon egg cannot be stored inside ender chests."
   compass-name: "<gold>Dragon Egg Compass"
-  ping: "<gray><distance> blocks away, <seconds> seconds till next ping"
+  ping: "<gray><gold><distance></gold> blocks away, <gold><seconds></gold> seconds till next ping"
   dimension: "<gray><dimension>, <seconds> seconds till next ping"
   unavailable: "<yellow>The dragon egg location is unavailable."
 core:

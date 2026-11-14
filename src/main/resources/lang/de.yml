@@ -1,11 +1,11 @@
 prefix: "<gray>[<gold>Kreiscraft</gold>]</gray>"
 dragon-egg:
-  offline-drop: "<prefix> <yellow>Das Drachenei wurde in einem Fass bei <dimension> <x>, <y>, <z> abgelegt, weil sein Träger 24 Stunden offline war."
-  offline-return: "<prefix> <red>Dein Drachenei wurde an deinem Abmeldeort abgelegt, weil du 24 Stunden offline warst. Das Fass steht bei <dimension> <x>, <y>, <z> (auf einem sicheren Nachbarblock, falls dein Abmeldeblock belegt war)."
+  offline-drop: "<gray>Das <gold>Drachenei</gold> wurde in einem Fass bei <gold><x>, <y>, <z></gold> abgelegt</gray>."
+  offline-return: "<prefix> <red>Dein Drachenei wurde an deinem Abmeldeort abgelegt, weil du zu lange offline warst. Das Fass steht bei <x>, <y>, <z> (auf einem sicheren Nachbarblock, falls dein Abmeldeblock belegt war)."
   return-recovering: "<red>Die Rückgabe deines Dracheneis wird wiederhergestellt. Bitte versuche es gleich erneut; kontaktiere einen Administrator, falls das Problem bestehen bleibt."
-  ender-chest-blocked: "<prefix> <red>Dracheneier dürfen nicht in Endertruhen gelagert werden, auch nicht in Behältern."
+  ender-chest-blocked: "<prefix> <red>Das Drachenei darf nicht in Endertruhen gelagert werden."
   compass-name: "<gold>Drachenei-Kompass"
-  ping: "<gray><distance> Blöcke entfernt, <seconds> Sekunden bis zum nächsten Signal"
+  ping: "<gray><gold><distance></gold> Blöcke entfernt, <gold><seconds></gold> Sekunden bis zum nächsten Signal"
   dimension: "<gray><dimension>, <seconds> Sekunden bis zum nächsten Signal"
   unavailable: "<yellow>Der Standort des Dracheneis ist nicht verfügbar."
 core:
