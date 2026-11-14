@@ -55,28 +55,9 @@ implementation is not live acceptance. See its [current scope and operator guide
 
 ## Per-Module Entries
 
-## `dragon-egg`
+For command syntax and permissions, see [Commands and Permissions](/reference/commands-and-permissions/).
 
-**Package:** `de.kreiscraft.modules.dragonegg`
-
-**Depends on:** none
-
-**Default enabled:** true
-
-Craft a glowing tracking compass with one compass and one dragon head (shapeless). It tracks the
-first observed single egg through players, drops, placed blocks and nested containers. Right-click
-shows distance and seconds until the next ping above the hotbar, or the target dimension;
-unavailable targets make the compass spin.
-Ordinary compasses are unchanged, and later eggs never replace the tracked egg, even after destruction.
-
-Direct inventory possession grants Strength I and Haste II; cursor/nested possession grants no buffs.
-Every dragon egg is blocked from ender-chest insertion, including inside containers. Offline carriers'
-eggs return in a barrel at their logout location (or a nearby safe block), with broadcast/login notices.
-Ping interval and offline-drop delay are configurable, defaulting to **1 minute** and **24 real hours**.
-Tracking/compass/offline checks and buff scans run every 5 seconds; buffs last 10 seconds.
-
-See the [dragon egg guide](/reference/dragon-egg/) for configuration, recovery safeguards and live
-acceptance checks. Tracking state is Activity Data: do not delete `data/dragon-egg.yml` to repair an egg.
+For config keys and defaults, see [Configuration](/reference/configuration/).
 
 ---
 
@@ -218,6 +199,20 @@ Tags players in combat when they deal or receive damage, keeping them tagged for
 ### Services published
 
 - `CombatService` — query and manipulate combat tag state for players.
+
+---
+
+## `dragon-egg`
+
+**Package:** `de.kreiscraft.modules.dragonegg`
+**Depends on:** none
+**Default enabled:** true
+
+### Description
+
+Craft a glowing tracking compass with one compass and one dragon head (shapeless). It tracks the first observed egg; right-click shows distance (or dimension) and the next-ping countdown above the hotbar. Later eggs never replace it, even after destruction. Direct inventory possession grants Strength I and Haste II; cursor/nested possession grants no buffs. All eggs are blocked from ender chests, including nested eggs. Offline carriers' eggs return in a barrel near their logout location, with broadcast/login notices.
+
+Tracking state is Activity Data in `data/dragon-egg.yml`; do not delete it to repair an egg. Timing settings are listed in [Configuration](/reference/configuration/#dragon-egg).
 
 ---
 

@@ -48,15 +48,6 @@ On first start, `YamlConfigService` copies `config.yml` from the JAR into the da
 
 Data files (subclasses of `DataFile<T>`) are module-managed YAML files stored under `plugins/Kreiscraft/data/`. They are loaded on demand, flushed on each auto-save tick, and are not part of the main `config.yml`. Player preferences are the exception: `data/settings.yml` is owned by the always-available `PlayerPreferencesService` published by the composition root, not by a module, so a player's language, click-through, combat display, effects, and TPS bar preferences persist even when the settings GUI or the consuming module is disabled.
 
-Dragon egg tracking ships enabled via `modules.dragon-egg.enabled: true` (restart-only).
-`modules.dragon-egg.ping-interval` defaults to `1m`; `modules.dragon-egg.offline-drop-delay`
-defaults to `24h`. Both are GUI-exposed, hot-reloadable durations (1 second through 365 days).
-Ping changes affect subsequent samples; drop-delay changes apply to new deadlines, not existing ones.
-Polling runs every 5 seconds, so a due ping or offline return can be processed up to 5 seconds late.
-`data/dragon-egg.yml` holds the single egg identity, custody, last known position and last ping
-position/timestamp as Activity Data. Unknown/destroyed eggs report unavailable; no replacement egg
-is automatically selected. See the [dragon egg guide](/reference/dragon-egg/).
-
 ---
 
 ## Core Settings
@@ -290,6 +281,17 @@ marked **restart-only**. The admin API key remains YAML-only and is never shown 
 | `disable-elytra` | boolean | `true` | Whether elytra use is disabled during combat. While tagged, a worn elytra is removed and returned to the inventory (or dropped, glowing and owner-protected, when there is no space). |
 | `excluded-worlds` | List\<String\> | `["Lobby"]` | World names where combat tagging is disabled. |
 | `default-display` | CombatDisplay | `ACTIONBAR` | Default UI element for showing combat status. Values: `CHAT`, `ACTIONBAR`, `TITLE`. Per-player setting can override this via the settings GUI. |
+
+---
+
+### `dragon-egg`
+
+| Key (relative to `modules.dragon-egg`) | Type | Default | Description |
+|---|---|---|---|
+| `ping-interval` | Duration | `1m` | How often the tracking compass samples the egg's location. |
+| `offline-drop-delay` | Duration | `24h` | Elapsed time, including downtime, before an offline carrier's egg returns in a barrel near their logout location. |
+
+Both durations are editable in `/settings admin` and hot-reloadable; valid values range from 1 second to 365 days. Ping changes affect subsequent samples; drop-delay changes apply only to new deadlines. Checks run every 5 seconds, so processing may be up to 5 seconds late.
 
 ---
 

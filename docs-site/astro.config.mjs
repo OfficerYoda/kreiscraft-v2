@@ -41,7 +41,6 @@ export default defineConfig({
           label: 'Reference',
           items: [
             { label: 'Module Catalog', link: 'reference/module-catalog' },
-            { label: 'Dragon Egg', link: 'reference/dragon-egg' },
             { label: 'Commands and Permissions', link: 'reference/commands-and-permissions' },
             { label: 'Configuration', link: 'reference/configuration' },
             { label: 'HTTP and WebSocket API', link: 'reference/http-api' },
