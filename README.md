@@ -1,10 +1,10 @@
 # Kreiscraft
 
-A combined Paper 26.x plugin for the kreiscraft.de Minecraft server — a single JAR that replaces several standalone plugins with 25 opt-in feature modules and an embedded HTTP + WebSocket API for the web frontend.
+A combined Paper 26.x plugin for the kreiscraft.de Minecraft server — a single JAR that replaces several standalone plugins with 26 opt-in feature modules and an embedded HTTP + WebSocket API for the web frontend.
 
 ## Highlights
 
-- **Runtime module system.** 25 opt-in feature modules toggled from `config.yml`. Startup uses topological sorting on declared dependencies.
+- **Runtime module system.** 26 opt-in feature modules toggled from `config.yml`. Startup uses topological sorting on declared dependencies.
 - **Modern Paper APIs.** Brigadier commands via `LifecycleEvents.COMMANDS`, Adventure + MiniMessage everywhere, no legacy `CommandExecutor` / `§`-code strings.
 - **Clean lifecycle.** Every module registers through a `ModuleContext` dependency bag; teardown is tracked so `disable()` cleans up listeners, commands, scheduled tasks, and GUIs.
 - **Config vs. state.** Admin-managed settings live in `config.yml`; runtime state lives in dirty-tracked `DataFile<T>` YAMLs under `data/` with periodic auto-save.
@@ -69,7 +69,7 @@ src/main/java/de/kreiscraft/
 | `combat` | Combat tag and elytra-block during combat, with a per-player display preference (module default when unset) |
 | `effects` | `/effects` — player-toggled particle trails |
 | `firework` | Custom firework rocket crafting recipe with configurable custom model data |
-| `dragon-egg` | Compass + dragon head tracks the single gameplay egg with two-minute pings |
+| `dragon-egg` | Compass + dragon head tracks the single gameplay egg with one-minute pings |
 | `invsee` | `/invsee` and `/enderchest` (`/ec`) — inspect online and offline players' inventories |
 | `jail` | `/jail` and `/kerker` — teleport-based jail toggle with an operator-owned location set by `/setjail` and configurable blocked commands |
 | `positions` | Named waypoint system with InvUI GUI; `/positions` (`/pos`) with persistent per-player storage |
