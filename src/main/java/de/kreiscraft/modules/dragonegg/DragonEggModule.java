@@ -60,11 +60,11 @@ public final class DragonEggModule implements Module {
             throw new ModuleException("failed to restore online dragon egg carrier", e);
         }
         var buffs = new DragonEggBuffs(tracker);
-        buffsTask = ctx.scheduler().runRepeating(Duration.ofMillis(50), Duration.ofMillis(50),
+        buffsTask = ctx.scheduler().runRepeating(Duration.ofSeconds(5), Duration.ofSeconds(5),
                 () -> server.getOnlinePlayers().forEach(buffs::update));
         ctx.services().publish(DragonEggTracker.class, tracker);
         server.addRecipe(compass.recipe());
-        task = ctx.scheduler().runRepeating(Duration.ZERO, Duration.ofSeconds(1), () -> {
+        task = ctx.scheduler().runRepeating(Duration.ofSeconds(5), Duration.ofSeconds(5), () -> {
             try {
                 processOfflineReturn();
             } finally {

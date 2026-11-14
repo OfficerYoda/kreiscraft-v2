@@ -7,7 +7,7 @@ import org.spongepowered.configurate.objectmapping.ConfigSerializable;
 @ConfigSerializable
 public record DragonEggConfig(Duration pingInterval, Duration offlineDropDelay) {
     public DragonEggConfig {
-        pingInterval = timing(pingInterval, Duration.ofMinutes(2));
+        pingInterval = timing(pingInterval, Duration.ofMinutes(1));
         offlineDropDelay = timing(offlineDropDelay, Duration.ofHours(24));
     }
 

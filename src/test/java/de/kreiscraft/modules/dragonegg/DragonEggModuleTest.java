@@ -49,8 +49,10 @@ class DragonEggModuleTest {
                     new ItemStack(Material.DRAGON_EGG));
             server.getPluginManager().callEvent(creative);
             player.getInventory().setItem(0, creative.getCursor());
-            scheduler.advance(Duration.ofSeconds(1));
-            scheduler.advance(Duration.ofMillis(50));
+            scheduler.advance(Duration.ofMillis(4_999));
+            assertThat(player.getActivePotionEffects()).isEmpty();
+            assertThat(services.get(DragonEggTracker.class).ping()).isEmpty();
+            scheduler.advance(Duration.ofMillis(1));
             assertThat(player.hasPotionEffect(PotionEffectType.STRENGTH)).isTrue();
             assertThat(player.hasPotionEffect(PotionEffectType.HASTE)).isTrue();
             var tracker = services.get(DragonEggTracker.class);
@@ -60,12 +62,14 @@ class DragonEggModuleTest {
             var data = captured.getValue();
             data.update(state -> state.sampledAt = System.currentTimeMillis() - 5_000);
             player.teleport(new org.bukkit.Location(player.getWorld(), 100, 70, 0));
-            scheduler.advance(Duration.ofSeconds(1));
+            scheduler.advance(Duration.ofMillis(4_999));
+            assertThat(tracker.ping().orElseThrow().position()).isEqualTo(first.position());
+            scheduler.advance(Duration.ofMillis(1));
             assertThat(tracker.ping().orElseThrow().position()).isEqualTo(first.position());
             node.node("ping-interval").set("1s");
             node.node("offline-drop-delay").set("40s");
             module.onConfigReload(node);
-            scheduler.advance(Duration.ofSeconds(1));
+            scheduler.advance(Duration.ofSeconds(5));
             assertThat(tracker.ping().orElseThrow().position().x()).isEqualTo(100);
             long before = System.currentTimeMillis();
             server.getPluginManager().callEvent(new org.bukkit.event.player.PlayerQuitEvent(player,
@@ -115,7 +119,9 @@ class DragonEggModuleTest {
                     .thenThrow(new java.io.IOException("unreadable"));
             var viewer = server.addPlayer();
             viewer.getInventory().setItem(0, server.getRecipe(DragonEggCompass.KEY).getResult());
-            org.assertj.core.api.Assertions.assertThatThrownBy(() -> scheduler.advance(Duration.ofSeconds(1)))
+            scheduler.advance(Duration.ofMillis(4_999));
+            org.mockito.Mockito.verifyNoInteractions(editor);
+            org.assertj.core.api.Assertions.assertThatThrownBy(() -> scheduler.advance(Duration.ofMillis(1)))
                     .isInstanceOf(de.kreiscraft.core.module.ModuleException.class);
             assertThat(tracker.ping()).isPresent();
             var meta = (org.bukkit.inventory.meta.CompassMeta) viewer.getInventory().getItem(0).getItemMeta();
@@ -146,31 +152,31 @@ class DragonEggModuleTest {
             player.getInventory().setItem(0, new ItemStack(Material.DRAGON_EGG));
             module.enable(new ModuleContext(plugin, BasicConfigurationNode.root(), mock(MessageService.class),
                     services, scheduler, mock(CommandRegistrar.class), events));
-            scheduler.advance(Duration.ofMillis(50));
+            scheduler.advance(Duration.ofSeconds(5));
             assertThat(player.getPotionEffect(PotionEffectType.STRENGTH).getAmplifier()).isZero();
             assertThat(player.getPotionEffect(PotionEffectType.HASTE).getAmplifier()).isEqualTo(1);
             var egg = player.getInventory().getItem(0);
             player.disconnect();
-            scheduler.advance(Duration.ofSeconds(1));
-            server.getScheduler().performTicks(10);
+            scheduler.advance(Duration.ofSeconds(5));
+            server.getScheduler().performTicks(200);
             player.tick();
             assertThat(player.getActivePotionEffects()).isEmpty();
             var login = server.addPlayer();
             login.getInventory().setItem(0, egg);
-            scheduler.advance(Duration.ofMillis(50));
+            scheduler.advance(Duration.ofSeconds(5));
             assertThat(login.hasPotionEffect(PotionEffectType.HASTE)).isTrue();
             login.setHealth(0);
-            scheduler.advance(Duration.ofMillis(50));
-            server.getScheduler().performTicks(10);
+            scheduler.advance(Duration.ofSeconds(5));
+            server.getScheduler().performTicks(200);
             login.tick();
-            scheduler.advance(Duration.ofMillis(50));
+            scheduler.advance(Duration.ofSeconds(5));
             assertThat(login.getActivePotionEffects()).isEmpty();
             var survivor = server.addPlayer();
             survivor.getInventory().setItem(0, egg);
-            scheduler.advance(Duration.ofMillis(50));
+            scheduler.advance(Duration.ofSeconds(5));
             assertThat(survivor.hasPotionEffect(PotionEffectType.HASTE)).isTrue();
             module.disable();
-            server.getScheduler().performTicks(10);
+            server.getScheduler().performTicks(200);
             survivor.tick();
             scheduler.advance(Duration.ofSeconds(2));
             assertThat(survivor.getActivePotionEffects()).isEmpty();

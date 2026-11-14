@@ -5,9 +5,9 @@ dragon-egg:
   return-recovering: "<red>Die Rückgabe deines Dracheneis wird wiederhergestellt. Bitte versuche es gleich erneut; kontaktiere einen Administrator, falls das Problem bestehen bleibt."
   ender-chest-blocked: "<prefix> <red>Dracheneier dürfen nicht in Endertruhen gelagert werden, auch nicht in Behältern."
   compass-name: "<gold>Drachenei-Kompass"
-  ping: "<prefix> <gray>Letztes Ei-Signal: <gold><distance></gold> Blöcke entfernt, vor <gold><seconds></gold> Sekunden."
-  dimension: "<prefix> <gray>Letztes Ei-Signal: <gold><dimension></gold>, vor <gold><seconds></gold> Sekunden."
-  unavailable: "<prefix> <yellow>Der Standort des Dracheneis ist nicht verfügbar."
+  ping: "<gray><distance> Blöcke entfernt, <seconds> Sekunden bis zum nächsten Signal"
+  dimension: "<gray><dimension>, <seconds> Sekunden bis zum nächsten Signal"
+  unavailable: "<yellow>Der Standort des Dracheneis ist nicht verfügbar."
 core:
   reload:
     success: "<prefix> <green>Konfiguration neu geladen."

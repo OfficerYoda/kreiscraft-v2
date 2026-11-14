@@ -69,18 +69,20 @@ public final class DragonEggCompass {
         update(item);
         var ping = tracker.ping();
         if (ping.isEmpty()) {
-            messages.send(player, "dragon-egg.unavailable");
+            player.sendActionBar(messages.renderFor(player, "dragon-egg.unavailable"));
             return;
         }
         var target = ping.orElseThrow();
-        long seconds = Math.max(0, now.getAsLong() - target.sampledAt()) / 1000;
+        long elapsed = Math.max(0, now.getAsLong() - target.sampledAt());
+        long remaining = Math.max(0, tracker.pingInterval().toMillis() - elapsed);
+        long seconds = (remaining + 999) / 1000;
         if (!target.position().world().equals(player.getWorld().getUID().toString())) {
-            messages.send(player, "dragon-egg.dimension", "dimension", target.position().dimension(), "seconds",
-                    seconds);
+            player.sendActionBar(messages.renderFor(player, "dragon-egg.dimension", "dimension",
+                    target.position().dimension(), "seconds", seconds));
         } else {
-            messages.send(player, "dragon-egg.ping", "distance",
+            player.sendActionBar(messages.renderFor(player, "dragon-egg.ping", "distance",
                     Math.round(player.getLocation().distance(target.position().location(server))),
-                    "seconds", seconds);
+                    "seconds", seconds));
         }
     }
 

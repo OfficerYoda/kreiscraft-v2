@@ -7,7 +7,7 @@ import org.bukkit.potion.PotionEffectType;
 
 /**
  * Direct inventory only: never cursor, open inventories, or nested container contents. Call each
- * tick; stopping updates lets leases expire within 10 game ticks, including after login if saved
+ * five seconds; stopping updates lets leases expire within 200 game ticks, including after login if saved
  * while offline. No effect ownership guesses or destructive removal of vanilla hidden chains.
  */
 public final class DragonEggBuffs {
@@ -32,10 +32,11 @@ public final class DragonEggBuffs {
 
     private void apply(Player player, PotionEffectType type, int amplifier) {
         PotionEffect existing = player.getPotionEffect(type);
-        if (existing == null || existing.getAmplifier() < amplifier) {
-            // ponytail: expire within 10 ticks; never remove effects or overwrite equal/stronger ones.
+        if (existing == null || existing.getAmplifier() < amplifier
+                || (existing.getAmplifier() == amplifier && !existing.isInfinite() && existing.getDuration() < 200)) {
+            // ponytail: renew ten-second leases; never downgrade stronger effects or shorten equal ones.
             // Vanilla retains weaker hidden effects; explicit removal would delete that chain too.
-            player.addPotionEffect(new PotionEffect(type, 10, amplifier, true, false, false));
+            player.addPotionEffect(new PotionEffect(type, 200, amplifier, true, false, false));
         }
     }
 }

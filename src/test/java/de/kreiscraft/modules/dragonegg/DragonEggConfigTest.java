@@ -11,9 +11,9 @@ import org.spongepowered.configurate.ConfigurationOptions;
 
 class DragonEggConfigTest {
     @Test
-    void missingSettingsRetainTwoMinuteAndTwentyFourHourDefaults() {
+    void missingSettingsRetainOneMinuteAndTwentyFourHourDefaults() {
         var config = new DragonEggConfig(null, null);
-        assertThat(config.pingInterval()).isEqualTo(Duration.ofMinutes(2));
+        assertThat(config.pingInterval()).isEqualTo(Duration.ofMinutes(1));
         assertThat(config.offlineDropDelay()).isEqualTo(Duration.ofHours(24));
     }
 

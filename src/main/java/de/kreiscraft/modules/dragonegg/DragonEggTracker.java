@@ -35,7 +35,7 @@ public final class DragonEggTracker {
     private final Supplier<Duration> pingInterval;
 
     public DragonEggTracker(Server server, DragonEggData data, LongSupplier now) {
-        this(server, data, now, () -> Duration.ofMinutes(2));
+        this(server, data, now, () -> Duration.ofMinutes(1));
     }
 
     public DragonEggTracker(Server server, DragonEggData data, LongSupplier now, Supplier<Duration> pingInterval) {
@@ -342,6 +342,10 @@ public final class DragonEggTracker {
         return state.kind == Custody.DESTROYED || state.position == null || state.sampledPosition == null
                 ? Optional.empty()
                 : Optional.of(new Ping(state.sampledPosition, state.sampledAt));
+    }
+
+    public Duration pingInterval() {
+        return pingInterval.get();
     }
 
     @ConfigSerializable

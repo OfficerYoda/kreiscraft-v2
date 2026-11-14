@@ -91,7 +91,7 @@ modules:
     force: true
   dragon-egg:
     enabled: true
-    ping-interval: 2m
+    ping-interval: 1m
     offline-drop-delay: 24h
   firework:
     enabled: false

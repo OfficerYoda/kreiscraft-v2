@@ -50,6 +50,37 @@ class DragonEggBuffsTest {
         buffs.update(player);
         assertThat(player.getPotionEffect(PotionEffectType.STRENGTH).getAmplifier()).isZero();
         assertThat(player.getPotionEffect(PotionEffectType.HASTE).getAmplifier()).isEqualTo(1);
+        assertThat(player.getPotionEffect(PotionEffectType.STRENGTH).getDuration()).isEqualTo(200);
+        assertThat(player.getPotionEffect(PotionEffectType.HASTE).getDuration()).isEqualTo(200);
+    }
+
+    @Test
+    void fiveSecondRefreshRenewsTenSecondEffectsWithoutAnExpiryGap() {
+        var player = server.addPlayer();
+        var egg = new ItemStack(Material.DRAGON_EGG);
+        tracker.claim(egg);
+        player.getInventory().setItem(0, egg);
+        buffs.update(player);
+        server.getScheduler().performTicks(100);
+        player.tick();
+        assertThat(player.getPotionEffect(PotionEffectType.HASTE).getDuration()).isEqualTo(100);
+        buffs.update(player);
+        assertThat(player.getPotionEffect(PotionEffectType.HASTE).getDuration()).isEqualTo(200);
+        assertThat(player.getPotionEffect(PotionEffectType.STRENGTH).getDuration()).isEqualTo(200);
+    }
+
+    @Test
+    void infiniteAndLongerEqualEffectsAreNotShortenedByLeaseRenewal() {
+        var player = server.addPlayer();
+        var egg = new ItemStack(Material.DRAGON_EGG);
+        tracker.claim(egg);
+        player.getInventory().setItem(0, egg);
+        var strength = new PotionEffect(PotionEffectType.STRENGTH, -1, 0);
+        var haste = new PotionEffect(PotionEffectType.HASTE, 400, 1);
+        player.addPotionEffects(java.util.List.of(strength, haste));
+        buffs.update(player);
+        assertThat(player.getPotionEffect(PotionEffectType.STRENGTH)).isEqualTo(strength);
+        assertThat(player.getPotionEffect(PotionEffectType.HASTE)).isEqualTo(haste);
     }
 
     @Test
@@ -96,7 +127,7 @@ class DragonEggBuffsTest {
     }
 
     @Test
-    void transferAppliesToNewCarrierAndOldCarrierBuffsExpireWithinHalfASecond() {
+    void transferAppliesToNewCarrierAndOldCarrierBuffsExpireWithinTenSeconds() {
         var oldCarrier = server.addPlayer();
         var newCarrier = server.addPlayer();
         var egg = new ItemStack(Material.DRAGON_EGG);
@@ -109,7 +140,7 @@ class DragonEggBuffsTest {
         buffs.update(newCarrier);
         assertThat(newCarrier.hasPotionEffect(PotionEffectType.STRENGTH)).isTrue();
         assertThat(newCarrier.hasPotionEffect(PotionEffectType.HASTE)).isTrue();
-        server.getScheduler().performTicks(10);
+        server.getScheduler().performTicks(200);
         oldCarrier.tick();
         assertThat(oldCarrier.getActivePotionEffects()).isEmpty();
         newCarrier.tick();
@@ -117,7 +148,7 @@ class DragonEggBuffsTest {
         assertThat(newCarrier.hasPotionEffect(PotionEffectType.HASTE)).isTrue();
         newCarrier.getInventory().clear();
         buffs.update(newCarrier);
-        server.getScheduler().performTicks(10);
+        server.getScheduler().performTicks(200);
         newCarrier.tick();
         assertThat(newCarrier.getActivePotionEffects()).isEmpty();
     }

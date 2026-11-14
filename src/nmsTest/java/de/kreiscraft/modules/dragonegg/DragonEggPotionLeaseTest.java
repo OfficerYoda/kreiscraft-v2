@@ -21,28 +21,28 @@ class DragonEggPotionLeaseTest {
     }
 
     @Test
-    void shortHasteTwoLeaseRestoresWeakerExternalHasteWithItsRemainingDuration() {
-        var effect = new MobEffectInstance(MobEffects.HASTE, 200, 0);
-        effect.update(new MobEffectInstance(MobEffects.HASTE, 10, 1, true, false, false));
+    void tenSecondHasteTwoLeaseRestoresWeakerExternalHasteWithItsRemainingDuration() {
+        var effect = new MobEffectInstance(MobEffects.HASTE, 400, 0);
+        effect.update(new MobEffectInstance(MobEffects.HASTE, 200, 1, true, false, false));
         assertThat(effect.hiddenEffect).isNotNull();
         var level = mock(ServerLevel.class);
         var entity = mock(LivingEntity.class);
-        for (int tick = 0; tick < 10; tick++) {
+        for (int tick = 0; tick < 200; tick++) {
             effect.tickServer(level, entity, () -> {
             });
         }
         assertThat(effect.getAmplifier()).isZero();
-        assertThat(effect.getDuration()).isEqualTo(190);
+        assertThat(effect.getDuration()).isEqualTo(200);
     }
 
     @Test
     void strongerExternalEffectDoesNotResurrectHiddenEggLeaseAfterItExpires() {
-        var effect = new MobEffectInstance(MobEffects.HASTE, 10, 1, true, false, false);
+        var effect = new MobEffectInstance(MobEffects.HASTE, 200, 1, true, false, false);
         effect.update(new MobEffectInstance(MobEffects.HASTE, 5, 2));
         assertThat(effect.hiddenEffect).isNotNull();
         var level = mock(ServerLevel.class);
         var entity = mock(LivingEntity.class);
-        for (int tick = 0; tick < 10; tick++) {
+        for (int tick = 0; tick < 200; tick++) {
             effect.tickServer(level, entity, () -> {
             });
         }

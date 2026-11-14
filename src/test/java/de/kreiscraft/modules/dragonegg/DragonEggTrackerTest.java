@@ -65,7 +65,7 @@ class DragonEggTrackerTest {
     }
 
     @Test
-    void singleEggFollowsHolderButCompassOnlyUsesTwoMinuteSamples() {
+    void singleEggFollowsHolderButCompassOnlyUsesOneMinuteSamples() {
         var player = server.addPlayer();
         player.teleport(new Location(server.getWorld("world"), 0, 64, 0));
         ItemStack egg = new ItemStack(Material.DRAGON_EGG);
@@ -77,7 +77,7 @@ class DragonEggTrackerTest {
         assertThat(tracker.ping().orElseThrow().position().x()).isZero();
         player.teleport(new Location(player.getWorld(), 100, 64, 0));
         tracker.refresh();
-        now.addAndGet(119_999);
+        now.addAndGet(59_999);
         tracker.sample();
         assertThat(tracker.ping().orElseThrow().position().x()).isZero();
         now.incrementAndGet();
@@ -121,14 +121,14 @@ class DragonEggTrackerTest {
     }
 
     @Test
-    void nestedShulkerCopiesAreMarkedAndPlayerMovementStillUsesTwoMinuteSamples() {
+    void nestedShulkerCopiesAreMarkedAndPlayerMovementStillUsesOneMinuteSamples() {
         var player = server.addPlayer();
         player.teleport(new Location(server.getWorld("world"), 10, 70, 4));
         player.getInventory().setItem(0, shulker(bundle(shulker(new ItemStack(Material.DRAGON_EGG)))));
         tracker.sample();
         assertThat(tracker.containsTrackedEgg(player.getInventory().getItem(0))).isTrue();
         player.teleport(new Location(player.getWorld(), 80, 70, 4));
-        now.addAndGet(119_999);
+        now.addAndGet(59_999);
         tracker.sample();
         assertThat(tracker.ping().orElseThrow().position().x()).isEqualTo(10);
         now.incrementAndGet();

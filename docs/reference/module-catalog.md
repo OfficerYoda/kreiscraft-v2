@@ -65,13 +65,15 @@ implementation is not live acceptance. See its [current scope and operator guide
 
 Craft a glowing tracking compass with one compass and one dragon head (shapeless). It tracks the
 first observed single egg through players, drops, placed blocks and nested containers. Right-click
-reports distance and ping age, or the target dimension; unavailable targets make the compass spin.
+shows distance and seconds until the next ping above the hotbar, or the target dimension;
+unavailable targets make the compass spin.
 Ordinary compasses are unchanged, and later eggs never replace the tracked egg, even after destruction.
 
 Direct inventory possession grants Strength I and Haste II; cursor/nested possession grants no buffs.
 Every dragon egg is blocked from ender-chest insertion, including inside containers. Offline carriers'
 eggs return in a barrel at their logout location (or a nearby safe block), with broadcast/login notices.
-Ping interval and offline-drop delay are configurable, defaulting to **2 minutes** and **24 real hours**.
+Ping interval and offline-drop delay are configurable, defaulting to **1 minute** and **24 real hours**.
+Tracking/compass/offline checks and buff scans run every 5 seconds; buffs last 10 seconds.
 
 See the [dragon egg guide](/reference/dragon-egg/) for configuration, recovery safeguards and live
 acceptance checks. Tracking state is Activity Data: do not delete `data/dragon-egg.yml` to repair an egg.

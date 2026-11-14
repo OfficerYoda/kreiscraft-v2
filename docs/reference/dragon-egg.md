@@ -7,7 +7,10 @@ title: Dragon Egg Guide
 ## Gameplay and configuration
 
 Craft a tracking compass with one compass and one dragon head (shapeless). It glows and points to
-the last sampled egg location; right-click reports distance and ping age, or the target dimension.
+the last sampled egg location. Right-click shows `<distance> blocks away, <seconds> seconds till
+next ping` in the action bar above the hotbar, without a chat prefix. Across dimensions it shows
+the target dimension and countdown instead of distance. The countdown rounds remaining time up
+to whole seconds and stays at zero while a due sample awaits the next polling check.
 When no target is available, the needle spins. Ordinary compasses are untouched.
 
 The first observed single egg item or placed egg becomes the gameplay egg. A creative-inventory egg
@@ -27,7 +30,7 @@ removed. Disabling the module removes the policy from native and administrative 
 modules:
   dragon-egg:
     enabled: true
-    ping-interval: 2m
+    ping-interval: 1m
     offline-drop-delay: 24h
 ```
 
@@ -36,6 +39,14 @@ Configuration. Apply timing changes with `/kreiscraft reload`; activation still 
 Ping changes affect subsequent samples. Drop-delay changes apply to newly created deadlines
 (logout, offline transfer, or recovered online observation); already persisted deadlines stay unchanged.
 For a quick disposable-world test, use `ping-interval: 5s` and `offline-drop-delay: 10s` before logout.
+
+Tracking, compass updates, offline-return checks and direct-inventory buff scans run every
+**5 seconds**, not every tick. A due ping or offline drop may therefore be processed up to
+5 seconds late. Gameplay event handling is unchanged. Strength I and Haste II last **10 seconds**
+(200 game ticks) and are renewed on the five-second scan. Buffs can take up to five seconds to
+appear and linger up to ten seconds after dropping/nesting the egg or disabling the module.
+Stronger effects and infinite/longer equal effects are preserved; shorter equal effects may be
+extended while carrying the egg to keep the buff continuous.
 
 After the configured elapsed real time, including downtime, the offline carrier's egg is returned in
 barrel slot 13 at their logout block. Nested contents are removed without deleting their containers
@@ -94,7 +105,8 @@ event and destination-update boundaries, not real client needle rendering or van
 Use a disposable Paper world, never live data:
 
 - Acquire one creative egg after startup; verify direct buffs and compass tracking. Craft and
-  right-click in both hands/dimensions. Verify glint, unavailable spinning, configured ping delay,
+  right-click in both hands/dimensions. Verify prefix-free action-bar distance/countdown (no chat),
+  glint, unavailable spinning, configured ping delay, five-second scans and ten-second buff leases,
   and unchanged ordinary compasses. Teleport the egg; let it fall onto a torch; pick up/drop/die.
 - Unload/reload its chunk and restart with an offline holder. Destroy the tracked egg and verify
   another egg is not selected. Repeat transitions with nested shulkers/bundles, hoppers and double

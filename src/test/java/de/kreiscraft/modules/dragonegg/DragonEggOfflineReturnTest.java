@@ -308,7 +308,7 @@ class DragonEggOfflineReturnTest {
     }
 
     @Test
-    void occupiedLogoutBlockUsesNearestAirAndKeepsTwoMinuteSampling() throws Exception {
+    void occupiedLogoutBlockUsesNearestAirAndKeepsOneMinuteSampling() throws Exception {
         var player = removedJournal();
         var origin = player.getWorld().getBlockAt(12, 70, 4);
         origin.setType(Material.STONE);

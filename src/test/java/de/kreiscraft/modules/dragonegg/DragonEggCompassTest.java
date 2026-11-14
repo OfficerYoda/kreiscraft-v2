@@ -35,6 +35,9 @@ class DragonEggCompassTest {
         data.load();
         tracker = new DragonEggTracker(server, data, now::get);
         messages = mock(MessageService.class);
+        org.mockito.Mockito.when(messages.renderFor(org.mockito.ArgumentMatchers.any(),
+                org.mockito.ArgumentMatchers.anyString(), org.mockito.ArgumentMatchers.any(Object[].class)))
+                .thenReturn(net.kyori.adventure.text.Component.empty());
         compass = new DragonEggCompass(server, tracker, messages, now::get);
     }
 
@@ -78,7 +81,33 @@ class DragonEggCompassTest {
     }
 
     @Test
-    void rightClickReportsSampleDistanceAndAgeOrTargetDimension() {
+    void countdownUsesConfiguredIntervalRoundsUpAndNeverBecomesNegative() throws Exception {
+        var interval = new java.util.concurrent.atomic.AtomicReference<>(java.time.Duration.ofSeconds(20));
+        var data = new DragonEggData(folder);
+        data.load();
+        tracker = new DragonEggTracker(server, data, now::get, interval::get);
+        compass = new DragonEggCompass(server, tracker, messages, now::get);
+        var player = server.addPlayer();
+        player.teleport(new Location(server.getWorld("world"), 0, 70, 0));
+        var block = player.getWorld().getBlockAt(3, 70, 4);
+        block.setType(Material.DRAGON_EGG);
+        tracker.claimBlock(block);
+        tracker.sample();
+        var tracking = compass.recipe().getResult();
+        now.addAndGet(7_500);
+        compass.report(player, tracking);
+        verify(messages).renderFor(player, "dragon-egg.ping", "distance", 5L, "seconds", 13L);
+        interval.set(java.time.Duration.ofSeconds(10));
+        compass.report(player, tracking);
+        verify(messages).renderFor(player, "dragon-egg.ping", "distance", 5L, "seconds", 3L);
+        now.addAndGet(10_000);
+        compass.report(player, tracking);
+        verify(messages).renderFor(player, "dragon-egg.ping", "distance", 5L, "seconds", 0L);
+        assertThat(player.nextMessage()).isNull();
+    }
+
+    @Test
+    void rightClickReportsDistanceAndNextPingCountdownInTheActionBar() {
         var player = server.addPlayer();
         player.teleport(new Location(server.getWorld("world"), 0, 70, 0));
         var block = player.getWorld().getBlockAt(3, 70, 4);
@@ -87,15 +116,29 @@ class DragonEggCompassTest {
         tracker.sample();
         now.addAndGet(30_000);
         ItemStack tracking = compass.recipe().getResult();
+        var distanceMessage = net.kyori.adventure.text.Component.text("5 blocks away, 30 seconds till next ping");
+        org.mockito.Mockito.when(messages.renderFor(player, "dragon-egg.ping", "distance", 5L, "seconds", 30L))
+                .thenReturn(distanceMessage);
         compass.report(player, tracking);
-        verify(messages).send(player, "dragon-egg.ping", "distance", 5L, "seconds", 30L);
+        verify(messages).renderFor(player, "dragon-egg.ping", "distance", 5L, "seconds", 30L);
+        assertThat(player.nextActionBar()).isEqualTo(distanceMessage);
+        assertThat(player.nextMessage()).isNull();
         assertThat(((CompassMeta) tracking.getItemMeta()).getLodestone()).isEqualTo(block.getLocation());
         player.teleport(new Location(server.addSimpleWorld("other"), 0, 70, 0));
+        var dimensionMessage =
+                net.kyori.adventure.text.Component.text("minecraft:overworld, 30 seconds till next ping");
+        org.mockito.Mockito.when(messages.renderFor(player, "dragon-egg.dimension", "dimension",
+                block.getWorld().getKey().toString(), "seconds", 30L)).thenReturn(dimensionMessage);
         compass.report(player, tracking);
-        verify(messages).send(player, "dragon-egg.dimension", "dimension", block.getWorld().getKey().toString(),
+        verify(messages).renderFor(player, "dragon-egg.dimension", "dimension", block.getWorld().getKey().toString(),
                 "seconds", 30L);
+        assertThat(player.nextActionBar()).isEqualTo(dimensionMessage);
         tracker.destroy();
+        var unavailable = net.kyori.adventure.text.Component.text("The dragon egg location is unavailable.");
+        org.mockito.Mockito.when(messages.renderFor(player, "dragon-egg.unavailable")).thenReturn(unavailable);
         compass.report(player, tracking);
-        verify(messages).send(player, "dragon-egg.unavailable");
+        verify(messages).renderFor(player, "dragon-egg.unavailable");
+        assertThat(player.nextActionBar()).isEqualTo(unavailable);
+        assertThat(player.nextMessage()).isNull();
     }
 }
