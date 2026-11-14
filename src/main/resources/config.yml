@@ -91,6 +91,8 @@ modules:
     force: true
   dragon-egg:
     enabled: true
+    ping-interval: 2m
+    offline-drop-delay: 24h
   firework:
     enabled: false
     custom-model-data: 696969

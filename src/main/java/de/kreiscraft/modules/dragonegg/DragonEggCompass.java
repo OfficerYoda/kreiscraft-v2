@@ -47,10 +47,17 @@ public final class DragonEggCompass {
             return;
         }
         Location target = tracker.ping().map(p -> p.position().location(server)).orElse(null);
+        if (target == null && !server.getWorlds().isEmpty()) {
+            var world = server.getWorlds().getFirst();
+            // An out-of-bounds lodestone makes the client spin, even in the Overworld.
+            target = new Location(world, 0, world.getMinHeight() - 1, 0);
+        }
         CompassMeta meta = (CompassMeta) item.getItemMeta();
-        if (!Objects.equals(meta.getLodestone(), target) || meta.isLodestoneTracked()) {
+        if (!Objects.equals(meta.getLodestone(), target) || meta.isLodestoneTracked()
+                || !meta.hasEnchantmentGlintOverride() || !meta.getEnchantmentGlintOverride()) {
             meta.setLodestone(target);
             meta.setLodestoneTracked(false);
+            meta.setEnchantmentGlintOverride(true);
             item.setItemMeta(meta);
         }
     }

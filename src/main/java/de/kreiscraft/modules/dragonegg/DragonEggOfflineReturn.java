@@ -26,6 +26,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 import java.util.function.LongSupplier;
+import java.util.function.Supplier;
 import org.bukkit.Location;
 import org.bukkit.Material;
 import org.bukkit.NamespacedKey;
@@ -52,10 +53,17 @@ public final class DragonEggOfflineReturn implements Listener {
     private final MessageService messages;
     private final LongSupplier now;
     private final DropStorage storage;
+    private final Supplier<Duration> offlineDropDelay;
     private final Map<PlayerConnection, UUID> logins = new HashMap<>();
 
     public DragonEggOfflineReturn(Server server, DragonEggTracker tracker, DragonEggData data,
             OfflinePlayerDataEditor editor, MessageService messages, LongSupplier now, DropStorage storage) {
+        this(server, tracker, data, editor, messages, now, storage, () -> Duration.ofHours(24));
+    }
+
+    public DragonEggOfflineReturn(Server server, DragonEggTracker tracker, DragonEggData data,
+            OfflinePlayerDataEditor editor, MessageService messages, LongSupplier now, DropStorage storage,
+            Supplier<Duration> offlineDropDelay) {
         this.server = server;
         this.tracker = tracker;
         this.data = data;
@@ -63,6 +71,7 @@ public final class DragonEggOfflineReturn implements Listener {
         this.messages = messages;
         this.now = now;
         this.storage = storage;
+        this.offlineDropDelay = offlineDropDelay;
     }
 
     @FunctionalInterface
@@ -79,7 +88,7 @@ public final class DragonEggOfflineReturn implements Listener {
             data.update(s -> {
                 s.offlineCarrier = player.getUniqueId().toString();
                 s.logoutPosition = DragonEggTracker.Position.of(player.getLocation());
-                s.offlineDeadline = now.getAsLong() + Duration.ofHours(24).toMillis();
+                s.offlineDeadline = now.getAsLong() + offlineDropDelay.get().toMillis();
             });
             data.flushIfDirty();
         }
@@ -114,7 +123,7 @@ public final class DragonEggOfflineReturn implements Listener {
                     state.offlineCarrier = state.carrier;
                     state.logoutPosition = state.position;
                     state.offlineDeadline = (state.lastOnlineAt == 0 ? now.getAsLong() : state.lastOnlineAt)
-                            + Duration.ofHours(24).toMillis();
+                            + offlineDropDelay.get().toMillis();
                 });
                 data.flushIfDirty();
             }
@@ -296,7 +305,7 @@ public final class DragonEggOfflineReturn implements Listener {
                         state.offlineCarrier = state.carrier;
                         state.logoutPosition = state.position;
                         state.lastOnlineAt = now.getAsLong();
-                        state.offlineDeadline = now.getAsLong() + Duration.ofHours(24).toMillis();
+                        state.offlineDeadline = now.getAsLong() + offlineDropDelay.get().toMillis();
                     }
                 });
             }

@@ -55,6 +55,29 @@ class DragonEggCompassTest {
     }
 
     @Test
+    void trackingCompassesGlowAndUnavailableTargetsUseAnOutOfBoundsLodestone() {
+        ItemStack tracking = compass.recipe().getResult();
+        CompassMeta meta = (CompassMeta) tracking.getItemMeta();
+        assertThat(meta.hasEnchantmentGlintOverride()).isTrue();
+        assertThat(meta.getEnchantmentGlintOverride()).isTrue();
+        assertThat(meta.getLodestone()).isNotNull();
+        assertThat(meta.getLodestone().getBlockY()).isLessThan(meta.getLodestone().getWorld().getMinHeight());
+        assertThat(meta.isLodestoneTracked()).isFalse();
+        var block = server.getWorld("world").getBlockAt(3, 70, 4);
+        block.setType(Material.DRAGON_EGG);
+        tracker.claimBlock(block);
+        tracker.sample();
+        compass.update(tracking);
+        assertThat(((CompassMeta) tracking.getItemMeta()).getLodestone()).isEqualTo(block.getLocation());
+        tracker.destroy();
+        tracking.editMeta(itemMeta -> itemMeta.setEnchantmentGlintOverride(null));
+        compass.update(tracking);
+        meta = (CompassMeta) tracking.getItemMeta();
+        assertThat(meta.getEnchantmentGlintOverride()).isTrue();
+        assertThat(meta.getLodestone().getBlockY()).isLessThan(meta.getLodestone().getWorld().getMinHeight());
+    }
+
+    @Test
     void rightClickReportsSampleDistanceAndAgeOrTargetDimension() {
         var player = server.addPlayer();
         player.teleport(new Location(server.getWorld("world"), 0, 70, 0));

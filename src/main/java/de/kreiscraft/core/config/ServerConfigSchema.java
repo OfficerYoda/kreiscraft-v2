@@ -201,6 +201,15 @@ public final class ServerConfigSchema {
                 ConfigValidators.oneOf("CHAT", "ACTIONBAR", "TITLE"),
                 ConfigLifecycle.HOT_RELOAD));
 
+        // ── dragon-egg ──────────────────────────────────────────────────────
+        for (String key : List.of("ping-interval", "offline-drop-delay")) {
+            fields.add(new ConfigField(path("modules", "dragon-egg", key), ConfigFieldType.DURATION,
+                    ConfigValidators.durationRange(Duration.ofSeconds(1), Duration.ofDays(365)),
+                    true, ConfigLifecycle.HOT_RELOAD,
+                    key.equals("ping-interval") ? List.of("1s", "5s", "30s", "1m", "2m", "5m", "10m")
+                            : List.of("10s", "1m", "1h", "6h", "12h", "24h", "48h", "7d")));
+        }
+
         // ── effects ─────────────────────────────────────────────────────────
         fields.add(new ConfigField(
                 EFFECTS_DEFAULT_PARTICLE_PATH,

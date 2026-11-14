@@ -19,6 +19,27 @@ class ServerConfigSchemaTest {
     }
 
     @Test
+    void dragonEggTimingFieldsAreBoundedHotReloadableDurations() throws SerializationException {
+        var schema = new ServerConfigSchema(ServerConfigSchema.editableFields());
+        var node = CommentedConfigurationNode.root(org.spongepowered.configurate.ConfigurationOptions.defaults()
+                .serializers(de.kreiscraft.core.config.serializers.KreiscraftSerializers.builder().build()));
+        for (String key : List.of("ping-interval", "offline-drop-delay")) {
+            var field = schema.find(List.of("modules", "dragon-egg", key)).orElseThrow();
+            assertThat(field.guiExposed()).isTrue();
+            assertThat(field.hotReloadable()).isTrue();
+            assertThat(field.type()).isEqualTo(ConfigFieldType.DURATION);
+            for (String valid : List.of("1s", "2m", "24h", "365d")) {
+                node.set(valid);
+                assertThat(field.validator().validate(node)).isEmpty();
+            }
+            for (String invalid : List.of("0s", "1t", "366d", "invalid")) {
+                node.set(invalid);
+                assertThat(field.validator().validate(node)).isPresent();
+            }
+        }
+    }
+
+    @Test
     void fromRoot_declaresEveryModuleEnableFlagAsRestartOnly() throws SerializationException {
         ServerConfigSchema schema = ServerConfigSchema.fromRoot(modulesRoot("combat", "sit"));
 

@@ -43,6 +43,28 @@ class DragonEggTrackerTest {
     }
 
     @Test
+    void configuredPingIntervalCanChangeWithoutDiscardingTheLastSample() {
+        var interval = new java.util.concurrent.atomic.AtomicReference<>(java.time.Duration.ofSeconds(5));
+        tracker = new DragonEggTracker(server, data, now::get, interval::get);
+        var player = server.addPlayer();
+        player.getInventory().setItem(0, new ItemStack(Material.DRAGON_EGG));
+        tracker.sample();
+        var first = tracker.ping().orElseThrow();
+        player.teleport(new Location(player.getWorld(), 100, 64, 0));
+        now.addAndGet(4_999);
+        tracker.sample();
+        assertThat(tracker.ping().orElseThrow()).isEqualTo(first);
+        now.incrementAndGet();
+        tracker.sample();
+        assertThat(tracker.ping().orElseThrow().position().x()).isEqualTo(100);
+        interval.set(java.time.Duration.ofSeconds(1));
+        player.teleport(new Location(player.getWorld(), 200, 64, 0));
+        now.addAndGet(1_000);
+        tracker.sample();
+        assertThat(tracker.ping().orElseThrow().position().x()).isEqualTo(200);
+    }
+
+    @Test
     void singleEggFollowsHolderButCompassOnlyUsesTwoMinuteSamples() {
         var player = server.addPlayer();
         player.teleport(new Location(server.getWorld("world"), 0, 64, 0));

@@ -48,6 +48,42 @@ class DragonEggOfflineReturnTest {
     }
 
     @Test
+    void configuredDropDelayAppliesToNewDeadlinesAndPreservesExistingDeadlines() throws Exception {
+        var delay = new java.util.concurrent.atomic.AtomicReference<>(Duration.ofSeconds(10));
+        returns = new DragonEggOfflineReturn(server, tracker, data, editor, messages, now::get, storage, delay::get);
+        var player = server.addPlayer();
+        player.getInventory().setItem(0, new ItemStack(Material.DRAGON_EGG));
+        tracker.observePlayer(player);
+        returns.quit(player);
+        player.disconnect();
+        assertThat(data.get().offlineDeadline).isEqualTo(now.get() + 10_000);
+        delay.set(Duration.ofSeconds(20));
+        now.addAndGet(9_999);
+        returns.tick();
+        assertThat(data.get().offlineDeadline).isEqualTo(1_010_000);
+        verifyNoInteractions(editor);
+        returns.join(player);
+        returns.quit(player);
+        assertThat(data.get().offlineDeadline).isEqualTo(now.get() + 20_000);
+        data.load();
+        assertThat(data.get().offlineDeadline).isEqualTo(now.get() + 20_000);
+    }
+
+    @Test
+    void configuredDropDelayAlsoAppliesAfterAbruptShutdown() throws Exception {
+        returns = new DragonEggOfflineReturn(server, tracker, data, editor, messages, now::get, storage,
+                () -> Duration.ofSeconds(30));
+        var player = server.addPlayer();
+        player.getInventory().setItem(0, new ItemStack(Material.DRAGON_EGG));
+        tracker.observePlayer(player);
+        player.disconnect();
+        now.addAndGet(5_000);
+        returns.tick();
+        assertThat(data.get().offlineDeadline).isEqualTo(1_030_000);
+        verifyNoInteractions(editor);
+    }
+
+    @Test
     void externallyMissingOfflineEggFailsClosedWithoutRetryingObsoleteDeadline() throws Exception {
         var old = removedJournal();
         data.update(state -> state.returnJournal = null);

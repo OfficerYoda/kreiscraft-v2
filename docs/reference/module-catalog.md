@@ -19,7 +19,7 @@ Catalog of all 26 Kreiscraft modules: purpose, dependencies, services, and event
 | `clickthrough` | `de.kreiscraft.modules.clickthrough` | stable | none | — | Lets players open containers and Ender Chests through wall signs and filled item frames; toggled through always-available player preferences. |
 | `combat` | `de.kreiscraft.modules.combat` | stable | none | combat | Tags players as in combat on damage; optionally removes elytra while tagged; combat display follows a player preference with a module default. |
 | `effects` | `de.kreiscraft.modules.effects` | stable | none | effects | Lets players report, toggle, and choose a personal particle trail emitted on a configurable schedule (default 5 ticks) independent of movement; state and particle persist as player preferences. |
-| `dragon-egg` | `de.kreiscraft.modules.dragonegg` | tracking slice | none | — | Compass + dragon head tracks one egg through possession, drops, placement, teleportation and falling; two-minute location pings. |
+| `dragon-egg` | `de.kreiscraft.modules.dragonegg` | implemented | none | — | Glowing tracking compass, direct-carrier buffs, ender-chest restrictions and configurable offline return. |
 | `firework` | `de.kreiscraft.modules.firework` | stable | none | — | Registers a custom-model-data firework rocket crafting recipe. |
 | `invsee` | `de.kreiscraft.modules.invsee` | stable | none | invsee, enderchest | Allows admins to view (and optionally edit) another player's inventory or ender chest. |
 | `jail` | `de.kreiscraft.modules.jail` | stable | none | jail, kerker | Jails players at a configured jail location and restricts a configurable set of commands while jailed; `/jail` and `/kerker` also release already-jailed players. |
@@ -63,95 +63,18 @@ implementation is not live acceptance. See its [current scope and operator guide
 
 **Default enabled:** true
 
-Craft one compass with one dragon head (shapeless). Only marked tracking compasses are changed.
-The first observed single egg item or placed egg becomes the gameplay egg; later eggs never replace it,
-including after destruction. Direct inventory/cursor possession, moving dropped items, placed-block
-teleportation, and falling-block placement/drop transitions retain its identity. Placed inventories,
-the actual occupied half of double chests, and recursively nested shulkers/bundles also retain it
-through placement, breaking, hopper transfers, cursor possession and dropped containers. Right-click reports
-distance to the last sample and its age in seconds, or the target dimension when worlds differ.
-Location is sampled every two minutes, not continuously; offline holders and unloaded chunks retain
-their last known location without forcing a chunk load. Unknown custody or confirmed destruction
-reports unavailable. Ender-chest insertion is rejected for **every** dragon egg, marked or not,
-including nested containers, native clicks/shift-clicks/drags/hotbar/offhand swaps and online/offline
-administrative ender-chest editing. Rejection keeps source and destination unchanged and informs
-the actor; existing forbidden contents can still be removed. Disabling `dragon-egg` removes this
-policy from native and administrative ender chests alike. Buffs and offline reclamation are separate slices.
+Craft a glowing tracking compass with one compass and one dragon head (shapeless). It tracks the
+first observed single egg through players, drops, placed blocks and nested containers. Right-click
+reports distance and ping age, or the target dimension; unavailable targets make the compass spin.
+Ordinary compasses are unchanged, and later eggs never replace the tracked egg, even after destruction.
 
-`DragonEggTracker` is the published identity/location seam for those slices; reuse its
-`isTrackedEgg`, `containsTrackedEgg`, `claimContained`, `holdsTrackedEgg`, `observeInventory`,
-custody transitions and `ping` rather than another tracker. Shared `ItemContents.any`/`editFirst`
-traverse native item containers; edits write copied metadata back through all ancestors. Discovery
-uses loaded-chunk lifecycle and inventory events, not periodic whole-world scans or forced loads.
-After 24 elapsed **real hours**, including downtime, the offline carrier's egg (even inside
-nested containers) is removed through `OfflinePlayerDataEditor.openForEdit` and returned in
-barrel slot 13 at the logout block. An occupied block is never replaced: the nearest air block
-inside the world border, within 16 blocks, is used; no available block means retry with ownership
-retained. Returning before removal cancels the deadline. Successful administrative offline edits
-publish a shared inventory-commit event: transfers cancel the old deadline and a new offline holder
-gets 24 hours from the transfer, at their saved location. A confirmed missing egg invalidates stale
-custody/deadlines without claiming another egg; unreadable or ambiguous data still fails closed.
-Offline-return failures do not prevent independent sampling and compass updates.
-The barrel follows normal two-minute
-compass sampling, not an immediate ping. Successful returns broadcast server-wide; the carrier
-receives a deferred red login message with the actual barrel coordinates. The server console logs
-the successful drop's UTC time, dimension, world UUID and actual block coordinates.
-`DragonEggOfflineReturn` journals PREPARED → REMOVED → normal container custody. The journal
-holds the exact serialized egg, chosen block, player-file digests and transaction token. Player
-configuration/login reservations exclude live inventory loads from offline commits. Atomic,
-fsynced Activity Data precedes removal; a fsynced player replacement precedes placement; Paper
-chunk flushing, fsync and actual region-NBT read-back precede releasing journal custody. Pending
-barrels cannot be opened, broken, burned, exploded or drained by hoppers. An ambiguous changed
-player file or altered journal barrel fails closed, preserves the journal and blocks carrier login
-until an administrator reconciles the evidence; do not delete the journal or restore a backup
-blindly. Staged player writes and original backups remain available for diagnosis.
-Broadcast recovery is **at-most-once**: a crash after the durable completion claim but before
-chat delivery can omit the broadcast, never repeat it. Login notifications remain pending until
-send succeeds (a crash before their acknowledgement may repeat the message). A hard crash while
-the carrier is online uses the last durably saved online observation/location, rather than inventing
-an exact crash timestamp; explicit logout and graceful shutdown record their real deadline.
-Identity, custody, last known position and sampled position/time live in `data/dragon-egg.yml`
-(Activity Data), auto-saved and flushed at shutdown; never edit these as Server Configuration.
-Do not delete the data file to "repair" a destroyed egg: that would allow another egg to be claimed.
+Direct inventory possession grants Strength I and Haste II; cursor/nested possession grants no buffs.
+Every dragon egg is blocked from ender-chest insertion, including inside containers. Offline carriers'
+eggs return in a barrel at their logout location (or a nearby safe block), with broadcast/login notices.
+Ping interval and offline-drop delay are configurable, defaulting to **2 minutes** and **24 real hours**.
 
-Runnable checks: `./gradlew test --tests '*DragonEgg*Test' --tests '*InvseeGuiTest'`.
-Native inventory and region-file checks: `./gradlew testNms --tests '*NmsPlayerDataCodecTest'`.
-Before live acceptance on Paper, craft and right-click in both hands/dimensions; move the egg before
-and after two minutes; teleport it; let it fall onto a torch to become an item; pick up/drop/die;
-unload/reload its chunk and restart with an offline holder; destroy it and verify another egg is not
-selected. Repeat possession/placement/drop checks with nested shulkers and bundles; use hoppers and
-double chests spanning a chunk boundary. Try ender-chest insertion with every input method and both
-online/offline administrative editors, checking the cursor/source and unrelated contents after rejection.
-Bukkit tests cover event and destination-update boundaries, not actual vanilla physics/event ordering.
-
-Offline-return manual verification (disposable Paper world, never live data).
-**Status:** automated event/GUI, YAML and native region-file checks run; live Paper fault injection
-and the manual scenarios below have **not** been performed for this review fix.
-- Log out holding a marked egg directly, in a bundle, and inside shulker→bundle nesting; preserve
-  containing items, sibling contents, armor/offhand, EnderItems and unrelated player tags.
-- Advance only the saved deadline for a short test; restart with it overdue and no carrier online.
-  Check exactly one egg in slot 13, one regular broadcast, a console UTC time/location record,
-  red next-login message, and no early compass ping. The documented crash-time at-most-once chat
-  ceiling is accepted; do not expect delivery after a crash between completion and broadcast.
-- Occupy the logout block; confirm the nearest safe fallback, unchanged occupied blocks and actual
-  fallback coordinates in chat. Fill the search radius; confirm no removal/announcement until safe.
-- Connect during configuration/removal; concurrently save an administrative offline inventory edit.
-  Check either an untouched carrier inventory or a completed return, never both copies.
-- Open a placed egg-bearing shulker, break it while the view is open, then close/update the view;
-  the dropped shulker must remain the tracked carrier and compass target.
-- Use `/invsee` to transfer from an offline holder to an online holder and to a different offline
-  holder. Check cancellation/reset of the old deadline and preserved unrelated player data.
-  Repeat native and online/offline `/enderchest` insertion with `dragon-egg` disabled: no egg policy.
-- Interrupt after journal preparation, after player replacement, during barrel save and after the
-  completion claim; restart and count egg identity copies. Simulate player/YAML/region write failures
-  and changed digests; verify retries or explicit fail-closed recovery, and protected pending barrels.
-- Verify filesystem atomic rename/directory fsync support and Paper region read-back on the actual
-  server filesystem. Disk/controller failures that violate fsync, external world/player restoration,
-  other plugins overriding cancellations, and edits while this module is disabled are outside the
-  transaction guarantee. Stop the server before manually reconciling a failed journal.
-
-For command syntax and permissions, see [Commands and Permissions](/reference/commands-and-permissions/).
-For config keys and defaults, see [Configuration](/reference/configuration/).
+See the [dragon egg guide](/reference/dragon-egg/) for configuration, recovery safeguards and live
+acceptance checks. Tracking state is Activity Data: do not delete `data/dragon-egg.yml` to repair an egg.
 
 ---
 

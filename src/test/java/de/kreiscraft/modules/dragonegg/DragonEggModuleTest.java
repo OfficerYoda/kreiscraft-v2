@@ -22,6 +22,63 @@ import org.spongepowered.configurate.BasicConfigurationNode;
 
 class DragonEggModuleTest {
     @Test
+    void creativeAcquisitionAfterEnableAndTimingReloadUseTheRunningModule() throws Exception {
+        var server = MockBukkit.mock();
+        var module = new DragonEggModule();
+        var plugin = MockBukkit.createMockPlugin();
+        var events = new EventBus(plugin);
+        try {
+            var services = new ServiceRegistry();
+            var config = mock(ConfigService.class);
+            services.publish(ConfigService.class, config);
+            services.publish(de.kreiscraft.platform.PaperPlatform.class,
+                    mock(de.kreiscraft.platform.PaperPlatform.class));
+            services.publish(de.kreiscraft.platform.OfflinePlayerDataEditor.class,
+                    mock(de.kreiscraft.platform.OfflinePlayerDataEditor.class));
+            var scheduler = new MockScheduler();
+            var node = BasicConfigurationNode.root(org.spongepowered.configurate.ConfigurationOptions.defaults()
+                    .serializers(de.kreiscraft.core.config.serializers.KreiscraftSerializers.builder().build()));
+            node.node("ping-interval").set("10m");
+            node.node("offline-drop-delay").set("20s");
+            var player = server.addPlayer();
+            player.setGameMode(org.bukkit.GameMode.CREATIVE);
+            module.enable(new ModuleContext(plugin, node, mock(MessageService.class),
+                    services, scheduler, mock(CommandRegistrar.class), events));
+            var creative = new org.bukkit.event.inventory.InventoryCreativeEvent(player.getOpenInventory(),
+                    org.bukkit.event.inventory.InventoryType.SlotType.QUICKBAR, 36,
+                    new ItemStack(Material.DRAGON_EGG));
+            server.getPluginManager().callEvent(creative);
+            player.getInventory().setItem(0, creative.getCursor());
+            scheduler.advance(Duration.ofSeconds(1));
+            scheduler.advance(Duration.ofMillis(50));
+            assertThat(player.hasPotionEffect(PotionEffectType.STRENGTH)).isTrue();
+            assertThat(player.hasPotionEffect(PotionEffectType.HASTE)).isTrue();
+            var tracker = services.get(DragonEggTracker.class);
+            var first = tracker.ping().orElseThrow();
+            var captured = org.mockito.ArgumentCaptor.forClass(DragonEggData.class);
+            verify(config).register(captured.capture());
+            var data = captured.getValue();
+            data.update(state -> state.sampledAt = System.currentTimeMillis() - 5_000);
+            player.teleport(new org.bukkit.Location(player.getWorld(), 100, 70, 0));
+            scheduler.advance(Duration.ofSeconds(1));
+            assertThat(tracker.ping().orElseThrow().position()).isEqualTo(first.position());
+            node.node("ping-interval").set("1s");
+            node.node("offline-drop-delay").set("40s");
+            module.onConfigReload(node);
+            scheduler.advance(Duration.ofSeconds(1));
+            assertThat(tracker.ping().orElseThrow().position().x()).isEqualTo(100);
+            long before = System.currentTimeMillis();
+            server.getPluginManager().callEvent(new org.bukkit.event.player.PlayerQuitEvent(player,
+                    net.kyori.adventure.text.Component.empty()));
+            assertThat(data.get().offlineDeadline).isBetween(before + 40_000, System.currentTimeMillis() + 40_000);
+        } finally {
+            module.disable();
+            events.unregisterAll();
+            MockBukkit.unmock();
+        }
+    }
+
+    @Test
     void offlineReturnFailureCannotStarveSamplingOrCompassUpdates() throws Exception {
         var server = MockBukkit.mock();
         var module = new DragonEggModule();

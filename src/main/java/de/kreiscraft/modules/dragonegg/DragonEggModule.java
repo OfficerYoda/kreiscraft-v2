@@ -10,6 +10,7 @@ import java.io.IOException;
 import java.time.Duration;
 import org.bukkit.Server;
 import org.bukkit.event.HandlerList;
+import org.spongepowered.configurate.ConfigurationNode;
 
 public final class DragonEggModule implements Module {
     private Server server;
@@ -19,6 +20,7 @@ public final class DragonEggModule implements Module {
     private DragonEggOfflineReturn offlineReturn;
     private Scheduler.Task task;
     private Scheduler.Task buffsTask;
+    private DragonEggConfig config;
 
     @Override
     public String id() {
@@ -27,6 +29,7 @@ public final class DragonEggModule implements Module {
 
     @Override
     public void enable(ModuleContext ctx) {
+        onConfigReload(ctx.moduleConfig());
         server = ctx.plugin().getServer();
         data = new DragonEggData(ctx.plugin().getDataFolder().toPath());
         try {
@@ -35,7 +38,7 @@ public final class DragonEggModule implements Module {
             throw new ModuleException("failed to load dragon egg Activity Data", e);
         }
         ctx.services().get(ConfigService.class).register(data);
-        tracker = new DragonEggTracker(server, data, System::currentTimeMillis);
+        tracker = new DragonEggTracker(server, data, System::currentTimeMillis, () -> config.pingInterval());
         var compass = new DragonEggCompass(server, tracker, ctx.messages(), System::currentTimeMillis);
         listener = new DragonEggListener(server, tracker, compass, ctx.scheduler());
         offlineReturn = new DragonEggOfflineReturn(server, tracker, data,
@@ -44,7 +47,8 @@ public final class DragonEggModule implements Module {
                         .saveAndVerifyContainer(location, org.bukkit.NamespacedKey.minecraft("barrel"),
                                 java.util.List.of(
                                         new de.kreiscraft.platform.SlottedItem(DragonEggOfflineReturn.DROP_SLOT, egg)),
-                                DragonEggOfflineReturn.RETURN_KEY, token));
+                                DragonEggOfflineReturn.RETURN_KEY, token),
+                () -> config.offlineDropDelay());
         ctx.events().register(offlineReturn);
         ctx.events().register(listener);
         listener.start();
@@ -75,6 +79,16 @@ public final class DragonEggModule implements Module {
             offlineReturn.tick();
         } catch (IOException e) {
             throw new ModuleException("failed to return offline dragon egg; custody retained for recovery", e);
+        }
+    }
+
+    @Override
+    public void onConfigReload(ConfigurationNode moduleConfig) {
+        try {
+            var loaded = moduleConfig.get(DragonEggConfig.class);
+            config = loaded == null ? new DragonEggConfig(null, null) : loaded;
+        } catch (org.spongepowered.configurate.serialize.SerializationException e) {
+            throw new ModuleException("failed to load dragon egg configuration", e);
         }
     }
 

@@ -52,6 +52,29 @@ class DragonEggListenerTest {
     }
 
     @Test
+    void creativeInventoryAcquisitionAfterStartupGrantsBuffsAndCompassTarget() {
+        var player = server.addPlayer();
+        player.setGameMode(org.bukkit.GameMode.CREATIVE);
+        server.getPluginManager().registerEvents(listener, MockBukkit.createMockPlugin());
+        listener.start();
+        var event = new org.bukkit.event.inventory.InventoryCreativeEvent(player.getOpenInventory(),
+                org.bukkit.event.inventory.InventoryType.SlotType.QUICKBAR, 36,
+                new ItemStack(Material.DRAGON_EGG));
+        server.getPluginManager().callEvent(event);
+        // Vanilla commits the creative inventory packet after the event returns.
+        player.getInventory().setItem(0, event.getCursor());
+        server.getScheduler().performTicks(2);
+        now.addAndGet(120_000);
+        tracker.sample();
+        new DragonEggBuffs(tracker).update(player);
+        assertThat(player.hasPotionEffect(org.bukkit.potion.PotionEffectType.STRENGTH)).isTrue();
+        assertThat(player.hasPotionEffect(org.bukkit.potion.PotionEffectType.HASTE)).isTrue();
+        var compass = new DragonEggCompass(server, tracker, mock(MessageService.class), now::get);
+        var meta = (org.bukkit.inventory.meta.CompassMeta) compass.recipe().getResult().getItemMeta();
+        assertThat(meta.getLodestone()).isEqualTo(player.getLocation());
+    }
+
+    @Test
     void teleportThenFallingBlockDropRetainsIdentityAndUnloadDoesNotDestroyIt() {
         var source = server.getWorld("world").getBlockAt(0, 70, 0);
         source.setType(Material.DRAGON_EGG);

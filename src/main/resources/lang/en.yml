@@ -93,6 +93,8 @@ server-config:
     combat-excluded-worlds: "Excluded worlds"
     combat-default-display: "Combat display"
     effects-default-particle: "Default particle"
+    dragon-egg-ping-interval: "Egg location ping interval"
+    dragon-egg-offline-drop-delay: "Offline egg drop delay"
     effects-schedule: "Emission schedule"
     effects-count: "Effect count"
     effects-offset-x: "Effect offset X"

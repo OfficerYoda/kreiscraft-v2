@@ -6,6 +6,8 @@ import java.util.Optional;
 import java.util.List;
 import java.util.UUID;
 import java.util.function.LongSupplier;
+import java.util.function.Supplier;
+import java.time.Duration;
 import org.bukkit.Location;
 import org.bukkit.Chunk;
 import org.bukkit.Material;
@@ -30,11 +32,17 @@ public final class DragonEggTracker {
     private final Server server;
     private final DragonEggData data;
     private final LongSupplier now;
+    private final Supplier<Duration> pingInterval;
 
     public DragonEggTracker(Server server, DragonEggData data, LongSupplier now) {
+        this(server, data, now, () -> Duration.ofMinutes(2));
+    }
+
+    public DragonEggTracker(Server server, DragonEggData data, LongSupplier now, Supplier<Duration> pingInterval) {
         this.server = server;
         this.data = data;
         this.now = now;
+        this.pingInterval = pingInterval;
     }
 
     public boolean isTrackedEgg(ItemStack item) {
@@ -320,7 +328,8 @@ public final class DragonEggTracker {
     public void sample() {
         refresh();
         if (data.get().position != null
-                && (data.get().sampledPosition == null || now.getAsLong() - data.get().sampledAt >= 120_000)) {
+                && (data.get().sampledPosition == null
+                        || now.getAsLong() - data.get().sampledAt >= pingInterval.get().toMillis())) {
             data.update(s -> {
                 s.sampledPosition = s.position;
                 s.sampledAt = now.getAsLong();
