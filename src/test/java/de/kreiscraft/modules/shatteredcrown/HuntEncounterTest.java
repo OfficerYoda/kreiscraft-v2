@@ -214,6 +214,9 @@ class HuntEncounterTest {
             if (config.node("sweep-damage").virtual()) {
                 config.node("sweep-damage").set(6);
             }
+            if (config.node("sweep-knockback").virtual()) {
+                config.node("sweep-knockback").set(1.2);
+            }
             if (config.node("lane-warning-seconds").virtual()) {
                 config.node("lane-warning-seconds").set(3);
             }
@@ -1970,6 +1973,55 @@ class HuntEncounterTest {
         assertThat(warning.isValid()).isFalse();
     }
 
+    @org.junit.jupiter.params.ParameterizedTest
+    @org.junit.jupiter.params.provider.CsvSource({"dive,3.0,1.5", "smash,3.0,1.0", "dive,1.8,1.5", "smash,1.8,1.0"})
+    void directHitsUseSnapshottedHorizontalAndAttackSpecificVerticalKnockback(String attack,
+            double strength, double vertical) throws Exception {
+        config.node("movement-attacks").set(true);
+        if (strength != 3) {
+            config.node("sweep-knockback").set(strength);
+        }
+        startEncounter();
+        player.setOp(true);
+        debug("trigger " + attack, player);
+        var next = config.copy();
+        next.node("sweep-knockback").set(1);
+        next.node("dive-vertical-knockback").set(0);
+        next.node("smash-vertical-knockback").set(0);
+        module.onConfigReload(next); // Active attempts keep their original knockback tuning.
+        scheduler.advance(Duration.ofMillis(attack.equals("dive") ? 4750 : 4000));
+        assertThat(referenceHits).isEqualTo(1);
+        assertThat(Math.hypot(player.getVelocity().getX(), player.getVelocity().getZ()))
+                .isCloseTo(strength, org.assertj.core.data.Offset.offset(0.00001));
+        assertThat(player.getVelocity().getY()).isEqualTo(vertical);
+    }
+
+    @org.junit.jupiter.params.ParameterizedTest
+    @org.junit.jupiter.params.provider.CsvSource({"dive,0", "smash,0", "dive,0.7", "smash,0.7"})
+    void directHitVerticalKnockbackCanBeTunedIndependently(String attack, double vertical) throws Exception {
+        config.node("movement-attacks").set(true);
+        config.node(attack + "-vertical-knockback").set(vertical);
+        startEncounter();
+        player.setOp(true);
+        debug("trigger " + attack, player);
+        scheduler.advance(Duration.ofMillis(attack.equals("dive") ? 4750 : 4000));
+        assertThat(referenceHits).isEqualTo(1);
+        assertThat(player.getVelocity().getY()).isEqualTo(vertical);
+        assertThat(Math.hypot(player.getVelocity().getX(), player.getVelocity().getZ()))
+                .isCloseTo(3, org.assertj.core.data.Offset.offset(0.00001));
+    }
+
+    @org.junit.jupiter.params.ParameterizedTest
+    @org.junit.jupiter.params.provider.ValueSource(doubles = {0, 1.2, 3})
+    void shockwaveKnockbackDefaultIsIndependentOfDirectHitStrength(double directStrength) throws Exception {
+        config.node("sweep-knockback").set(directStrength);
+        var tuning = ShatteredCrownConfig.load(config);
+        assertThat(tuning.sweepKnockback()).isEqualTo(directStrength);
+        assertThat(tuning.smashShockwaveKnockback()).isEqualTo(1.2);
+        config.node("smash-shockwave-knockback").set(0.7);
+        assertThat(ShatteredCrownConfig.load(config).smashShockwaveKnockback()).isEqualTo(0.7);
+    }
+
     @Test
     void preyStillDepositsOnGroundWhenPlayerJumpsAtExpiry() throws Exception {
         config.node("lane-cadence-seconds").set(120);
@@ -2982,7 +3034,9 @@ class HuntEncounterTest {
             "pool-radius,7", "pool-damage,NaN", "pool-damage-cadence-seconds,0", "pool-lifetime-seconds,16",
             "sweep-radius,17", "sweep-angle,121", "sweep-warning-seconds,2", "sweep-warning-seconds,2.99",
             "sweep-cadence-seconds,4",
-            "sweep-damage,Infinity", "sweep-knockback,3"})
+            "sweep-damage,Infinity", "sweep-knockback,3.01", "sweep-knockback,-1", "sweep-knockback,Infinity",
+            "dive-vertical-knockback,-1", "dive-vertical-knockback,3.01", "dive-vertical-knockback,NaN",
+            "smash-vertical-knockback,-1", "smash-vertical-knockback,3.01", "smash-vertical-knockback,Infinity"})
     void invalidNewTuningCannotPartiallyChangeAnAttempt(String key, double value) throws Exception {
         prey();
         var invalid = config.copy();

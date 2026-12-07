@@ -181,6 +181,8 @@ server-config:
     shattered-crown-smash-crater-depth: "Permanent Smash crater depth (blocks)"
     shattered-crown-debris-lifetime-seconds: "Flying debris lifetime (seconds)"
     shattered-crown-sweep-knockback: "Wing sweep knockback"
+    shattered-crown-dive-vertical-knockback: "Dive upward knockback"
+    shattered-crown-smash-vertical-knockback: "Ground Smash upward knockback"
     shattered-crown-final-health-fraction: "Legacy health fraction (ignored)"
     shattered-crown-final-cadence-factor: "Final attack cadence multiplier"
     shattered-crown-final-pool-lifetime-factor: "Final pool lifetime multiplier"

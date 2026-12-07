@@ -113,7 +113,9 @@ valid reloads affect only the next attempt. Invalid bounds/combinations reject t
 | `sweep-warning-seconds` | 3 | 3–15 seconds before the single hit |
 | `sweep-cadence-seconds` | 25 | 5–120 seconds between opportunities; first after this interval |
 | `sweep-damage` | 12 | 0–100 reference HP for physical Smash; raw units for legacy sectors |
-| `sweep-knockback` | 1.2 | 0–2 horizontal velocity, vertical component one-third of this value |
+| `sweep-knockback` | 3 | 0–3 horizontal velocity; legacy sectors use one-third of this value vertically |
+| `dive-vertical-knockback` | 1.5 | 0–3 upward velocity on successful physical Dive hits |
+| `smash-vertical-knockback` | 1 | 0–3 upward velocity on successful physical Smash impacts; shockwave remains unchanged |
 | `final-health-fraction` | 0.3 | Deprecated compatibility value, ignored; waves are fixed at 100/65/30% |
 | `final-cadence-factor` | 0.7 | 0.5–0.9; familiar cadence acceleration with warning/serialization floors |
 | `final-pool-lifetime-factor` | 0.5 | 0.25–0.9; final pools expire sooner |

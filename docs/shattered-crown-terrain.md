@@ -31,7 +31,9 @@ default damage is 4.5 HP at ten blocks,
 3.75 HP at fifteen, and zero at forty. Existing defenses, arrival protection and damage cancellation
 still apply. A longer tuned wave can outlive Smash recovery/climb; cancellation or encounter termination
 stops it. The ring does not alter terrain. Zero damage percentage disables its hit; zero knockback
-disables its push. If the knockback key is absent, it inherits `sweep-knockback`.
+disables its push. If the knockback key is absent, it defaults independently to1.2, not `sweep-knockback`.
+Direct Smash impacts use horizontal `sweep-knockback` (default3) and upward `smash-vertical-knockback`
+(default1.0). The shockwave's upward velocity stays0.4; stronger impact launches do not alter it.
 
 ## Ground and debris
 

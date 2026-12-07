@@ -181,6 +181,8 @@ server-config:
     shattered-crown-smash-crater-depth: "Dauerhafte Bodenschlag-Kratertiefe (Blöcke)"
     shattered-crown-debris-lifetime-seconds: "Fliegende Trümmerdauer (Sekunden)"
     shattered-crown-sweep-knockback: "Flügelschlagrückstoß"
+    shattered-crown-dive-vertical-knockback: "Sturzflug-Aufwärtsrückstoß"
+    shattered-crown-smash-vertical-knockback: "Bodenschlag-Aufwärtsrückstoß"
     shattered-crown-final-health-fraction: "Alter Lebensanteil (ignoriert)"
     shattered-crown-final-cadence-factor: "Finaler Angriffstakt-Multiplikator"
     shattered-crown-final-pool-lifetime-factor: "Finaler Atemflächen-Dauer-Multiplikator"

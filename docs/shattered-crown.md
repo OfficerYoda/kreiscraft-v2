@@ -296,7 +296,12 @@ with a **ground smash**. Set it to `false` to use the earlier stationary attacks
   lost against full Protection IV netherite on Easy/Normal/Hard, preserving other defenses and
   public combat cancellation. Existing numeric damage overrides retain their values but physical
   Dive now interprets them as reference-health units. Lane lifetime/damage cadence and raw damage
-  semantics apply only to legacy stationary lanes. Knockback uses `sweep-knockback`.
+  semantics apply only to legacy stationary lanes. Direct Dive/Smash knockback uses `sweep-knockback`,
+  now default3.0 (allowed0–3). Upward velocity is independently tuned by `dive-vertical-knockback`
+  (default1.5) and `smash-vertical-knockback` (default1.0), each allowed0–3. The Smash shockwave keeps its independent
+  default1.2. Existing YAML keeps explicit knockback overrides; set `sweep-knockback: 3.0` to adopt the stronger hits.
+  These are immediate manual velocity assignments after successful damage, not native contact pushes.
+  Dive's upward launch is deliberately strong; verify its feel and landing/fall damage in live playtesting.
   Very long approaches stage native movement before the warning interval, keeping every native step
   below eight blocks without stretching the configured warning. The complete flight must fit the arena;
   the alternate lane axis is tried when necessary. Existing YAML keeps explicit warning overrides;

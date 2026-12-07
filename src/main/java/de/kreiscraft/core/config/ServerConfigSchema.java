@@ -407,7 +407,9 @@ public final class ServerConfigSchema {
         fields.add(crownNumber("sweep-warning-seconds", 3, 15));
         fields.add(crownNumber("sweep-cadence-seconds", 5, 120));
         fields.add(crownNumber("sweep-damage", 0, 100));
-        fields.add(crownNumber("sweep-knockback", 0, 2));
+        fields.add(crownNumber("sweep-knockback", 0, 3));
+        fields.add(crownNumber("dive-vertical-knockback", 0, 3));
+        fields.add(crownNumber("smash-vertical-knockback", 0, 3));
         fields.add(crownNumber("smash-shockwave-radius", 1, 64));
         fields.add(crownNumber("smash-shockwave-seconds", 0.5, 10));
         fields.add(crownNumber("smash-shockwave-damage-percentage", 0, 100));

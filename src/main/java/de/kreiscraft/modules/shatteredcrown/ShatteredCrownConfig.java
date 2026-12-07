@@ -30,7 +30,7 @@ public record ShatteredCrownConfig(String worldKey, Double maxHealth, Integer de
         Integer openingArmorPercentage,
         Double smashCraterRadius, Integer smashCraterDepth, Double debrisLifetimeSeconds,
         Double smashShockwaveRadius, Double smashShockwaveSeconds, Double smashShockwaveDamagePercentage,
-        Double smashShockwaveKnockback) {
+        Double smashShockwaveKnockback, Double diveVerticalKnockback, Double smashVerticalKnockback) {
     /** Validate full reloads and Crown edits, without blocking unrelated edits on a broken section. */
     public static Optional<String> validateCandidate(ConfigurationNode candidate) {
         Object[] path = candidate.path().array();
@@ -144,11 +144,15 @@ public record ShatteredCrownConfig(String worldKey, Double maxHealth, Integer de
         bounded("smash-crater-radius", smashCraterRadius, 1, 8);
         bounded("smash-crater-depth", smashCraterDepth, 1, 3);
         bounded("debris-lifetime-seconds", debrisLifetimeSeconds, 0.5, 10);
-        sweepKnockback = sweepKnockback == null ? 1.2 : sweepKnockback;
+        sweepKnockback = sweepKnockback == null ? 3.0 : sweepKnockback;
+        diveVerticalKnockback = diveVerticalKnockback == null ? 1.5 : diveVerticalKnockback;
+        smashVerticalKnockback = smashVerticalKnockback == null ? 1.0 : smashVerticalKnockback;
+        bounded("dive-vertical-knockback", diveVerticalKnockback, 0, 3);
+        bounded("smash-vertical-knockback", smashVerticalKnockback, 0, 3);
         smashShockwaveRadius = smashShockwaveRadius == null ? 40.0 : smashShockwaveRadius;
         smashShockwaveSeconds = smashShockwaveSeconds == null ? 3.0 : smashShockwaveSeconds;
         smashShockwaveDamagePercentage = smashShockwaveDamagePercentage == null ? 50.0 : smashShockwaveDamagePercentage;
-        smashShockwaveKnockback = smashShockwaveKnockback == null ? sweepKnockback : smashShockwaveKnockback;
+        smashShockwaveKnockback = smashShockwaveKnockback == null ? 1.2 : smashShockwaveKnockback;
         bounded("smash-shockwave-radius", smashShockwaveRadius, 1, 64);
         bounded("smash-shockwave-seconds", smashShockwaveSeconds, 0.5, 10);
         bounded("smash-shockwave-damage-percentage", smashShockwaveDamagePercentage, 0, 100);
@@ -168,7 +172,7 @@ public record ShatteredCrownConfig(String worldKey, Double maxHealth, Integer de
         bounded("sweep-warning-seconds", sweepWarningSeconds, 3, 15);
         bounded("sweep-cadence-seconds", sweepCadenceSeconds, 5, 120);
         bounded("sweep-damage", sweepDamage, 0, 100);
-        bounded("sweep-knockback", sweepKnockback, 0, 2);
+        bounded("sweep-knockback", sweepKnockback, 0, 3);
         if (sweepCadenceSeconds < sweepWarningSeconds + 0.5) {
             throw new IllegalArgumentException(
                     "shattered-crown sweeps require serialized warnings");

@@ -1678,7 +1678,7 @@ public final class EncounterController implements Listener, AutoCloseable, Encou
                         damage(player, source, amount, AttackFamily.SMASH, true);
                         if (!wave.isClosed() && dragon == source && attacking() && isParticipant(player)
                                 && player.getHealth() < health && config.smashShockwaveKnockback() > 0) {
-                            knockback(player, center, config.smashShockwaveKnockback());
+                            knockback(player, center, config.smashShockwaveKnockback(), 0.4);
                         }
                     }
                 }
@@ -1738,16 +1738,18 @@ public final class EncounterController implements Listener, AutoCloseable, Encou
             flightDamage = false;
         }
         if (dragon == source && flight != null && attacking() && isParticipant(player) && player.getHealth() < health) {
-            knockback(player, center, config.sweepKnockback());
+            double vertical = attack == AttackFamily.DIVE ? config.diveVerticalKnockback()
+                    : config.smashVerticalKnockback();
+            knockback(player, center, config.sweepKnockback(), vertical);
         }
     }
 
-    private void knockback(Player player, Location center, double strength) {
+    private void knockback(Player player, Location center, double strength, double vertical) {
         var direction = player.getLocation().toVector().subtract(center.toVector()).setY(0);
         if (direction.lengthSquared() < 0.001) {
             direction.setX(1);
         }
-        player.setVelocity(direction.normalize().multiply(strength).setY(0.4));
+        player.setVelocity(direction.normalize().multiply(strength).setY(vertical));
     }
 
     private void damage(Player player, EnderDragon source, double amount, AttackFamily attack, boolean reference) {

@@ -226,8 +226,9 @@ class ServerConfigSchemaTest {
 
     @org.junit.jupiter.params.ParameterizedTest
     @org.junit.jupiter.params.provider.CsvSource({"smash-shockwave-radius,1,64", "smash-shockwave-seconds,0.5,10",
-            "smash-shockwave-damage-percentage,0,100", "smash-shockwave-knockback,0,2"})
-    void shockwaveSettingsAreGuiExposedHotReloadableAndBounded(String key, double min, double max)
+            "smash-shockwave-damage-percentage,0,100", "smash-shockwave-knockback,0,2", "sweep-knockback,0,3",
+            "dive-vertical-knockback,0,3", "smash-vertical-knockback,0,3"})
+    void knockbackAndShockwaveSettingsAreGuiExposedHotReloadableAndBounded(String key, double min, double max)
             throws SerializationException {
         var schema = new ServerConfigSchema(ServerConfigSchema.editableFields());
         var field = schema.find(List.of("modules", "shattered-crown", key)).orElseThrow();

@@ -355,7 +355,7 @@ class ServerConfigGuiTest {
                 }
             }
         }
-        assertThat(names).hasSize(60).doesNotHaveDuplicates();
+        assertThat(names).hasSize(62).doesNotHaveDuplicates();
         pages.setPage(0);
         click(gui, 52);
         assertThat(pages.getPage()).isEqualTo(1);
@@ -384,11 +384,13 @@ class ServerConfigGuiTest {
                 ? new String[] {"Final attack cadence multiplier", "Final pool lifetime multiplier",
                         "Dragon explosion budget window (seconds)", "Dragon aggregate explosion damage budget",
                         "Smash shockwave radius (blocks)", "Smash shockwave travel time (seconds)",
-                        "Smash shockwave damage (% of Smash)", "Smash shockwave knockback"}
+                        "Smash shockwave damage (% of Smash)", "Smash shockwave knockback",
+                        "Dive upward knockback", "Ground Smash upward knockback"}
                 : new String[] {"Finaler Angriffstakt-Multiplikator", "Finaler Atemflächen-Dauer-Multiplikator",
                         "Drachen-Explosionsbudgetfenster (Sekunden)", "Gemeinsames Drachen-Explosionsschadensbudget",
                         "Bodenschlag-Schockwellenradius (Blöcke)", "Bodenschlag-Schockwellenlaufzeit (Sekunden)",
-                        "Schockwellenschaden (% des Bodenschlags)", "Bodenschlag-Schockwellenrückstoß"};
+                        "Schockwellenschaden (% des Bodenschlags)", "Bodenschlag-Schockwellenrückstoß",
+                        "Sturzflug-Aufwärtsrückstoß", "Bodenschlag-Aufwärtsrückstoß"};
         for (String label : labels) {
             assertThat(names).anyMatch(name -> name.startsWith(label));
         }
