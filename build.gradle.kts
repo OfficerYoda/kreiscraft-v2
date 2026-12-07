@@ -1,3 +1,8 @@
+import java.net.URLClassLoader
+import java.util.logging.Handler
+import java.util.logging.Level
+import java.util.logging.LogRecord
+import java.util.logging.Logger
 import java.util.zip.ZipFile
 
 plugins {
@@ -32,7 +37,7 @@ dependencies {
     implementation(libs.configurate.yaml)
     implementation(libs.snakeyaml)
     implementation(libs.jackson.databind)
-    implementation(libs.slf4j.simple)
+    implementation(libs.slf4j.jdk14)
     implementation(libs.invui)
     implementation(libs.javalin)
 
@@ -67,7 +72,7 @@ val testNms = tasks.register<Test>("testNms") {
     testClassesDirs = nmsTest.output.classesDirs
     // NMS redirects stdout/stderr through logging; use Paper's provider to avoid recursion.
     classpath = nmsTest.runtimeClasspath.filter {
-        !it.name.contains("mockbukkit") && !it.name.contains("slf4j-simple")
+        !it.name.contains("mockbukkit") && !it.name.contains("slf4j-jdk14")
     }
     workingDir = layout.buildDirectory.get().asFile
     useJUnitPlatform()
@@ -178,6 +183,11 @@ tasks.compileJava {
 
 tasks.shadowJar {
     archiveClassifier.set("")
+    // SLF4J discovers providers through service metadata, which must be relocated too.
+    mergeServiceFiles()
+    filesMatching("META-INF/services/**") {
+        duplicatesStrategy = DuplicatesStrategy.INCLUDE
+    }
     val relocateBase = "de.kreiscraft.libs"
     relocate("io.javalin", "$relocateBase.javalin")
     relocate("org.eclipse.jetty", "$relocateBase.jetty")
@@ -223,8 +233,65 @@ val verifyInvuiCompatibility = tasks.register("verifyInvuiCompatibility") {
     }
 }
 
+val verifyLoggingCompatibility = tasks.register("verifyLoggingCompatibility") {
+    group = "verification"
+    description = "Checks that the shaded plugin discovers SLF4J and routes logs through Java logging."
+    dependsOn(tasks.shadowJar)
+
+    doLast {
+        val jar = tasks.shadowJar.get().archiveFile.get().asFile
+        val providerName = "de.kreiscraft.libs.slf4j.jul.JULServiceProvider"
+        ZipFile(jar).use { zip ->
+            val service = zip.getEntry("META-INF/services/de.kreiscraft.libs.slf4j.spi.SLF4JServiceProvider")
+            check(service != null) { "The shaded JAR is missing the relocated SLF4J provider registration" }
+            val providers = zip.getInputStream(service).bufferedReader().use { reader ->
+                reader.readLines().map { it.substringBefore('#').trim() }.filter { it.isNotEmpty() }
+            }
+            check(providers == listOf(providerName)) {
+                "The shaded JAR must register only the Java logging provider, found: $providers"
+            }
+        }
+
+        // Isolate the packaged plugin from Gradle's own SLF4J implementation.
+        URLClassLoader(arrayOf(jar.toURI().toURL()), ClassLoader.getPlatformClassLoader()).use { loader ->
+            val factoryClass = loader.loadClass("de.kreiscraft.libs.slf4j.LoggerFactory")
+            val factory = factoryClass.getMethod("getILoggerFactory").invoke(null)
+            check(factory.javaClass.name == "de.kreiscraft.libs.slf4j.jul.JDK14LoggerFactory") {
+                "The shaded plugin did not discover its Java logging provider: ${factory.javaClass.name}"
+            }
+
+            val loggerName = "de.kreiscraft.logging.verification"
+            val julLogger = Logger.getLogger(loggerName)
+            val previousParentHandlers = julLogger.useParentHandlers
+            val previousLevel = julLogger.level
+            val records = mutableListOf<LogRecord>()
+            val handler = object : Handler() {
+                override fun publish(record: LogRecord) { records.add(record) }
+                override fun flush() {}
+                override fun close() {}
+            }
+            try {
+                julLogger.useParentHandlers = false
+                julLogger.level = Level.ALL
+                julLogger.addHandler(handler)
+                val logger = factoryClass.getMethod("getLogger", String::class.java).invoke(null, loggerName)
+                loader.loadClass("de.kreiscraft.libs.slf4j.Logger")
+                    .getMethod("info", String::class.java).invoke(logger, "SLF4J packaging probe")
+                check(records.any { it.message == "SLF4J packaging probe" && it.loggerName == loggerName }) {
+                    "The shaded SLF4J logger did not deliver its message through Java logging"
+                }
+            } finally {
+                julLogger.removeHandler(handler)
+                julLogger.useParentHandlers = previousParentHandlers
+                julLogger.level = previousLevel
+            }
+        }
+    }
+}
+
 tasks.check {
     dependsOn(verifyInvuiCompatibility)
+    dependsOn(verifyLoggingCompatibility)
     dependsOn(testNms)
 }
 
