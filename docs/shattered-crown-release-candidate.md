@@ -62,8 +62,8 @@ completion (one second after rejected initial setup). Landings reserve six secon
 | Action | Default warning/motion | Clean reference HP loss on Easy/Normal/Hard |
 | --- | --- | --- |
 | Bombardment | Fixed radius4,3-second warning; permanent shallow crater and six-second pool | 6HP/3 hearts |
-| Dive | 2-second warning,1.5-second pass with early plunge,1-second climb;40×10 lane; NO particles | 8HP/4 hearts, once at actual low pass |
-| Smash | FULL3-second visible warning,1-second plunge,3-second grounded recovery,2-second climb | 12HP/6 hearts, radius8 |
+| Dive | 3-second wind-up,1-second 45° descent,1.5-second ground pass,1-second 45° climb;30 forward/30 vertical each;40×10 ground lane with flame side outlines | 8HP/4 hearts, once at actual low pass |
+| Smash | FULL3-second visible warning,1-second plunge,5-second grounded recovery,2-second climb | 12HP/6 hearts, radius8 |
 | Prey pool | 4-second mark;radius5;6-second ordinary lifetime,3 seconds in finale | Configured raw6HP/pulse, NOT calibrated6HP loss |
 
 All Prey/Bombardment pools share maximum one pulse per player per20ticks; Bombardment pools always last6 seconds.

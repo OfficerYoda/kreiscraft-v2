@@ -20,9 +20,11 @@ Dive retains the native eight-block step ceiling across the expanded arena. If t
 dragon-to-lane distance cannot fit within the configured warning ticks, it first approaches at
 at most 7.5 blocks per native tick, then begins the full visible warning. Both stages remain
 owned/cancellable; lost targets, changed ground or replaced phases release the main action.
-The default 40-block-long, ten-block-wide pass takes 1.5 seconds. Its sharper descent reaches two blocks above the
-surface after the first sixth of the pass (five ticks by default), then stays low until the climb.
-The full two-second warning and once-per-player damage are unchanged.
+The default three-second wind-up precedes a separate one-second 45° descent, traveling 30 blocks forward
+and 30 down to two blocks above the lane surface. The 40-block-long, ten-block-wide ground pass takes
+1.5 seconds, followed by a matching 30-forward/30-up 45° climb lasting one second by default.
+Flame particles outline only the ground lane's side edges during wind-up, descent and ground pass,
+not the airborne segments. Once-per-player ground-pass damage is unchanged.
 
 ## Selection and terrain
 

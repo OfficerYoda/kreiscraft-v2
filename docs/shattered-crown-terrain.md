@@ -8,7 +8,7 @@ Ground Smash unlocks after all four wave-three crystals are destroyed. `/dragond
 uses the same production action; manual triggers bypass the unlock, not player eligibility.
 The FULL three-second warning has particles every quarter-second, a floating countdown and a growl.
 The native, AI-enabled dragon rises during that warning, plunges for one second, remains grounded
-for three seconds, then climbs for two. Main completion follows the climb, never the impact.
+for five seconds, then climbs for two. Main completion follows the climb, never the impact.
 Very distant approaches stage bounded native movement before the warning. Native moves remain at
 most eight blocks per tick throughout the radius-192 combat area.
 
@@ -60,7 +60,7 @@ Values are validated on atomic reload/editor publication and snapshotted for the
 English/German controls include crater and shockwave tuning. Crown uses installed InvUI pagination so all controls
 remain reachable without overwriting the module toggle or back button.
 Existing configuration keeps explicit overrides; set `sweep-warning-seconds: 3.0` to adopt the shorter
-warning on the next attempt. Plunge, grounded recovery and climb durations remain unchanged.
+warning on the next attempt. Plunge and climb durations remain unchanged; grounded recovery is now five seconds.
 
 | Key | Default | Bounds / units |
 | --- | --- | --- |

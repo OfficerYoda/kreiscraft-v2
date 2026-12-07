@@ -302,15 +302,15 @@ public final class SmashEncounterProbe extends JavaPlugin implements Listener {
                     check(debris().isEmpty(), "post-impact cancel removes only debris");
                 }
             }
-            if (impactAge > 0 && age - impactAge == 58 && scenario != 5) {
-                check(Math.abs(dragon.getY() - target.getY() - 2) < 0.1, "three-second grounded recovery");
+            if (impactAge > 0 && age - impactAge == 98 && scenario != 5) {
+                check(Math.abs(dragon.getY() - target.getY() - 2) < 0.1, "five-second grounded recovery");
                 command("status", "main=executing");
             }
-            if (impactAge > 0 && age - impactAge == 98 && scenario != 5) {
+            if (impactAge > 0 && age - impactAge == 138 && scenario != 5) {
                 check(Math.abs(dragon.getY() - target.getY() - 18) < 1, "two-second physical climb");
                 command("status", "main=executing");
             }
-            if (scenario == 4 && age >= 220 || impactAge > 0 && age - impactAge >= 101) {
+            if (scenario == 4 && age >= 220 || impactAge > 0 && age - impactAge >= 141) {
                 command("pause", "main=idle");
                 check(debris().isEmpty() && warnings().isEmpty(), "bounded temporary work");
                 check(teleports == 0 && dragon.hasAI() && dragon.getPhase() != EnderDragon.Phase.HOVER,

@@ -969,10 +969,13 @@ class HuntEncounterTest {
         debug("trigger dive", player);
         config.node("dive-pass-seconds").set(1);
         scheduler.advance(Duration.ofSeconds(4));
-        assertThat(dragon.getY()).isEqualTo(78);
+        assertThat(dragon.getY()).isEqualTo(96);
+        scheduler.advance(Duration.ofSeconds(1));
+        assertThat(dragon.getY()).isEqualTo(66);
         scheduler.advance(Duration.ofSeconds(3));
         assertThat(dragon.getY()).isEqualTo(66);
         scheduler.advance(Duration.ofSeconds(2));
+        assertThat(dragon.getY()).isEqualTo(96);
         assertThat(dragon.getPhase()).isEqualTo(EnderDragon.Phase.CIRCLING);
         module.disable();
         config.node("dive-climb-seconds").set(0.1);
@@ -1033,11 +1036,21 @@ class HuntEncounterTest {
     }
 
     @Test
-    void diveHidesBothCountdownsWithoutChangingWarningPassOrOtherEffects() throws Exception {
+    void diveHidesBothCountdownsWhileOutliningOnlyTheGroundLaneUntilThePassEnds() throws Exception {
         config.node("movement-attacks").set(true);
         startEncounter();
         player.addAttachment(plugin, DragonDebugCommand.PERMISSION, true);
+        var spots = new ArrayList<Location>();
         try (var particles = org.mockito.Mockito.mockStatic(CrownParticles.class)) {
+            particles.when(() -> CrownParticles.spawn(org.mockito.ArgumentMatchers.eq(player),
+                    org.mockito.ArgumentMatchers.eq(org.bukkit.Particle.FLAME),
+                    org.mockito.ArgumentMatchers.any(), org.mockito.ArgumentMatchers.eq(1),
+                    org.mockito.ArgumentMatchers.eq(0.0), org.mockito.ArgumentMatchers.eq(0.0),
+                    org.mockito.ArgumentMatchers.eq(0.0), org.mockito.ArgumentMatchers.eq(0.0)))
+                    .thenAnswer(call -> {
+                        spots.add(((Location) call.getArgument(2)).clone());
+                        return null;
+                    });
             debug("trigger dive", player);
             messages(player); // The explicit operator reply is not an automatic attack announcement.
             scheduler.advance(Duration.ofMillis(250));
@@ -1045,61 +1058,96 @@ class HuntEncounterTest {
             assertThat(net.kyori.adventure.text.serializer.plain.PlainTextComponentSerializer.plainText()
                     .serialize(display.text())).isEmpty();
             assertThat(player.getHealth()).isEqualTo(20);
-            scheduler.advance(Duration.ofSeconds(2));
+            assertThat(spots).hasSize(164); // Two edges, 41 points each, initial draw and refresh.
+            assertThat(spots).allSatisfy(spot -> {
+                assertThat(spot.getY()).isEqualTo(64.15);
+                assertThat(Math.abs(spot.getX() - player.getX()) == 5
+                        || Math.abs(spot.getZ() - player.getZ()) == 5).isTrue();
+                assertThat(Math.abs(spot.getX() - player.getX())).isLessThanOrEqualTo(20);
+                assertThat(Math.abs(spot.getZ() - player.getZ())).isLessThanOrEqualTo(20);
+            });
+            spots.clear();
+            scheduler.advance(Duration.ofMillis(2750));
+            assertThat(spots).isNotEmpty(); // Wind-up.
+            spots.clear();
+            scheduler.advance(Duration.ofSeconds(1));
+            assertThat(spots).isNotEmpty(); // Angled descent still warns only the ground strip.
+            spots.clear();
+            scheduler.advance(Duration.ofMillis(1500));
+            assertThat(spots).isNotEmpty(); // Ground pass.
             assertThat(display.isValid()).isTrue();
             assertThat(net.kyori.adventure.text.serializer.plain.PlainTextComponentSerializer.plainText()
                     .serialize(display.text())).isEmpty();
-            scheduler.advance(Duration.ofMillis(2250));
-            particles.verifyNoInteractions();
+            spots.clear();
+            scheduler.advance(Duration.ofSeconds(1));
+            assertThat(spots).isEmpty(); // No outline along the upward exit.
+            assertThat(display.isValid()).isFalse();
             assertThat(messages(player)).isEmpty();
             assertOnlyPreyTimers(player);
             assertThat(referenceHits).isEqualTo(1);
         }
     }
 
-    @Test
-    void aggressiveDiveTravelsFortyBlocksWithEarlyGroundHitThirtyTickPassAndFullWarning() throws Exception {
+    @org.junit.jupiter.params.ParameterizedTest
+    @org.junit.jupiter.params.provider.ValueSource(booleans = {false, true})
+    void diveHasFullWindupSeparateFortyFiveDegreeApproachGroundPassAndMatchingExit(boolean alternateAxis)
+            throws Exception {
         config.node("movement-attacks").set(true);
         startEncounter();
         player.addAttachment(plugin, DragonDebugCommand.PERMISSION, true);
+        if (alternateAxis) {
+            debug("trigger dive", player);
+            debug("cancel", player);
+        }
         debug("trigger dive", player);
-        scheduler.advance(Duration.ofMillis(1950));
+        scheduler.advance(Duration.ofMillis(2950));
         assertThat(player.getHealth()).isEqualTo(20);
-        assertThat(dragon.getY()).isGreaterThan(77);
         scheduler.advance(Duration.ofMillis(50));
-        assertThat(dragon.getY()).isEqualTo(78);
+        assertThat(dragon.getY()).isEqualTo(96);
+        Location approachStart = dragon.getLocation();
+        assertThat(Math.hypot(approachStart.getX() - player.getX(), approachStart.getZ() - player.getZ()))
+                .isEqualTo(50);
+        var direction = player.getLocation().toVector().subtract(approachStart.toVector()).setY(0).normalize();
+        scheduler.advance(Duration.ofMillis(500));
+        assertThat(dragon.getY()).isEqualTo(81);
+        assertThat(dragon.getLocation().toVector().subtract(approachStart.toVector()).setY(0))
+                .isEqualTo(direction.clone().multiply(15));
+        assertThat(player.getHealth()).isEqualTo(20);
+        scheduler.advance(Duration.ofMillis(500));
         Location passStart = dragon.getLocation();
-        assertThat(Math.hypot(passStart.getX() - player.getX(), passStart.getZ() - player.getZ()))
-                .isEqualTo(20);
+        assertThat(passStart.getY()).isEqualTo(66);
+        assertThat(passStart.toVector().subtract(approachStart.toVector()).setY(0))
+                .isEqualTo(direction.clone().multiply(30));
         var earlyTarget = server.addPlayer("EarlyDiveTarget");
-        var direction = player.getLocation().toVector().subtract(passStart.toVector()).setY(0).normalize();
-        Location earlyPosition = passStart.clone().add(direction.multiply(4));
+        Location earlyPosition = passStart.clone().add(direction.clone().multiply(4));
         earlyPosition.setY(player.getY());
         earlyTarget.teleport(earlyPosition);
-        scheduler.advance(Duration.ofMillis(100));
+        scheduler.advance(Duration.ofMillis(50));
         assertThat(earlyTarget.getHealth()).isEqualTo(20);
         scheduler.advance(Duration.ofMillis(50));
-        Location groundPassStart = dragon.getLocation();
-        assertThat(groundPassStart.getY()).isLessThanOrEqualTo(69);
+        assertThat(dragon.getY()).isEqualTo(66);
         assertThat(earlyTarget.getHealth()).isEqualTo(12);
         assertThat(referenceHits).isEqualTo(1);
-        scheduler.advance(Duration.ofMillis(100));
-        assertThat(dragon.getY()).isEqualTo(66);
         scheduler.advance(Duration.ofMillis(500));
         assertThat(dragon.getY()).isEqualTo(66);
-        scheduler.advance(Duration.ofMillis(750));
+        scheduler.advance(Duration.ofMillis(900));
         assertThat(dragon.getY()).isEqualTo(66);
         assertThat(Math.hypot(dragon.getX() - passStart.getX(), dragon.getZ() - passStart.getZ()))
                 .isEqualTo(40);
-        assertThat(Math.hypot(dragon.getX() - groundPassStart.getX(), dragon.getZ() - groundPassStart.getZ()))
-                .isEqualTo(36);
         assertThat(player.getHealth()).isEqualTo(12);
         assertThat(earlyTarget.getHealth()).isEqualTo(12);
         assertThat(referenceHits).isEqualTo(2);
-        scheduler.advance(Duration.ofMillis(950));
+        Location climbStart = dragon.getLocation();
+        scheduler.advance(Duration.ofMillis(500));
+        assertThat(dragon.getY()).isEqualTo(81);
+        assertThat(dragon.getLocation().toVector().subtract(climbStart.toVector()).setY(0))
+                .isEqualTo(direction.clone().multiply(15));
+        scheduler.advance(Duration.ofMillis(450));
         assertThat(dragon.getPhase()).isEqualTo(EnderDragon.Phase.CHARGE_PLAYER);
         scheduler.advance(Duration.ofMillis(50));
-        assertThat(dragon.getY()).isEqualTo(82);
+        assertThat(dragon.getY()).isEqualTo(96);
+        assertThat(dragon.getLocation().toVector().subtract(climbStart.toVector()).setY(0))
+                .isEqualTo(direction.clone().multiply(30));
         assertThat(dragon.getPhase()).isEqualTo(EnderDragon.Phase.CIRCLING);
         assertThat(end.getEntitiesByClass(TextDisplay.class)).isEmpty();
         debug("status", player);
@@ -1131,6 +1179,58 @@ class HuntEncounterTest {
         assertThat(messages(player)).anyMatch(text -> text.contains("main=idle") && text.contains("attack=none"));
         debug("cancel", player);
         assertThat(releases[0]).isEqualTo(1);
+    }
+
+    @org.junit.jupiter.params.ParameterizedTest
+    @org.junit.jupiter.params.provider.ValueSource(ints = {3500, 4500, 5750})
+    void cancellingDiveDuringDescentPassOrAscentStopsFlightAndGroundOutline(int elapsedMillis) throws Exception {
+        config.node("movement-attacks").set(true);
+        startEncounter();
+        player.setOp(true);
+        debug("trigger dive", player);
+        scheduler.advance(Duration.ofMillis(elapsedMillis));
+        debug("cancel", player);
+        Location stopped = dragon.getLocation();
+        try (var particles = org.mockito.Mockito.mockStatic(CrownParticles.class)) {
+            scheduler.advance(Duration.ofSeconds(10));
+            particles.verifyNoInteractions();
+        }
+        assertThat(dragon.getLocation()).isEqualTo(stopped);
+        assertThat(dragon.getPhase()).isEqualTo(EnderDragon.Phase.CIRCLING);
+        assertThat(end.getEntitiesByClass(TextDisplay.class)).isEmpty();
+        debug("status", player);
+        assertThat(messages(player)).anyMatch(text -> text.contains("main=idle") && text.contains("flight=false"));
+    }
+
+    @Test
+    void diveOutlineFollowsRaisedGroundAndSkipsMissingFooting() throws Exception {
+        config.node("movement-attacks").set(true);
+        // Both possible lane orientations have a raised edge and a hole on the opposite edge.
+        end.getBlockAt(5, 64, 0).setType(Material.END_STONE);
+        end.getBlockAt(10, 64, -5).setType(Material.END_STONE);
+        end.getBlockAt(15, 63, 0).setType(Material.AIR);
+        end.getBlockAt(10, 63, 5).setType(Material.AIR);
+        startEncounter();
+        player.setOp(true);
+        var spots = new ArrayList<Location>();
+        try (var particles = org.mockito.Mockito.mockStatic(CrownParticles.class)) {
+            particles.when(() -> CrownParticles.spawn(org.mockito.ArgumentMatchers.eq(player),
+                    org.mockito.ArgumentMatchers.eq(org.bukkit.Particle.FLAME),
+                    org.mockito.ArgumentMatchers.any(), org.mockito.ArgumentMatchers.anyInt(),
+                    org.mockito.ArgumentMatchers.anyDouble(), org.mockito.ArgumentMatchers.anyDouble(),
+                    org.mockito.ArgumentMatchers.anyDouble(), org.mockito.ArgumentMatchers.anyDouble()))
+                    .thenAnswer(call -> {
+                        spots.add(((Location) call.getArgument(2)).clone());
+                        return null;
+                    });
+            debug("trigger dive", player);
+            assertThat(spots).hasSize(81); // One absent edge point, not a floating flame above the hole.
+            assertThat(spots).anySatisfy(spot -> assertThat(spot.getY()).isEqualTo(65.15));
+            assertThat(spots).allSatisfy(spot -> {
+                assertThat(spot.getBlock().isEmpty()).isTrue();
+                assertThat(spot.getBlock().getRelative(0, -1, 0).getType()).isEqualTo(Material.END_STONE);
+            });
+        }
     }
 
     @Test
@@ -1271,6 +1371,8 @@ class HuntEncounterTest {
         assertThat(player.getHealth()).isEqualTo(20);
         scheduler.advance(Duration.ofSeconds(1));
         assertThat(player.getHealth()).isEqualTo(20);
+        scheduler.advance(Duration.ofSeconds(2));
+        assertThat(player.getHealth()).isEqualTo(20);
         scheduler.advance(Duration.ofMillis(1500));
         assertThat(player.getHealth()).isEqualTo(12);
         assertThat(dragon.getLocation().getY()).isEqualTo(66);
@@ -1396,7 +1498,7 @@ class HuntEncounterTest {
         startEncounter();
         player.addAttachment(plugin, DragonDebugCommand.PERMISSION, true);
         debug("trigger dive", player);
-        scheduler.advance(Duration.ofSeconds(2));
+        scheduler.advance(Duration.ofSeconds(4));
         var direction = player.getLocation().toVector().subtract(dragon.getLocation().toVector()).setY(0).normalize();
         var sideways = new org.bukkit.util.Vector(-direction.getZ(), 0, direction.getX());
         var edge = server.addPlayer("DiveSideBoundary");
@@ -1477,7 +1579,7 @@ class HuntEncounterTest {
         startEncounter();
         player.setOp(true);
         debug("trigger smash", player);
-        scheduler.advance(Duration.ofSeconds(10));
+        scheduler.advance(Duration.ofSeconds(11));
         debug("status", player);
         assertThat(messages(player)).anyMatch(text -> text.contains("main=idle") && text.contains("hazards=1"));
         assertThat(end.getEntitiesByClass(org.bukkit.entity.FallingBlock.class)).hasSize(81);
@@ -1858,7 +1960,12 @@ class HuntEncounterTest {
         assertThat(dragon.getLocation().getY()).isEqualTo(66);
         assertThat(hit(dragon).isCancelled()).isFalse();
         assertThat(warning.text()).isEqualTo(net.kyori.adventure.text.Component.empty());
-        scheduler.advance(Duration.ofSeconds(3));
+        scheduler.advance(Duration.ofMillis(2950));
+        assertThat(dragon.getY()).isEqualTo(66);
+        assertThat(dragon.getPhase()).isEqualTo(EnderDragon.Phase.CHARGE_PLAYER);
+        scheduler.advance(Duration.ofMillis(50));
+        assertThat(dragon.getY()).isEqualTo(66); // Full five-second grounded recovery.
+        scheduler.advance(Duration.ofSeconds(2));
         assertThat(dragon.getPhase()).isEqualTo(EnderDragon.Phase.CIRCLING);
         assertThat(warning.isValid()).isFalse();
     }

@@ -113,7 +113,7 @@ public record ShatteredCrownConfig(String worldKey, Double maxHealth, Integer de
         bombardmentRadius = bombardmentRadius == null ? 4.0 : bombardmentRadius;
         laneLength = laneLength == null ? 40.0 : laneLength;
         laneWidth = laneWidth == null ? 10.0 : laneWidth;
-        laneWarningSeconds = laneWarningSeconds == null ? 2.0 : laneWarningSeconds;
+        laneWarningSeconds = laneWarningSeconds == null ? 3.0 : laneWarningSeconds;
         laneLifetimeSeconds = laneLifetimeSeconds == null ? 6.0 : laneLifetimeSeconds;
         laneCadenceSeconds = laneCadenceSeconds == null ? 10.0 : laneCadenceSeconds;
         laneDamage = laneDamage == null ? 8.0 : laneDamage;

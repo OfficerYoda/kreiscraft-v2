@@ -973,10 +973,12 @@ public final class EncounterController implements Listener, AutoCloseable, Encou
         var candidate =
                 new BreathLane(center, config.laneLength(), config.laneWidth(), targetCursor % 2 == 1);
         var participants = attackParticipants();
-        if (config.movementAttacks() && !arena.surface(candidate) || !arena.laneSafe(candidate, lanes, participants)) {
+        boolean moving = config.movementAttacks() || debugAttack == DebugAttack.DIVE;
+        if (moving && (!arena.surface(candidate) || !new DivePath(candidate).fits(arena))
+                || !arena.laneSafe(candidate, lanes, participants)) {
             candidate =
                     new BreathLane(center, config.laneLength(), config.laneWidth(), !candidate.eastWest);
-            if (config.movementAttacks() && !arena.surface(candidate)
+            if (moving && (!arena.surface(candidate) || !new DivePath(candidate).fits(arena))
                     || !arena.laneSafe(candidate, lanes, participants)) {
                 return;
             }
@@ -1400,9 +1402,9 @@ public final class EncounterController implements Listener, AutoCloseable, Encou
     }
 
     private void dive(BreathLane lane, Player target, EncounterWork owner) {
-        Location start = lane.point(-lane.length / 2, 0).add(0, 14, 0);
-        Location end = lane.point(lane.length / 2, 0).add(0, 2, 0);
-        if (!arena.contains(start) || !arena.contains(end)) {
+        DivePath path = new DivePath(lane);
+        Location start = path.approachStart;
+        if (!path.fits(arena)) {
             return;
         }
         EnderDragon source = dragon;
@@ -1425,13 +1427,13 @@ public final class EncounterController implements Listener, AutoCloseable, Encou
             // ponytail: stage only out-of-range approaches; the visible warning still lasts exactly its configured time.
             double approachSeconds = Math.ceil(origin.distance(start) / 7.5) / 20;
             movement.start(t -> DragonFlight.between(origin, start, t), approachSeconds, position -> {
-            }, () -> beginDiveWarning(lane, owner, start, source, movement));
+            }, () -> beginDiveWarning(lane, owner, path, source, movement));
         } else {
-            beginDiveWarning(lane, owner, start, source, movement);
+            beginDiveWarning(lane, owner, path, source, movement);
         }
     }
 
-    private void beginDiveWarning(BreathLane lane, EncounterWork owner, Location start, EnderDragon source,
+    private void beginDiveWarning(BreathLane lane, EncounterWork owner, DivePath path, EnderDragon source,
             DragonFlight movement) {
         lane.indicator = source.getWorld().spawn(lane.center.clone().add(0, 1.5, 0), TextDisplay.class);
         if (owner.isClosed() || !lane.indicator.isValid() || dragon != source || !attacking()) {
@@ -1447,53 +1449,60 @@ public final class EncounterController implements Listener, AutoCloseable, Encou
         drawLane(lane);
         attackTargets().forEach(player -> player.playSound(lane.center, Sound.ENTITY_ENDER_DRAGON_GROWL, 0.7f, 1.4f));
         Location origin = source.getLocation();
-        movement.start(t -> DragonFlight.between(origin, start, t), config.laneWarningSeconds(), position -> {
-            lane.age += 0.05;
-            if (Math.round(lane.age * 20) % 5 != 0) {
-                return;
-            }
-            drawLane(lane);
-        }, () -> {
-            if (!arena.laneSafe(lane, List.of(), source.getWorld().getPlayers().stream()
-                    .filter(arena::participant).toList())) {
-                movement.close();
-                return;
-            }
-            lane.active = true;
-            lane.age = config.laneLifetimeSeconds() - config.divePassSeconds();
-            Set<UUID> hit = new HashSet<>();
-            movement.start(t -> {
-                double along = -lane.length / 2 + lane.length * t;
-                Location position = lane.point(along, 0);
-                double groundY = position.getY();
-                for (double across = -lane.width / 2; across <= lane.width / 2; across += 1) {
-                    groundY = Math.max(groundY, lane.point(along, across).getY());
-                }
-                // Finish the plunge in the first sixth of the pass, then skim the remaining ground.
-                position.setY(groundY + 2 + 12 * Math.pow(Math.max(0, 1 - t * 6), 2));
-                return position;
-            }, config.divePassSeconds(), position -> {
-                lane.age += 0.05;
-                if (Math.round(lane.age * 20) % 5 == 0) {
+        movement.start(t -> DragonFlight.between(origin, path.approachStart, t), config.laneWarningSeconds(),
+                position -> {
+                    lane.age += 0.05;
+                    if (Math.round(lane.age * 20) % 5 != 0) {
+                        return;
+                    }
                     drawLane(lane);
-                }
-                Location ground = lane.surface == null ? lane.center : lane.surface.project(position);
-                if (ground == null || position.getY() > ground.getY() + 5) {
-                    return;
-                }
-                for (Player player : source.getWorld().getPlayers()) {
-                    if (dragon != source || flight != movement || !attacking()) {
-                        break;
+                }, () -> {
+                    if (!arena.laneSafe(lane, List.of(), source.getWorld().getPlayers().stream()
+                            .filter(arena::participant).toList())) {
+                        movement.close();
+                        return;
                     }
-                    if (isParticipant(player) && lane.contains(player.getLocation(), 0)
-                            && Math.abs((lane.eastWest ? player.getX() - position.getX()
-                                    : player.getZ() - position.getZ())) <= 2
-                            && hit.add(player.getUniqueId())) {
-                        flightHit(player, source, config.laneDamage(), position, AttackFamily.DIVE);
-                    }
+                    movement.start(t -> DragonFlight.between(path.approachStart, path.groundStart, t), 1, position -> {
+                        lane.age += 0.05;
+                        if (Math.round(lane.age * 20) % 5 == 0) {
+                            drawLane(lane);
+                        }
+                    }, () -> beginDivePass(lane, path, source, movement));
+                });
+    }
+
+    private void beginDivePass(BreathLane lane, DivePath path, EnderDragon source, DragonFlight movement) {
+        if (!arena.laneSafe(lane, List.of(), source.getWorld().getPlayers().stream()
+                .filter(arena::participant).toList())) {
+            movement.close();
+            return;
+        }
+        lane.active = true;
+        lane.age = config.laneLifetimeSeconds() - config.divePassSeconds();
+        Set<UUID> hit = new HashSet<>();
+        movement.start(path::ground, config.divePassSeconds(), position -> {
+            lane.age += 0.05;
+            if (Math.round(lane.age * 20) % 5 == 0) {
+                drawLane(lane);
+            }
+            Location ground = lane.surface == null ? lane.center : lane.surface.project(position);
+            if (ground == null || position.getY() > ground.getY() + 5) {
+                return;
+            }
+            for (Player player : source.getWorld().getPlayers()) {
+                if (dragon != source || flight != movement || !attacking()) {
+                    break;
                 }
-            }, () -> climb(movement, source, config.diveClimbSeconds()));
-        });
+                if (isParticipant(player) && lane.contains(player.getLocation(), 0)
+                        && Math.abs((lane.eastWest ? player.getX() - position.getX()
+                                : player.getZ() - position.getZ())) <= 2
+                        && hit.add(player.getUniqueId())) {
+                    flightHit(player, source, config.laneDamage(), position, AttackFamily.DIVE);
+                }
+            }
+        }, () -> movement.start(t -> DragonFlight.between(path.groundEnd, path.climbEnd, t),
+                config.diveClimbSeconds(), position -> {
+                }, movement::close));
     }
 
     private void smash() {
@@ -1608,7 +1617,7 @@ public final class EncounterController implements Listener, AutoCloseable, Encou
                         startSmashShockwave(ground, source);
                         // Keep the owned display valid for the flight watchdog, but hide the completed warning.
                         area.indicator.text(Component.empty());
-                        movement.start(t -> impact.clone(), 3, position -> {
+                        movement.start(t -> impact.clone(), 5, position -> {
                         }, () -> climb(movement, source));
                     });
         });
@@ -1895,6 +1904,22 @@ public final class EncounterController implements Listener, AutoCloseable, Encou
     private void drawLane(BreathLane lane) {
         // Keep the display valid for flight/scope watchdogs without showing warning or lifetime countdowns.
         lane.indicator.text(Component.empty());
+        if (!config.movementAttacks() && debugAttack != DebugAttack.DIVE) {
+            return;
+        }
+        dragon.getWorld().getPlayers().stream().filter(arena::participant).limit(64).forEach(player -> {
+            int steps = (int) Math.ceil(lane.length);
+            for (int point = 0; point <= steps; point++) {
+                double along = -lane.length / 2 + point * lane.length / steps;
+                for (double across : new double[] {-lane.width / 2, lane.width / 2}) {
+                    Location edge = lane.point(along, across);
+                    if (lane.surface != null && lane.surface.project(edge) == null) {
+                        continue; // Never invent a floating warning above a hole.
+                    }
+                    CrownParticles.spawn(player, Particle.FLAME, edge.add(0, 0.15, 0), 1, 0, 0, 0, 0);
+                }
+            }
+        });
     }
 
     private void drawBombardment(Location impact) {

@@ -284,23 +284,27 @@ The bundled module is **enabled by default**, with `movement-attacks: true`
 This replaces stationary Hunt lanes with a **marked-strip dive** and stationary wing sectors
 with a **ground smash**. Set it to `false` to use the earlier stationary attacks described below.
 
-- **Dive:** a **two-second Attack Warning**, **1.5-second physical pass** and **one-second climb**.
-  Defaults are a ten-block-wide, 40-block-long lane. The dragon plunges during the first sixth of
-  the pass, then skims the ground for the rest, at roughly 26.7 horizontal blocks per second.
+- **Dive:** a **three-second Attack Warning**, **one-second 45° descent**, **1.5-second ground pass**
+  and **one-second 45° climb**. Descent and climb each travel 30 blocks forward and 30 vertically.
+  Defaults are a ten-block-wide, 40-block-long ground lane, skimmed at roughly 26.7 horizontal blocks per second.
   `lane-length`, `lane-width`,
   `lane-warning-seconds`, `dive-pass-seconds` and `dive-climb-seconds` are validated tuning.
-  There are **no Dive particles or visible timers**: the growl and real approaching dragon remain.
+  Two flame-particle lines outline the ground lane's left/right edges from warning through the end
+  of the ground pass, following supported terrain and skipping holes. No outline extends along the
+  airborne descent or climb; no actual fire is placed. There are no visible Dive timers.
   A low passing dragon hits each eligible player at most once; `lane-damage: 8` targets four hearts
   lost against full Protection IV netherite on Easy/Normal/Hard, preserving other defenses and
   public combat cancellation. Existing numeric damage overrides retain their values but physical
   Dive now interprets them as reference-health units. Lane lifetime/damage cadence and raw damage
   semantics apply only to legacy stationary lanes. Knockback uses `sweep-knockback`.
   Very long approaches stage native movement before the warning interval, keeping every native step
-  below eight blocks without stretching the two-second warning. Main action completes only after
+  below eight blocks without stretching the configured warning. The complete flight must fit the arena;
+  the alternate lane axis is tried when necessary. Existing YAML keeps explicit warning overrides;
+  set `lane-warning-seconds: 3.0` to adopt the new default next attempt. Main action completes only after
   the climb restores native flight; the rotation's next gap can begin then.
 - **Smash:** uses sweep cadence, warning, damage and knockback. Its circular radius is capped at eight
   blocks; the FULL three-second warning has particles, sound and countdown. The dragon rises, plunges for one second,
-  impacts with debris and sound, stays grounded for three seconds, then climbs for two seconds.
+  impacts with debris and sound, stays grounded for five seconds, then climbs for two seconds.
   Main completion follows the climb. The countdown clears on impact; no green recovery arrow is shown.
   Damage is full through the inner half-radius, then decreases linearly to50% at the edge:
   `multiplier = min(1, max(0.5, 1.5 - horizontalDistance / radius))`. Outside the radius receives no damage.

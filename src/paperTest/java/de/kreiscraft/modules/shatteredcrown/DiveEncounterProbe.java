@@ -165,6 +165,7 @@ public final class DiveEncounterProbe extends JavaPlugin implements Listener {
         cancelled = 0;
         teleports = 0;
         sink.particles = 0;
+        sink.particleTypes.clear();
         lingeringPoolParticles = 0;
         sink.sounds = 0;
         sink.unsolicited = 0;
@@ -221,12 +222,15 @@ public final class DiveEncounterProbe extends JavaPlugin implements Listener {
                 check(age < 600, "automatic " + expectedAttack + " completion timeout");
                 return;
             }
-            if (scenario != 3 && age < 120) {
+            if (scenario != 3 && age < 180) {
                 return;
             }
             check(teleports == 0 && dragon.hasAI() && dragon.getPhase() != EnderDragon.Phase.HOVER,
                     "no teleport/HOVER/noAI");
-            check((scenario >= 6 || sink.particles == 0) && sink.unsolicited == 0, "particle-free Dive/quiet attacks");
+            check(sink.unsolicited == 0, "quiet attacks");
+            if (scenario < 6) {
+                check(sink.particles > 0 && sink.particleTypes.contains("minecraft:flame"), "Dive ground-edge flames");
+            }
             command("status", "main=idle");
             check(warnings() == 0, "completed warning removed");
             if (scenario <= 3 || scenario >= 6) {
