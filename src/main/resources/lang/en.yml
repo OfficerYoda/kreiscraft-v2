@@ -449,7 +449,7 @@ world-mgmt:
   portal-converted: "<prefix> <gray>Portal coordinates: X <x> Z <z></gray>"
   portal-not-overworld: "<prefix> <red>You are not in the Overworld."
   portal-not-nether: "<prefix> <red>You are not in the Nether."
-  dimension-blocked: "<prefix> <red>Portal travel to the <dimension> is currently disabled."
+  dimension-blocked: "<prefix> <red>The <dimension> is currently disabled."
   dimension-status: "<prefix> <gray><dimension> access: <state>"
   dimension-state-enabled: "<green>enabled"
   dimension-state-disabled: "<red>disabled"
