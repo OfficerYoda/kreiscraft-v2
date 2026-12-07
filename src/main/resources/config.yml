@@ -52,7 +52,7 @@ modules:
       Recent chat history:
       <chat-history>
     response-format:
-      "<prefix> <color:#D17955>AI Claude</color><gray> » <reset><content>"
+      "<prefix> <color:#D17955>AI</color><gray> » <reset><content>"
     ai-trigger: "@claude"
     context-msg-count: 50
     always-supported-players:

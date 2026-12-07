@@ -29,7 +29,7 @@ public record AiChatConfig(
                     Recent chat history:
                     <chat-history>""";
     static final String DEFAULT_RESPONSE_FORMAT =
-            "<prefix> <color:#D17955>AI Claude</color><gray> » <reset><content>";
+            "<prefix> <color:#D17955>AI</color><gray> » <reset><content>";
 
     public AiChatConfig {
         if (apiKey == null || apiKey.isBlank()) {

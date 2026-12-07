@@ -32,12 +32,12 @@ class DefaultAiChatServiceTest {
         service.chatMessage(new MinecraftChatMessage(
                 Instant.parse("2026-10-11T12:01:00Z"), ChatSource.WEB, "WEB", "hi from the website"));
         service.chatMessage(new MinecraftChatMessage(
-                Instant.parse("2026-10-11T12:02:00Z"), ChatSource.AI, "AI Claude", "hello back"));
+                Instant.parse("2026-10-11T12:02:00Z"), ChatSource.AI, "AI", "hello back"));
 
         assertThat(service.formatChatHistory())
                 .contains("[PLAYER] Alice: hello")
                 .contains("[WEB] WEB: hi from the website")
-                .contains("[AI] AI Claude: hello back");
+                .contains("[AI] AI: hello back");
     }
 
     @Test
@@ -96,7 +96,7 @@ class DefaultAiChatServiceTest {
         assertThat(received)
                 .singleElement()
                 .extracting(ChatBridgeEvent::source, ChatBridgeEvent::senderName, ChatBridgeEvent::plainText)
-                .containsExactly(ChatSource.AI, "AI Claude", "hello back");
+                .containsExactly(ChatSource.AI, "AI", "hello back");
         assertThat(PlainTextComponentSerializer.plainText().serialize(received.getFirst().rendered()))
                 .isEqualTo("AI: hello back");
     }
