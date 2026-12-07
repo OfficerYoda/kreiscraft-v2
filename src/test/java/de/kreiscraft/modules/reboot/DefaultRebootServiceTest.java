@@ -149,7 +149,7 @@ class DefaultRebootServiceTest {
     }
 
     @Test
-    void tick_atZero_kicksAllWithRestartCauseAndShutsDown() {
+    void tick_atZero_kicksAllWithRestartCauseAndRestarts() {
         Player player = mock(Player.class);
         Component kickComponent = Component.text("Server restarting");
         doReturn(kickComponent)
@@ -159,10 +159,12 @@ class DefaultRebootServiceTest {
 
         service.start(Duration.ofSeconds(1), "test", "alice");
         scheduler.advance(Duration.ofSeconds(1));
+        scheduler.advance(Duration.ofSeconds(5));
 
         assertThat(service.isRunning()).isFalse();
         verify(player).kick(kickComponent, PlayerKickEvent.Cause.RESTART_COMMAND);
-        verify(server).shutdown();
+        verify(server).restart();
+        verify(server, never()).shutdown();
     }
 
     @Test
@@ -214,6 +216,8 @@ class DefaultRebootServiceTest {
                 eq("reason"),
                 eq("maintenance"));
         verify(player, never()).kick(any(Component.class), eq(PlayerKickEvent.Cause.RESTART_COMMAND));
+        verify(server, never()).restart();
+        verify(server, never()).shutdown();
 
         scheduler.advance(Duration.ofSeconds(1));
 
@@ -225,7 +229,8 @@ class DefaultRebootServiceTest {
                 eq("reason"),
                 eq("maintenance"));
         verify(player).kick(any(Component.class), eq(PlayerKickEvent.Cause.RESTART_COMMAND));
-        verify(server).shutdown();
+        verify(server).restart();
+        verify(server, never()).shutdown();
     }
 
     @Test
@@ -275,13 +280,15 @@ class DefaultRebootServiceTest {
     }
 
     @Test
-    void cancel_stopsCountdown() {
+    void cancel_stopsCountdownAndNeverRestarts() {
         service.start(Duration.ofSeconds(30), "test", "alice");
         scheduler.advance(Duration.ofSeconds(5));
         service.cancel();
-        scheduler.advance(Duration.ofSeconds(10));
+        scheduler.advance(Duration.ofSeconds(40));
         assertThat(service.isRunning()).isFalse();
         assertThat(service.remaining().getSeconds()).isEqualTo(0L);
+        verify(server, never()).restart();
+        verify(server, never()).shutdown();
     }
 
     @Test
@@ -289,6 +296,9 @@ class DefaultRebootServiceTest {
         service.start(Duration.ofSeconds(60), "test", "alice");
         assertThat(service.isRunning()).isTrue();
         service.shutdown();
+        scheduler.advance(Duration.ofSeconds(70));
         assertThat(service.isRunning()).isFalse();
+        verify(server, never()).restart();
+        verify(server, never()).shutdown();
     }
 }

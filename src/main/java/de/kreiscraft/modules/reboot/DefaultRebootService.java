@@ -156,7 +156,7 @@ public final class DefaultRebootService implements RebootService {
                         "website", "kreiscraft.de");
                 player.kick(kickMessage, PlayerKickEvent.Cause.RESTART_COMMAND);
             }
-            platform.server().shutdown();
+            platform.server().restart();
         }
 
         remainingSeconds--;
