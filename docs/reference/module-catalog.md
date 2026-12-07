@@ -306,7 +306,7 @@ Allows each player to save named waypoints with `/positions` (`/pos`) and inspec
 
 ### Description
 
-Schedules a server restart with a countdown. The start announcement is sent per recipient so each player sees the reason — or the localized `reboot.no-reason` placeholder when none was given — in their own language. At seconds listed in `title-seconds` a title (with the reason as subtitle) is shown to all players; at seconds listed in `chat-seconds` a chat message is broadcast. When the countdown reaches zero, all players are kicked with a message containing the reason, initiator, and website, and the server is stopped via `PaperPlatform`. The command is registered as `/reboot` with alias `/restart`.
+Schedules a server restart with a countdown. The start announcement is sent per recipient so each player sees the reason — or the localized `reboot.no-reason` placeholder when none was given — in their own language. At seconds listed in `title-seconds` a title (with the reason as subtitle) is shown to all players; at seconds listed in `chat-seconds` a chat message is broadcast. When the countdown reaches zero, all players are kicked with a message containing the reason, initiator, and website, and the server is restarted via `PaperPlatform`. The command is registered as `/reboot` with alias `/restart`.
 
 ### Services published
 
