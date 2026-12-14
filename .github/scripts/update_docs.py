@@ -93,6 +93,13 @@ REBUILD_EXPLICIT_FILES: tuple[str, ...] = (
     "src/main/java/de/kreiscraft/core/service/ServiceRegistry.java",
 )
 
+DIFF_EXCLUDES: tuple[str, ...] = (
+    ":(exclude)docs/**",
+    ":(exclude).github/**",
+    ":(exclude)README.md",
+    ":(exclude)src/test/**",
+)
+
 MAX_INPUT_CHARS_WARN = 480_000  # Input-size warning only; context limits vary by model.
 
 
@@ -150,20 +157,13 @@ def gather_docs() -> dict[str, str]:
 
 
 def get_diff(base: str, head: str) -> str:
-    """Return diff between two refs excluding docs, .github, and root README.
+    """Return diff between two refs excluding docs, .github, root README, and tests.
 
     We exclude paths that are outputs of this pipeline so that the model does
-    not react to its own previous doc-only commits.
+    not react to its own previous doc-only commits. Test sources are excluded
+    because they never change documented behaviour and can double the diff size.
     """
-    return run_git(
-        "diff",
-        f"{base}...{head}",
-        "--",
-        ".",
-        ":(exclude)docs/**",
-        ":(exclude).github/**",
-        ":(exclude)README.md",
-    )
+    return run_git("diff", f"{base}...{head}", "--", ".", *DIFF_EXCLUDES)
 
 
 def gather_source_bundle() -> str:
@@ -241,7 +241,7 @@ def build_incremental_user_prompt(diff: str, docs: dict[str, str]) -> str:
         "MODE: incremental\n\n"
         "A push has just landed on the main branch. The git diff below shows "
         "changes to source code and configuration across that push "
-        "(documentation paths, workflow files, and the root README are "
+        "(documentation paths, workflow files, test sources, and the root README are "
         "excluded from the diff so that automated doc updates do not feed back "
         "into themselves).\n\n"
         "Your task: read the diff, decide which documentation files (if any) "
