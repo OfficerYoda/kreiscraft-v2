@@ -63,6 +63,10 @@ state via explicit node paths rather than a single top-level record.
 > Activity Data such as jail records, saved positions, Bedrock identities and pre-login
 > authorizations, and anti-cheat logs.
 
+> **Large or append-only data is not a `DataFile` either.** The statistics feature keeps its
+> roster totals and activity feed in SQLite (`stats.db`), outside `data/`, and does not use
+> `AutoSaveTask`. See `docs/adr/0002-store-stats-in-sqlite.md` before adding a second database.
+
 ### 2. Load the file in `enable()`
 
 ```java

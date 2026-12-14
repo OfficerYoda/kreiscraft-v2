@@ -99,3 +99,30 @@ _Avoid_: Combat population, eligible targets
 The preparation period at the start of a fresh Encounter when defenders are active but the dragon
 circles without attacking.
 _Avoid_: Arrival protection, attack cooldown
+
+**Hidden Player**:
+A player an operator removed from the public stats with `/stats hide`. They stay in the stats
+database but appear nowhere in the stats API or the Activity Event feed until `/stats unhide`.
+_Avoid_: Banned player, blocked player
+
+**Excluded Player**:
+A player listed in `modules.api.stats.exclude`. Like a Hidden Player they are stored but never
+served; the difference is that the operator sets it in configuration, not with a command.
+_Avoid_: Hidden player, ignored player
+
+**Sweep**:
+A pass that re-reads the vanilla statistics of every known player, online or not, in batches across
+server ticks. The first sweep after startup (and the fresh one after a stats reset) must finish
+before the `/stats` endpoints stop answering `503`.
+_Avoid_: Refresh, scan
+
+**Activity Event**:
+A stored, public record that a player died, killed another player, or earned an advancement,
+served newest-first by `GET /stats/events` and pushed live to the web client. Events are append-only
+and never trimmed.
+_Avoid_: Game event, log entry
+
+**Stats Store**:
+The SQLite database `stats.db` behind the stats feature, holding players, their statistics, and
+Activity Events. It lives outside `data/` and is written from a single thread.
+_Avoid_: Stats file, data file
