@@ -220,7 +220,7 @@ GUI validation rejects non-finite, negative, and crossed thresholds. TPS thresho
 
 > See [Hot Reload](#hot-reload) for which API settings require a server restart.
 
-All API settings except `admin-api-key` and `stats` are editable in `/settings admin` → **HTTP API**.
+All API settings except `admin-api-key`, `stats.exclude` and `stats.passive-animals` are editable in `/settings admin` → **HTTP API**.
 Bind address and cookie name use text editors; CORS origins use a list editor (add an origin,
 right-click an existing entry to remove it); port uses a stepper; durations cycle preset values.
 Enter the website's exact origin, including its scheme and optional port, with no path or trailing
@@ -229,13 +229,15 @@ unsafe cookie names, and out-of-range durations are rejected without writing con
 
 Closing the editor applies bind address, port, CORS, cookie, heartbeat and HTTP timeout changes by
 restarting the embedded API server, disconnecting existing WebSockets but retaining browser-player
-links. Metrics refresh and player-verification timeouts, like module enablement, are explicitly
+links. Metrics refresh, player-verification timeouts and the statistics settings, like module enablement, are explicitly
 marked **restart-only**. The admin API key remains YAML-only and is never shown in the menu.
 
 #### API statistics
 
-`modules.api.stats` configures the statistics feature behind `GET /stats/*`. These keys are
-YAML-only and are read once when the module enables, so a change needs a full server restart.
+`modules.api.stats` configures the statistics feature behind `GET /stats/*`. These keys are read
+once when the module enables, so a change needs a full server restart. `enabled`, `refresh-seconds`,
+`batch-size` and `sweep-hours` are editable in `/settings admin` → **HTTP API** (marked
+**restart-only**); `exclude` and `passive-animals` are YAML-only.
 
 | Key (relative to `modules.api.stats`) | Type | Default | Description |
 |---|---|---|---|
