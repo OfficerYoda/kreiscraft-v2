@@ -216,9 +216,11 @@ GUI validation rejects non-finite, negative, and crossed thresholds. TPS thresho
 | `verification-timeout` | Duration | `2m` | How long a pending browser→player link request remains valid before being auto-declined. |
 | `admin-api-key` | String | `""` | Secret key for admin endpoints (`X-Kreiscraft-Api-Key` header). **Empty string disables all admin endpoints** (they return `503`). |
 
+| `stats.*` | Section | see [API statistics](#api-statistics) | Statistics endpoints (`/stats/*`). |
+
 > See [Hot Reload](#hot-reload) for which API settings require a server restart.
 
-All API settings except `admin-api-key` are editable in `/settings admin` → **HTTP API**.
+All API settings except `admin-api-key` and `stats` are editable in `/settings admin` → **HTTP API**.
 Bind address and cookie name use text editors; CORS origins use a list editor (add an origin,
 right-click an existing entry to remove it); port uses a stepper; durations cycle preset values.
 Enter the website's exact origin, including its scheme and optional port, with no path or trailing
@@ -229,6 +231,28 @@ Closing the editor applies bind address, port, CORS, cookie, heartbeat and HTTP 
 restarting the embedded API server, disconnecting existing WebSockets but retaining browser-player
 links. Metrics refresh and player-verification timeouts, like module enablement, are explicitly
 marked **restart-only**. The admin API key remains YAML-only and is never shown in the menu.
+
+#### API statistics
+
+`modules.api.stats` configures the statistics feature behind `GET /stats/*`. These keys are
+YAML-only and are read once when the module enables, so a change needs a full server restart.
+
+| Key (relative to `modules.api.stats`) | Type | Default | Description |
+|---|---|---|---|
+| `enabled` | boolean | `true` | Turns the whole feature off. With `false` the database file is never opened or created, no listeners run, and every `/stats/*` endpoint answers `503 {"error":"stats_unavailable"}`. |
+| `refresh-seconds` | int | `60` | How often online players are re-read. Reserved: read by the background refresh, which is not part of the roster endpoint. |
+| `batch-size` | int | `5` | Players read per tick during a full sweep. Reserved for the background sweep. |
+| `sweep-hours` | int | `24` | How often every known player is re-read. Reserved for the background sweep. |
+| `exclude` | List\<UUID\> | `[]` | Players left out of every stat, rank and event. They are still stored, but never served. |
+| `passive-animals` | List\<String\> | the 27 breedable animals | Entity type keys counted as `animalKills`. Reserved for the player profile. |
+
+Non-positive numbers fall back to their default. The statistics live in `stats.db` in the plugin
+data folder (SQLite, using the driver Paper bundles). Its schema is versioned with
+`PRAGMA user_version`; on enable pending migrations run in order, each in its own transaction, after
+the file is copied to `stats.db.v<old>.bak` (only the latest backup is kept). A database written
+by a newer plugin version, or a migration that fails, is logged, left untouched, and disables the
+statistics (`503`) while the rest of the plugin keeps running. Delete nothing to "fix" a mismatch:
+restore the backup or run the newer plugin version.
 
 ---
 

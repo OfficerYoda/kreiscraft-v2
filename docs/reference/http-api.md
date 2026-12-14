@@ -17,7 +17,8 @@ that serves as a bridge between the Kreiscraft web frontend and the Paper
 server. It exposes:
 
 - JSON REST endpoints for server status, player data, session management,
-  browser↔player linking, whitelist administration, and whitelist requests.
+  browser↔player linking, whitelist administration, whitelist requests, and
+  all-time player statistics (`/stats/*`).
 - A bidirectional WebSocket endpoint (`/chat`) for in-game and browser chat.
 - A read-only WebSocket endpoint (`/events`) that publishes Chibi scene state
   and normalized presentation events.
@@ -189,6 +190,54 @@ statistics. Updated on the same refresh cycle as `/status`.
 `health`, `maxHealth`, `absorption`, and `effects` mirror the same fields of the
 [shared player state](#shared-player-state) sent over `/events`, so the Players
 panel and the scene describe a player identically.
+
+---
+
+### `GET /stats/players`
+
+**Description:** Returns one summary per player who has ever joined, online or
+not, ordered by name (case-insensitive). Served from an in-memory snapshot that
+is rebuilt from the SQLite stats database (`stats.db`) whenever a player joins
+or quits; the handler never calls the Bukkit API. Hidden players and players in
+`modules.api.stats.exclude` are left out. The schema is `PlayerSummary` in the
+[OpenAPI document](/reference/openapi.yaml).
+
+**Auth required:** No. The configured `cors-origins` allowlist applies.
+
+**Response:**
+
+- `200 OK` — JSON array, with `Cache-Control: public, max-age=30`:
+
+```json
+[
+  {
+    "uuid": "xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx",
+    "name": "PlayerName",
+    "online": false,
+    "lastSeenAt": "2026-12-14T10:00:00Z",
+    "playtimeSeconds": 86400,
+    "deaths": 3
+  }
+]
+```
+
+| Field             | Type    | Description                                                                                                  |
+| ----------------- | ------- | ------------------------------------------------------------------------------------------------------------ |
+| `uuid`            | String  | Player UUID as a dashed string.                                                                              |
+| `name`            | String  | Latest known name.                                                                                           |
+| `online`          | boolean | `true` between join and quit.                                                                                |
+| `lastSeenAt`      | String  | ISO-8601 UTC timestamp of the end of the last session; `null` while the player is online.                    |
+| `playtimeSeconds` | long    | Playtime in seconds (`Statistic.PLAY_ONE_MINUTE / 20`), read when the player quits.                          |
+| `deaths`          | int     | Lifetime death count (`Statistic.DEATHS`), read when the player quits.                                       |
+
+- `503 Service Unavailable` — `{"error":"stats_unavailable"}` while the stats
+  are starting up, when `modules.api.stats.enabled` is `false`, or when the
+  database was written by a newer plugin version or failed to migrate. The rest
+  of the API keeps working.
+
+Statistics are stored in `plugins/Kreiscraft/stats.db`. See
+[API statistics](/reference/configuration/#api-statistics) for the settings and
+the migration and backup behaviour.
 
 ---
 
