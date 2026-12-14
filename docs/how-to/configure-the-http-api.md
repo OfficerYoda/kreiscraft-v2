@@ -32,7 +32,7 @@ modules:
 
 See [Configuration](/reference/configuration/#api) for every key, default, and duration syntax.
 
-The `/stats/*` endpoints are enabled by default. To turn them off, set `modules.api.stats.enabled: false`; `stats.db` is then never opened and every `/stats/*` endpoint answers `503`. The other `modules.api.stats` keys (`refresh-seconds`, `batch-size`, `sweep-hours`, `exclude`, `passive-animals`) are described in [API statistics](/reference/configuration/#api-statistics). With statistics enabled, the endpoints also answer `503` until the first sweep after startup has finished.
+The `/records/*` endpoints are enabled by default. To turn them off, set `modules.api.stats.enabled: false`; `stats.db` is then never opened and every `/records/*` endpoint answers `503`. The other `modules.api.stats` keys (`refresh-seconds`, `batch-size`, `sweep-hours`, `exclude`, `passive-animals`) are described in [API statistics](/reference/configuration/#api-statistics). With statistics enabled, the endpoints also answer `503` until the first sweep after startup has finished.
 
 ---
 

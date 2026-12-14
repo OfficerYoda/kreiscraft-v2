@@ -8,7 +8,7 @@ import java.util.function.Supplier;
 import java.util.regex.Pattern;
 
 /**
- * {@code GET /stats/events}. Unlike the snapshot endpoints this one reads SQLite on the request
+ * {@code GET /records/feed}. Unlike the snapshot endpoints this one reads SQLite on the request
  * thread (never Bukkit), because the feed is append-only and paged by keyset. It is ready when the
  * snapshot endpoints are: it answers {@code 503} until the snapshot holder has a snapshot.
  */
@@ -27,7 +27,7 @@ public final class StatsEventRoutes {
      * @param log the feed, or {@code null} while the feature is unavailable
      */
     public static void register(Javalin app, StatsSnapshotHolder snapshots, Supplier<EventLog> log) {
-        app.get("/stats/events", ctx -> handle(ctx, snapshots.current() == null ? null : log.get()));
+        app.get("/records/feed", ctx -> handle(ctx, snapshots.current() == null ? null : log.get()));
     }
 
     private static void handle(Context ctx, EventLog log) {

@@ -162,8 +162,8 @@ cancelling the repeating task.
   exclusively at runtime, not by admin config changes.
 
 ADR-10 narrows this decision: values deliberately owned by an operator belong in writable
-`config.yml` even when an in-game command changes them. ADR-0002 (`docs/adr/0002-store-stats-in-sqlite.md`)
-narrows it too: the statistics feature keeps its Activity Data in SQLite (`stats.db`) rather than a
+`config.yml` even when an in-game command changes them. The statistics feature
+narrows it too: it keeps its Activity Data in SQLite (`stats.db`) rather than a
 `DataFile<T>`.
 
 ---
@@ -331,7 +331,7 @@ migrated; the new config values start from defaults.
 - Activity data remains protected from ordinary config reloads.
 - The admin GUI is a supported configuration surface, so every exposed field needs validation,
   lifecycle metadata, documentation, and tests.
-- Activity Data does not have to be a YAML data file: ADR-0002 stores the statistics feature in
+- Activity Data does not have to be a YAML data file: the statistics feature is stored in
   SQLite (`stats.db`), outside `data/`.
 
 **Applied keys:** The operator-owned values live at `modules.spawn.location`,

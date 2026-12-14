@@ -5,7 +5,7 @@ import java.util.List;
 import java.util.Map;
 
 /**
- * The {@code StatsOverview} schema of {@code GET /stats/overview}: server-wide sums and one
+ * The {@code StatsOverview} schema of {@code GET /records/overview}: server-wide sums and one
  * leaderboard per headline statistic. Built from a {@link StatsSnapshot}, so a leaderboard rank is
  * the same number as the player's rank on their profile.
  */

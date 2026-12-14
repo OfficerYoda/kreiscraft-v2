@@ -73,7 +73,7 @@ class StatsEventRoutesTest {
     }
 
     private void assertInvalid(String query) {
-        get("/stats/events" + query, (response, body) -> {
+        get("/records/feed" + query, (response, body) -> {
             assertThat(response.code()).as(query).isEqualTo(400);
             assertThat(body).as(query).isEqualTo("{\"error\":\"invalid_query\"}");
         });
@@ -82,7 +82,7 @@ class StatsEventRoutesTest {
     @Test
     void answers503WhileTheFeatureIsUnavailable() {
         JavalinTest.test(app(() -> null), (server, client) -> {
-            var response = client.get("/stats/events");
+            var response = client.get("/records/feed");
 
             assertThat(response.code()).isEqualTo(503);
             assertThat(response.body().string()).isEqualTo("{\"error\":\"stats_unavailable\"}");
@@ -93,7 +93,7 @@ class StatsEventRoutesTest {
     void answers503UntilTheFirstSweepHasPublishedASnapshot() {
         snapshots.clear();
 
-        get("/stats/events", (response, body) -> {
+        get("/records/feed", (response, body) -> {
             assertThat(response.code()).isEqualTo(503);
             assertThat(body).isEqualTo("{\"error\":\"stats_unavailable\"}");
             assertThat(OpenApiContract.violations("StatsUnavailableError", body)).isEmpty();
@@ -102,7 +102,7 @@ class StatsEventRoutesTest {
 
     @Test
     void servesTheFeedNewestFirstAndMatchesTheContract() {
-        get("/stats/events", (response, body) -> {
+        get("/records/feed", (response, body) -> {
             assertThat(response.code()).isEqualTo(200);
             assertThat(response.header("Cache-Control")).isEqualTo("public, max-age=5");
             assertThat(OpenApiContract.violations("ActivityEventPage", body)).isEmpty();
@@ -118,13 +118,13 @@ class StatsEventRoutesTest {
 
     @Test
     void pagesThroughTheFeedWithTheCursorAndLimit() {
-        get("/stats/events?limit=2", (response, body) -> {
+        get("/records/feed?limit=2", (response, body) -> {
             JsonNode first = MAPPER.readTree(body);
             assertThat(OpenApiContract.violations("ActivityEventPage", body)).isEmpty();
             assertThat(first.get("events")).hasSize(2);
             String cursor = first.get("nextCursor").asText();
 
-            get("/stats/events?limit=2&before=" + cursor, (r2, b2) -> {
+            get("/records/feed?limit=2&before=" + cursor, (r2, b2) -> {
                 JsonNode second = MAPPER.readTree(b2);
                 assertThat(OpenApiContract.violations("ActivityEventPage", b2)).isEmpty();
                 assertThat(second.get("events")).hasSize(1);
@@ -136,7 +136,7 @@ class StatsEventRoutesTest {
 
     @Test
     void aVictimsPlayerIdFindsThePvpKillThatKilledThem() {
-        get("/stats/events?type=pvp_kill&playerId=" + ALICE, (response, body) -> {
+        get("/records/feed?type=pvp_kill&playerId=" + ALICE, (response, body) -> {
             JsonNode events = MAPPER.readTree(body).get("events");
             assertThat(OpenApiContract.violations("ActivityEventPage", body)).isEmpty();
             assertThat(events).hasSize(1);
@@ -163,7 +163,7 @@ class StatsEventRoutesTest {
     @Test
     void limitBoundsAreAccepted() {
         for (String limit : new String[] {"1", "100"}) {
-            get("/stats/events?limit=" + limit, (response, body) -> assertThat(response.code()).isEqualTo(200));
+            get("/records/feed?limit=" + limit, (response, body) -> assertThat(response.code()).isEqualTo(200));
         }
     }
 }

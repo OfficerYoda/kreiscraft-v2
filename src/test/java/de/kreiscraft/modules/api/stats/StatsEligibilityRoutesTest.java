@@ -75,7 +75,7 @@ class StatsEligibilityRoutesTest {
 
     @Test
     void aHiddenBannedOrExcludedPlayerIsGoneFromRosterBoardsTotalsAndProfileAndRanksCloseUp() throws Exception {
-        JsonNode before = get("/stats/overview", 200);
+        JsonNode before = get("/records/overview", 200);
         assertThat(before.at("/playerCount").asInt()).isEqualTo(3);
         assertThat(before.at("/totals/deaths").asDouble()).isEqualTo(70);
 
@@ -83,19 +83,19 @@ class StatsEligibilityRoutesTest {
         });
         service.bannedPlayers(Set.of(CAROL));
 
-        JsonNode roster = get("/stats/players", 200);
+        JsonNode roster = get("/records/players", 200);
         assertThat(roster).hasSize(1);
         assertThat(roster.get(0).at("/name").asText()).isEqualTo("Alice");
-        JsonNode overview = get("/stats/overview", 200);
+        JsonNode overview = get("/records/overview", 200);
         assertThat(overview.at("/playerCount").asInt()).isEqualTo(1);
         assertThat(overview.at("/totals/deaths").asDouble()).isEqualTo(10);
         assertThat(overview.at("/leaderboards/deaths")).hasSize(1);
         assertThat(overview.at("/leaderboards/deaths/0/playerName").asText()).isEqualTo("Alice");
         assertThat(overview.at("/leaderboards/deaths/0/rank").asInt()).isEqualTo(1);
         for (String gone : List.of("Bob", "Carol", "Dave", BOB.toString(), CAROL.toString(), DAVE.toString())) {
-            get("/stats/players/" + gone, 404);
+            get("/records/players/" + gone, 404);
         }
-        JsonNode alice = get("/stats/players/Alice", 200);
+        JsonNode alice = get("/records/players/Alice", 200);
         assertThat(alice.at("/ranks/deaths").asInt()).isEqualTo(1);
         assertThat(alice.at("/playerCount").asInt()).isEqualTo(1);
     }
@@ -110,10 +110,10 @@ class StatsEligibilityRoutesTest {
         });
         service.bannedPlayers(Set.of());
 
-        assertThat(get("/stats/players", 200)).hasSize(3);
-        JsonNode bob = get("/stats/players/Bob", 200);
+        assertThat(get("/records/players", 200)).hasSize(3);
+        JsonNode bob = get("/records/players/Bob", 200);
         assertThat(bob.at("/ranks/deaths").asInt()).isEqualTo(1);
-        assertThat(get("/stats/players/Alice", 200).at("/ranks/deaths").asInt()).isEqualTo(3);
-        get("/stats/players/Dave", 404);
+        assertThat(get("/records/players/Alice", 200).at("/ranks/deaths").asInt()).isEqualTo(3);
+        get("/records/players/Dave", 404);
     }
 }

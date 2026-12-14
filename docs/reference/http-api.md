@@ -18,7 +18,7 @@ server. It exposes:
 
 - JSON REST endpoints for server status, player data, session management,
   browser↔player linking, whitelist administration, whitelist requests, and
-  all-time player statistics (`/stats/*`).
+  all-time player statistics (`/records/*`).
 - A bidirectional WebSocket endpoint (`/chat`) for in-game and browser chat.
 - A read-only WebSocket endpoint (`/events`) that publishes Chibi scene state
   and normalized presentation events.
@@ -193,11 +193,11 @@ panel and the scene describe a player identically.
 
 ---
 
-### `GET /stats/overview`
+### `GET /records/overview`
 
 **Description:** Returns the server-wide totals and the leaderboards of the
 twelve headline statistics. Served from the same in-memory snapshot as
-`GET /stats/players` and `GET /stats/players/{player}`, so a player's rank on a
+`GET /records/players` and `GET /records/players/{player}`, so a player's rank on a
 leaderboard is always the rank on their profile. The handler never calls the
 Bukkit API: `onlinePlayerCount` is read from the server metrics collector, which
 the main thread refreshes (`metrics-refresh-interval`). Hidden players (see
@@ -239,7 +239,7 @@ is `StatsOverview` in the [OpenAPI document](/reference/openapi.yaml).
 
 | Field               | Type    | Description                                                                                                                 |
 | ------------------- | ------- | --------------------------------------------------------------------------------------------------------------------------- |
-| `playerCount`       | integer | Number of ranked players (the length of `GET /stats/players`).                                                              |
+| `playerCount`       | integer | Number of ranked players (the length of `GET /records/players`).                                                              |
 | `onlinePlayerCount` | integer | Players online now.                                                                                                         |
 | `totals`            | object  | Sums over ranked players of `playtimeSeconds`, `deaths`, `blocksMined`, `blocksPlaced`, `distanceBlocks`, `damageDealt`, `damageTaken` and `mobKills`, in the units of `StatValues`. |
 | `leaderboards`      | object  | One array per headline statistic: `playtimeSeconds`, `deaths`, `blocksMined`, `mobKills`, `distanceBlocks`, `totemsUsed`, `damageDealt`, `mealsEaten`, `playerKills`, `blocksPlaced`, `treesChopped`, `sneakSeconds`. |
@@ -251,11 +251,11 @@ non-zero values is padded with zero-value players, up to the number of ranked
 players. Each entry is `{ "rank", "playerId", "playerName", "value" }`.
 
 - `503 Service Unavailable` — `{"error":"stats_unavailable"}`, as for
-  [`GET /stats/players`](#get-statsplayers).
+  [`GET /records/players`](#get-recordsplayers).
 
 ---
 
-### `GET /stats/players`
+### `GET /records/players`
 
 **Description:** Returns one summary per player who has ever joined, online or
 not, ordered by name (case-insensitive). Served from an in-memory snapshot that
@@ -263,15 +263,15 @@ is rebuilt from the SQLite stats database (`stats.db`) after a player joins
 or quits and after every refresh batch (online players every
 `modules.api.stats.refresh-seconds`, every known player in a sweep at startup
 and every `sweep-hours`); the handler never calls the Bukkit API. The first
-snapshot is published when the startup sweep has finished, so every `/stats/*`
+snapshot is published when the startup sweep has finished, so every `/records/*`
 endpoint answers `503` until then, including for players who have not joined
 since the plugin was installed. Hidden players, banned players and players in
 `modules.api.stats.exclude` are left out. A ban or unban is picked up within
 `modules.api.stats.refresh-seconds`; `/stats hide` and `/stats unhide` apply to the
 snapshot with its next rebuild. Writes are coalesced: the snapshot is rebuilt once,
 about 2 seconds after the first write of a burst, so the snapshot-backed endpoints
-(`/stats/players`, `/stats/players/{player}`, `/stats/overview`) can lag a write by
-about 2 seconds, within their `Cache-Control` window. `/stats/events` reads the
+(`/records/players`, `/records/offline`, `/records/players/{player}`, `/records/overview`) can lag a write by
+about 2 seconds, within their `Cache-Control` window. `/records/feed` reads the
 database directly and is not delayed. The schema is `PlayerSummary` in the
 [OpenAPI document](/reference/openapi.yaml).
 
@@ -315,11 +315,34 @@ the migration and backup behaviour.
 
 ---
 
-### `GET /stats/players/{player}`
+### `GET /records/offline`
+
+**Description:** Returns the players of [`GET /records/players`](#get-recordsplayers)
+that are not online, in the same shape and order (every player who has ever
+joined, minus the online ones), for the offline section of the Players page. It
+is served from the same in-memory snapshot, so it shares the readiness, the
+eligibility rules (hidden players, banned players and players in
+`modules.api.stats.exclude` are left out) and the lag of `GET /records/players`.
+Every entry has `online: false` and a non-null `lastSeenAt`. The schema is
+`PlayerSummary` in the [OpenAPI document](/reference/openapi.yaml).
+
+**Auth required:** No. The configured `cors-origins` allowlist applies.
+
+**Response:**
+
+- `200 OK` — JSON array of `PlayerSummary` objects (see
+  [`GET /records/players`](#get-recordsplayers)), with
+  `Cache-Control: public, max-age=30`. The array is empty when everyone is online.
+- `503 Service Unavailable` — `{"error":"stats_unavailable"}`, under the same
+  conditions as `GET /records/players`.
+
+---
+
+### `GET /records/players/{player}`
 
 **Description:** Returns one player's full statistics document: every stat, its
 rank among all ranked players, distance by mode and favourites. Served from the
-same in-memory snapshot as `GET /stats/players`, so ranks always agree with the
+same in-memory snapshot as `GET /records/players`, so ranks always agree with the
 player list; the handler never calls the Bukkit API. The schema is `PlayerStats`
 in the [OpenAPI document](/reference/openapi.yaml).
 
@@ -362,7 +385,7 @@ schemas, `distanceByMode` all 17 modes.
 
 | Field            | Description                                                                                                                                                  |
 | ---------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `uuid` … `deaths` | The same summary fields as [`GET /stats/players`](#get-statsplayers).                                                                                       |
+| `uuid` … `deaths` | The same summary fields as [`GET /records/players`](#get-recordsplayers).                                                                                       |
 | `firstJoinedAt`  | ISO-8601 UTC timestamp of the first join.                                                                                                                    |
 | `stats`          | Every statistic in API units: seconds (ticks / 20), blocks (cm / 100) and health points (stored damage / 10; 2 points = 1 heart).                            |
 | `ranks`          | 1-based rank per stat key, higher value first. Ties share a rank (1, 2, 2, 4) and are listed alphabetically by name. Zero values are ranked too.            |
@@ -382,11 +405,11 @@ from the criteria of the `adventure/kill_a_mob` advancement at runtime, with the
 - `404 Not Found` — `{"error":"unknown_player"}` when the server has never seen
   the player, or the player is hidden, banned or in `modules.api.stats.exclude`.
 - `503 Service Unavailable` — `{"error":"stats_unavailable"}`, as for
-  `GET /stats/players`.
+  `GET /records/players`.
 
 ---
 
-### `GET /stats/events`
+### `GET /records/feed`
 
 **Description:** Pages through the stored activity feed, newest first (by
 `(at, seq)`): player deaths, PvP kills and advancements. Join/leave, mob and boss
@@ -470,7 +493,7 @@ continues strictly after the cursor's `(at, seq)`.
   `playerId` that is not a UUID, or an unknown `type`.
 - `503 Service Unavailable` — `{"error":"stats_unavailable"}` until the first
   sweep after startup has finished and during the fresh sweep of a
-  `/stats reset` (the same readiness as the other `/stats/*` endpoints), when
+  `/stats reset` (the same readiness as the other `/records/*` endpoints), when
   `modules.api.stats.enabled` is `false`, or when the database was written by a
   newer plugin version or failed to migrate.
 
@@ -923,7 +946,7 @@ website can retain state, but must not render or involve them in interactions.
 ### `activity` messages
 
 Every event the activity feed stores (`death`, `pvp_kill` and announced
-`advancement`, see `GET /stats/events`) is also pushed as an `activity`
+`advancement`, see `GET /records/feed`) is also pushed as an `activity`
 message, so the website can prepend it to the feed without polling:
 
 ```json
@@ -943,18 +966,18 @@ message, so the website can prepend it to the feed without polling:
 }
 ```
 
-- `data` is exactly the `ActivityEvent` that `GET /stats/events` returns for the
+- `data` is exactly the `ActivityEvent` that `GET /records/feed` returns for the
   same event, including `id`. Use `id` to drop duplicates against a page that
   was loaded around the same time. `occurredAt` equals `data.at`.
 - The message is sent after the event row was stored, so the event is already
-  visible on `GET /stats/events`.
+  visible on `GET /records/feed`.
 - No `activity` message is sent when the subject or, for `pvp_kill`, the victim
   is an invisible (vanished) player, or is hidden, banned or in
   `modules.api.stats.exclude`.
 - The `death` message above is unchanged and still drives the death animation;
   a death produces both messages.
 - Unlike the other messages, `activity` events are not ephemeral: they are
-  persisted, so a client that reconnects can catch up with `GET /stats/events`.
+  persisted, so a client that reconnects can catch up with `GET /records/feed`.
 
 All gameplay events are emitted only after the final, uncancelled Minecraft
 outcome is known. The plugin owns semantic qualification; the website owns

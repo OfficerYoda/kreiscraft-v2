@@ -45,7 +45,7 @@ class StatsRoutesTest {
     @Test
     void playersAnswers503WhileNotReady() {
         JavalinTest.test(app(new StatsSnapshotHolder()), (server, client) -> {
-            var response = client.get("/stats/players");
+            var response = client.get("/records/players");
 
             assertThat(response.code()).isEqualTo(503);
             assertThat(response.body().string()).isEqualTo("{\"error\":\"stats_unavailable\"}");
@@ -60,7 +60,7 @@ class StatsRoutesTest {
                 player(1, "Alice", 1_700_000_000_000L, 3600, 4)), Set.of()));
 
         JavalinTest.test(app(holder), (server, client) -> {
-            var response = client.get("/stats/players");
+            var response = client.get("/records/players");
             String body = response.body().string();
 
             assertThat(response.code()).isEqualTo(200);
@@ -79,7 +79,7 @@ class StatsRoutesTest {
         holder.publish(StatsSnapshot.build(List.of(), Set.of()));
 
         JavalinTest.test(app(holder), (server, client) -> {
-            var response = client.get("/stats/players");
+            var response = client.get("/records/players");
 
             assertThat(response.code()).isEqualTo(200);
             assertThat(response.body().string()).isEqualTo("[]");
@@ -102,7 +102,7 @@ class StatsRoutesTest {
     @Test
     void playerProfileByUuidMatchesTheContract() {
         JavalinTest.test(app(readyHolder()), (server, client) -> {
-            var response = client.get("/stats/players/" + ALICE_ID);
+            var response = client.get("/records/players/" + ALICE_ID);
             String body = response.body().string();
 
             assertThat(response.code()).isEqualTo(200);
@@ -116,7 +116,7 @@ class StatsRoutesTest {
     @Test
     void playerProfileByUsernameIgnoresCase() {
         JavalinTest.test(app(readyHolder()), (server, client) -> {
-            var response = client.get("/stats/players/aLiCe");
+            var response = client.get("/records/players/aLiCe");
             String body = response.body().string();
 
             assertThat(response.code()).isEqualTo(200);
@@ -128,7 +128,7 @@ class StatsRoutesTest {
     @Test
     void anOnlinePlayerWithNoStoredStatsStillMatchesTheContract() {
         JavalinTest.test(app(readyHolder()), (server, client) -> {
-            var response = client.get("/stats/players/Bob");
+            var response = client.get("/records/players/Bob");
 
             assertThat(response.code()).isEqualTo(200);
             assertThat(OpenApiContract.violations("PlayerStats", response.body().string())).isEmpty();
@@ -139,7 +139,7 @@ class StatsRoutesTest {
     void anInvalidSegmentIs400() {
         JavalinTest.test(app(readyHolder()), (server, client) -> {
             for (String segment : List.of("not%20a%20name", "a".repeat(17), "1-2-3", "%C2%A7bold")) {
-                var response = client.get("/stats/players/" + segment);
+                var response = client.get("/records/players/" + segment);
 
                 assertThat(response.code()).as(segment).isEqualTo(400);
                 assertThat(response.body().string()).isEqualTo("{\"error\":\"invalid_name\"}");
@@ -153,7 +153,7 @@ class StatsRoutesTest {
         JavalinTest.test(app(readyHolder()), (server, client) -> {
             for (String segment : List.of("Nobody", "Hidden", "00000000-0000-0000-0000-000000000003",
                     "00000000-0000-0000-0000-0000000000ff")) {
-                var response = client.get("/stats/players/" + segment);
+                var response = client.get("/records/players/" + segment);
 
                 assertThat(response.code()).as(segment).isEqualTo(404);
                 assertThat(response.body().string()).isEqualTo("{\"error\":\"unknown_player\"}");
@@ -162,9 +162,64 @@ class StatsRoutesTest {
     }
 
     @Test
+    void offlineListsOnlyOfflinePlayersSortedByNameAndMatchesTheContract() {
+        var holder = new StatsSnapshotHolder();
+        holder.publish(StatsSnapshot.build(List.of(
+                player(3, "Online", null, 10, 0),
+                player(2, "Zed", 1_700_000_000_000L, 5, 1),
+                player(1, "alice", 1_700_000_100_000L, 3600, 4),
+                player(4, "Hidden", 1L, 1, 1)), Set.of(new UUID(0, 4))));
+
+        JavalinTest.test(app(holder), (server, client) -> {
+            var response = client.get("/records/offline");
+            String body = response.body().string();
+
+            assertThat(response.code()).isEqualTo(200);
+            assertThat(response.header("Cache-Control")).isEqualTo("public, max-age=30");
+            assertThat(OpenApiContract.arrayViolations("PlayerSummary", body)).isEmpty();
+            assertThat(body).contains("\"name\":\"alice\"").contains("\"name\":\"Zed\"")
+                    .doesNotContain("Online").doesNotContain("Hidden").doesNotContain("\"online\":true");
+            assertThat(body.indexOf("alice")).isLessThan(body.indexOf("Zed"));
+        });
+    }
+
+    @Test
+    void offlineIsAnEmptyArrayWhenEveryoneIsOnline() {
+        var holder = new StatsSnapshotHolder();
+        holder.publish(StatsSnapshot.build(List.of(player(1, "Alice", null, 1, 0)), Set.of()));
+
+        JavalinTest.test(app(holder), (server, client) -> {
+            var response = client.get("/records/offline");
+
+            assertThat(response.code()).isEqualTo(200);
+            assertThat(response.body().string()).isEqualTo("[]");
+        });
+    }
+
+    @Test
+    void offlineAnswers503WhileNotReady() {
+        JavalinTest.test(app(new StatsSnapshotHolder()), (server, client) -> {
+            var response = client.get("/records/offline");
+
+            assertThat(response.code()).isEqualTo(503);
+            assertThat(response.body().string()).isEqualTo("{\"error\":\"stats_unavailable\"}");
+        });
+    }
+
+    @Test
+    void theOldStatsPathsAre404() {
+        JavalinTest.test(app(readyHolder()), (server, client) -> {
+            for (String path : List.of("/stats/players", "/stats/players/Alice", "/stats/overview",
+                    "/stats/events")) {
+                assertThat(client.get(path).code()).as(path).isEqualTo(404);
+            }
+        });
+    }
+
+    @Test
     void playerProfileAnswers503WhileNotReady() {
         JavalinTest.test(app(new StatsSnapshotHolder()), (server, client) -> {
-            var response = client.get("/stats/players/Alice");
+            var response = client.get("/records/players/Alice");
 
             assertThat(response.code()).isEqualTo(503);
             assertThat(response.body().string()).isEqualTo("{\"error\":\"stats_unavailable\"}");

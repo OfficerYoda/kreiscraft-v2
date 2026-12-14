@@ -259,7 +259,7 @@ paths:
           $ref: "#/components/responses/RateLimited"
         "503":
           $ref: "#/components/responses/StorageUnavailable"
-  /stats/overview:
+  /records/overview:
     get:
       operationId: getStatsOverview
       summary: Get server-wide statistics and leaderboards
@@ -284,7 +284,7 @@ paths:
                 $ref: "#/components/schemas/StatsOverview"
         "503":
           $ref: "#/components/responses/StatsUnavailable"
-  /stats/players:
+  /records/players:
     get:
       operationId: getStatsPlayers
       summary: List every ranked player
@@ -309,7 +309,7 @@ paths:
                   $ref: "#/components/schemas/PlayerSummary"
         "503":
           $ref: "#/components/responses/StatsUnavailable"
-  /stats/players/{player}:
+  /records/players/{player}:
     parameters:
       - name: player
         in: path
@@ -343,7 +343,34 @@ paths:
           $ref: "#/components/responses/UnknownPlayer"
         "503":
           $ref: "#/components/responses/StatsUnavailable"
-  /stats/events:
+  /records/offline:
+    get:
+      operationId: getOfflinePlayers
+      summary: List every ranked player who is offline
+      description: |
+        The players of `GET /records/players` that are not online right now, in
+        the same shape and order. Every entry has `online: false` and a
+        `lastSeenAt` timestamp. Hidden, banned and excluded players are left
+        out, as everywhere else.
+      security: []
+      responses:
+        "200":
+          description: Offline player summaries, ordered alphabetically by name.
+          headers:
+            Cache-Control:
+              description: Cached by clients and proxies for a short time.
+              schema:
+                type: string
+                example: public, max-age=30
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/PlayerSummary"
+        "503":
+          $ref: "#/components/responses/StatsUnavailable"
+  /records/feed:
     get:
       operationId: getStatsEvents
       summary: Page through the activity feed
@@ -353,7 +380,7 @@ paths:
         `playerId`, only events that involve that player are returned (as the
         subject, or as the victim of a PvP kill). Events of hidden, banned and
         excluded players are left out, as subject or victim. Like the other
-        `/stats` endpoints it answers `503` until the first sweep after startup
+        `/records` endpoints it answers `503` until the first sweep after startup
         has finished and during the fresh sweep of a stats reset.
       security: []
       parameters:
@@ -1677,7 +1704,7 @@ components:
       type: object
       description: |
         A stored activity event, pushed live right after it was stored. `data`
-        is exactly the `ActivityEvent` that `GET /stats/events` returns for the
+        is exactly the `ActivityEvent` that `GET /records/feed` returns for the
         same event, so `data.id` can be used to drop duplicates against an
         already loaded page. `occurredAt` equals `data.at`. Not sent for
         vanished (invisible), hidden, banned or excluded players.

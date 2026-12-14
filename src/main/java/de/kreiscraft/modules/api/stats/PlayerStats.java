@@ -7,7 +7,7 @@ import java.util.List;
 import java.util.Map;
 
 /**
- * The {@code PlayerStats} schema of {@code GET /stats/players/{player}}: the summary fields plus
+ * The {@code PlayerStats} schema of {@code GET /records/players/{player}}: the summary fields plus
  * every stat, its rank, distance by mode and favourites. The contract spells the favourites
  * {@code favorites}.
  */

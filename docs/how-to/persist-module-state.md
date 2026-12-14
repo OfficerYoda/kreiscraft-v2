@@ -65,7 +65,7 @@ state via explicit node paths rather than a single top-level record.
 
 > **Large or append-only data is not a `DataFile` either.** The statistics feature keeps its
 > roster totals and activity feed in SQLite (`stats.db`), outside `data/`, and does not use
-> `AutoSaveTask`. See `docs/adr/0002-store-stats-in-sqlite.md` before adding a second database.
+> `AutoSaveTask`.
 
 ### 2. Load the file in `enable()`
 

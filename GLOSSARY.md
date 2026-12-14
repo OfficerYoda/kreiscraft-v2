@@ -113,12 +113,12 @@ _Avoid_: Hidden player, ignored player
 **Sweep**:
 A pass that re-reads the vanilla statistics of every known player, online or not, in batches across
 server ticks. The first sweep after startup (and the fresh one after a stats reset) must finish
-before the `/stats` endpoints stop answering `503`.
+before the `/records/*` endpoints stop answering `503`.
 _Avoid_: Refresh, scan
 
 **Activity Event**:
 A stored, public record that a player died, killed another player, or earned an advancement,
-served newest-first by `GET /stats/events` and pushed live to the web client. Events are append-only
+served newest-first by `GET /records/feed` and pushed live to the web client. Events are append-only
 and never trimmed.
 _Avoid_: Game event, log entry
 

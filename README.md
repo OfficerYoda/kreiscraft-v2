@@ -8,7 +8,7 @@ A combined Paper 26.x plugin for the kreiscraft.de Minecraft server — a single
 - **Modern Paper APIs.** Brigadier commands via `LifecycleEvents.COMMANDS`, Adventure + MiniMessage everywhere, no legacy `CommandExecutor` / `§`-code strings.
 - **Clean lifecycle.** Every module registers through a `ModuleContext` dependency bag; teardown is tracked so `disable()` cleans up listeners, commands, scheduled tasks, and GUIs.
 - **Config vs. state.** Admin-managed settings live in `config.yml`; runtime state lives in dirty-tracked `DataFile<T>` YAMLs under `data/` with periodic auto-save.
-- **Embedded web bridge.** The `api` module runs Javalin 6 (shadow-relocated) with 15 REST endpoints (including `/stats/*`), `/chat` and `/events` WebSockets, and an in-game GUI account-linking flow.
+- **Embedded web bridge.** The `api` module runs Javalin 6 (shadow-relocated) with 15 REST endpoints (including `/records/*`), `/chat` and `/events` WebSockets, and an in-game GUI account-linking flow.
 - **Tested.** JUnit Jupiter 6, MockBukkit, Mockito, AssertJ, and Javalin TestTools cover core logic, listeners, and API routes. `LangParityTest` and `MessageKeyReferenceTest` prevent i18n drift.
 
 ## Quick start
@@ -62,7 +62,7 @@ src/main/java/de/kreiscraft/
 | `admin` | 12 operator commands (item, skull, head, spawnmob, ip, uuid, lastonline, ping, tps, statistic, sudo, help) |
 | `ai-chat` | Chat-triggered AI replies via OpenRouter, with configurable trigger, model, and system prompt; `/aistats` usage statistics |
 | `anti-cheat` | Client-brand-based cheat detection with hacker log storage and `/hackerlogs` command |
-| `api` | Javalin HTTP + WebSocket bridge serving player/status data, SQLite-backed player statistics (`/stats/*`) with an activity feed, and bidirectional chat to web frontends; `/stats hide`, `/stats unhide` and `/stats reset` commands |
+| `api` | Javalin HTTP + WebSocket bridge serving player/status data, SQLite-backed player statistics (`/records/*`) with an activity feed, and bidirectional chat to web frontends; `/stats hide`, `/stats unhide` and `/stats reset` commands |
 | `bedrock` | Bedrock player tracking, `/bedrocklist` command, and Java-only whitelist enforcement |
 | `chat-format` | Custom in-game chat formatting via MiniMessage; bridges messages to the shared `ChatBridge` |
 | `clickthrough` | Per-player toggle to open containers and Ender Chests through wall signs and filled item frames; toggled through always-available player preferences |

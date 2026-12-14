@@ -183,15 +183,15 @@ class StatsRefreshTest {
         StatsRoutes.register(app, feature.snapshots());
 
         JavalinTest.test(app, (server, client) -> {
-            assertThat(client.get("/stats/players").code()).isEqualTo(503);
+            assertThat(client.get("/records/players").code()).isEqualTo(503);
             tick(1);
-            assertThat(client.get("/stats/players").code()).isEqualTo(503);
+            assertThat(client.get("/records/players").code()).isEqualTo(503);
             tick(1);
-            assertThat(client.get("/stats/players").code()).isEqualTo(503);
+            assertThat(client.get("/records/players").code()).isEqualTo(503);
             tick(1);
-            assertThat(client.get("/stats/players").code()).isEqualTo(503);
+            assertThat(client.get("/records/players").code()).isEqualTo(503);
             settle();
-            var response = client.get("/stats/players");
+            var response = client.get("/records/players");
             assertThat(response.code()).isEqualTo(200);
             assertThat(response.body().string()).contains("Player12");
         });

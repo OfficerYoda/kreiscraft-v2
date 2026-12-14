@@ -2,7 +2,7 @@ package de.kreiscraft.modules.api.stats;
 
 import java.time.Instant;
 
-/** The {@code PlayerSummary} schema of {@code GET /stats/players}. */
+/** The {@code PlayerSummary} schema of {@code GET /records/players}. */
 public record PlayerSummary(String uuid, String name, boolean online, String lastSeenAt, long playtimeSeconds,
         int deaths) {
 

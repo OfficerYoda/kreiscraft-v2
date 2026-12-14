@@ -3,7 +3,7 @@ package de.kreiscraft.modules.api.stats;
 import com.fasterxml.jackson.annotation.JsonInclude;
 
 /**
- * The {@code ActivityEvent} schema of {@code GET /stats/events}: one stored event as the website
+ * The {@code ActivityEvent} schema of {@code GET /records/feed}: one stored event as the website
  * sees it. {@code playerId} and {@code playerName} are the subject; optional fields are omitted
  * from the JSON when they do not apply to the type.
  *

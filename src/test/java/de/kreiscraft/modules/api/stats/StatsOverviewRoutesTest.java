@@ -45,7 +45,7 @@ class StatsOverviewRoutesTest {
     @Test
     void answers503WhileNotReady() {
         JavalinTest.test(app(new StatsSnapshotHolder(), 0), (server, client) -> {
-            var response = client.get("/stats/overview");
+            var response = client.get("/records/overview");
 
             assertThat(response.code()).isEqualTo(503);
             assertThat(response.body().string()).isEqualTo("{\"error\":\"stats_unavailable\"}");
@@ -58,7 +58,7 @@ class StatsOverviewRoutesTest {
                 Set.of());
 
         JavalinTest.test(app(holder, 1), (server, client) -> {
-            var response = client.get("/stats/overview");
+            var response = client.get("/records/overview");
             String body = response.body().string();
 
             assertThat(response.code()).isEqualTo(200);
@@ -70,7 +70,7 @@ class StatsOverviewRoutesTest {
     @Test
     void anEmptyRosterStillMatchesTheContract() {
         JavalinTest.test(app(holderOf(List.of(), Set.of()), 0), (server, client) -> {
-            String body = client.get("/stats/overview").body().string();
+            String body = client.get("/records/overview").body().string();
 
             assertThat(OpenApiContract.violations("StatsOverview", body)).isEmpty();
             JsonNode root = JSON.readTree(body);
@@ -85,7 +85,7 @@ class StatsOverviewRoutesTest {
                 player(3, "Hidden", Map.of())), Set.of(new UUID(0, 3)));
 
         JavalinTest.test(app(holder, 7), (server, client) -> {
-            JsonNode root = JSON.readTree(client.get("/stats/overview").body().string());
+            JsonNode root = JSON.readTree(client.get("/records/overview").body().string());
 
             assertThat(root.get("playerCount").asInt()).isEqualTo(2);
             assertThat(root.get("onlinePlayerCount").asInt()).isEqualTo(7);
@@ -104,7 +104,7 @@ class StatsOverviewRoutesTest {
                 player(3, "Hidden", Map.of(StatKeys.PLAYTIME_SECONDS, 9999.0))), Set.of(new UUID(0, 3)));
 
         JavalinTest.test(app(holder, 0), (server, client) -> {
-            JsonNode totals = JSON.readTree(client.get("/stats/overview").body().string()).get("totals");
+            JsonNode totals = JSON.readTree(client.get("/records/overview").body().string()).get("totals");
 
             assertThat(totals.get("playtimeSeconds").asDouble()).isEqualTo(150.0);
             assertThat(totals.get("deaths").asDouble()).isEqualTo(3.0);
@@ -123,7 +123,7 @@ class StatsOverviewRoutesTest {
         var holder = holderOf(List.of(player(1, "Alice", Map.of())), Set.of());
 
         JavalinTest.test(app(holder, 0), (server, client) -> {
-            JsonNode boards = JSON.readTree(client.get("/stats/overview").body().string()).get("leaderboards");
+            JsonNode boards = JSON.readTree(client.get("/records/overview").body().string()).get("leaderboards");
 
             List<String> keys = new ArrayList<>();
             boards.fieldNames().forEachRemaining(keys::add);
@@ -140,7 +140,7 @@ class StatsOverviewRoutesTest {
                 player(4, "Cy", Map.of())), Set.of());
 
         JavalinTest.test(app(holder, 0), (server, client) -> {
-            JsonNode deaths = JSON.readTree(client.get("/stats/overview").body().string()).get("leaderboards")
+            JsonNode deaths = JSON.readTree(client.get("/records/overview").body().string()).get("leaderboards")
                     .get("deaths");
 
             assertThat(entries(deaths)).containsExactly("1 Bob 9.0", "2 amy 5.0", "2 Zed 5.0", "4 Cy 0.0");
@@ -155,7 +155,7 @@ class StatsOverviewRoutesTest {
         }
 
         JavalinTest.test(app(holderOf(players, Set.of()), 0), (server, client) -> {
-            String body = client.get("/stats/overview").body().string();
+            String body = client.get("/records/overview").body().string();
             JsonNode deaths = JSON.readTree(body).get("leaderboards").get("deaths");
 
             assertThat(OpenApiContract.violations("StatsOverview", body)).isEmpty();
@@ -177,11 +177,11 @@ class StatsOverviewRoutesTest {
         }
 
         JavalinTest.test(app(holderOf(players, Set.of()), 0), (server, client) -> {
-            JsonNode boards = JSON.readTree(client.get("/stats/overview").body().string()).get("leaderboards");
+            JsonNode boards = JSON.readTree(client.get("/records/overview").body().string()).get("leaderboards");
             for (String key : HEADLINE) {
                 for (JsonNode entry : boards.get(key)) {
                     JsonNode profile = JSON.readTree(
-                            client.get("/stats/players/" + entry.get("playerId").asText()).body().string());
+                            client.get("/records/players/" + entry.get("playerId").asText()).body().string());
 
                     assertThat(entry.get("rank").asInt()).as(key + " " + entry.get("playerName").asText())
                             .isEqualTo(profile.get("ranks").get(key).asInt());

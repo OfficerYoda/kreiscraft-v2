@@ -243,7 +243,7 @@ public final class StatsService {
     /**
      * Subscribes to stored events, for streaming them live. Called on the writer thread right after
      * the insert committed, so {@link ActivityEvent#id()} is final and the event is already
-     * visible to {@code GET /stats/events}. Listeners must not block.
+     * visible to {@code GET /records/feed}. Listeners must not block.
      */
     public void addEventListener(Consumer<ActivityEvent> listener) {
         eventListeners.add(listener);

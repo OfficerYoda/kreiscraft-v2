@@ -212,6 +212,21 @@ class ApiModuleTest {
     }
 
     @Test
+    void recordsPathsAnswerAndTheOldStatsPathsAre404() throws Exception {
+        module.enable(makeContext(defaultConfig));
+        awaitStats(200, null);
+
+        for (String path : java.util.List.of("/records/overview", "/records/players", "/records/offline",
+                "/records/feed")) {
+            assertThat(get(path).statusCode()).as(path).isEqualTo(200);
+        }
+        for (String path : java.util.List.of("/stats/overview", "/stats/players", "/stats/players/Alice",
+                "/stats/events")) {
+            assertThat(get(path).statusCode()).as(path).isEqualTo(404);
+        }
+    }
+
+    @Test
     void statsDisabledCreatesNoDatabaseAndAnswers503() throws Exception {
         module.enable(makeContext(buildConfig(testPort, "https://kreiscraft.de", "stats:\n  enabled: false\n")));
 
@@ -243,8 +258,14 @@ class ApiModuleTest {
 
     // ---- helpers ----
 
+    private HttpResponse<String> get(String path) throws Exception {
+        return HttpClient.newHttpClient().send(
+                HttpRequest.newBuilder(URI.create("http://127.0.0.1:" + testPort + path)).GET().build(),
+                HttpResponse.BodyHandlers.ofString());
+    }
+
     private HttpResponse<String> statsRequest(String origin) throws Exception {
-        var builder = HttpRequest.newBuilder(URI.create("http://127.0.0.1:" + testPort + "/stats/players")).GET();
+        var builder = HttpRequest.newBuilder(URI.create("http://127.0.0.1:" + testPort + "/records/players")).GET();
         if (origin != null) {
             builder.header("Origin", origin);
         }

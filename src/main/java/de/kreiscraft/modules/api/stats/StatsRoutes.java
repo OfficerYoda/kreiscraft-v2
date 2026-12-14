@@ -6,7 +6,7 @@ import io.javalin.http.Handler;
 import java.util.Map;
 
 /**
- * Javalin handlers of the {@code /stats/*} endpoints. They answer from {@link StatsSnapshotHolder}
+ * Javalin handlers of the {@code /records/*} endpoints. They answer from {@link StatsSnapshotHolder}
  * only and never call Bukkit.
  */
 public final class StatsRoutes {
@@ -16,8 +16,10 @@ public final class StatsRoutes {
     private StatsRoutes() {}
 
     public static void register(Javalin app, StatsSnapshotHolder snapshots) {
-        app.get("/stats/players", snapshotHandler(snapshots, (snapshot, ctx) -> snapshot.summaries()));
-        app.get("/stats/players/{player}", snapshotHandler(snapshots, StatsRoutes::playerStats));
+        app.get("/records/players", snapshotHandler(snapshots, (snapshot, ctx) -> snapshot.summaries()));
+        app.get("/records/offline", snapshotHandler(snapshots, (snapshot, ctx) -> snapshot.summaries().stream()
+                .filter(summary -> !summary.online()).toList()));
+        app.get("/records/players/{player}", snapshotHandler(snapshots, StatsRoutes::playerStats));
     }
 
     /** Wraps a handler so it answers {@code 503 stats_unavailable} while there is no snapshot. */
