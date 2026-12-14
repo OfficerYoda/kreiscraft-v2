@@ -19,3 +19,17 @@ from one writer thread. Other modules keep using `DataFile<T>` (see
 `docs/how-to/persist-module-state.md`); reach for SQLite only for data that is large, append-only or
 queried by key. The cost is a second persistence mechanism with its own backups
 (`stats.db.v<old>.bak`, `stats-backup-*.db`) and a file that is not hand-editable like YAML.
+
+The database runs in WAL mode (`PRAGMA journal_mode = WAL`, set once the migrations have run), so
+`stats.db-wal` and `stats.db-shm` live next to `stats.db` while the plugin is up. Writes still go
+through one connection on the single writer thread, but `GET /stats/events` reads through a second,
+read-only connection that `StatsStore` opens after the migrations, so a page of events never waits
+for a snapshot rebuild or a sweep write. If the file system cannot do WAL, there is no second
+connection and reads share the writer's. A file whose `user_version` is newer than the plugin is
+refused by reading its header directly, without opening it in SQLite, so such a file and its
+directory stay untouched. The pre-migration backup is made with `VACUUM INTO`, not a file copy, so
+it is consistent while changes still sit in the WAL.
+
+The snapshot that serves `GET /stats/players` and `/stats/overview` is not rebuilt on every write:
+writes mark it stale and one rebuild runs about two seconds after the first of a burst. The cost is
+that those endpoints can lag a write by about two seconds, which is inside their `Cache-Control`.

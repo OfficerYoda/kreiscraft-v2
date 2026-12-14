@@ -1,10 +1,12 @@
 package de.kreiscraft.modules.api.stats;
 
 import java.io.IOException;
+import java.nio.ByteBuffer;
+import java.nio.channels.SeekableByteChannel;
+import java.nio.charset.StandardCharsets;
 import java.nio.file.DirectoryStream;
 import java.nio.file.Files;
 import java.nio.file.Path;
-import java.nio.file.StandardCopyOption;
 import java.sql.Connection;
 import java.sql.DriverManager;
 import java.sql.PreparedStatement;
@@ -34,18 +36,26 @@ public final class StatsStore implements AutoCloseable {
     private static final String BACKUP_PREFIX = ".v";
     private static final String BACKUP_SUFFIX = ".bak";
 
+    private static final byte[] SQLITE_MAGIC = "SQLite format 3\0".getBytes(StandardCharsets.US_ASCII);
+    private static final int HEADER_SIZE = 100;
+    private static final int USER_VERSION_OFFSET = 60;
+
     private final Connection connection;
+    private final Connection reader;
+    private final Object readerLock = new Object();
     private final int userVersion;
 
-    private StatsStore(Connection connection, int userVersion) {
+    private StatsStore(Connection connection, Connection reader, int userVersion) {
         this.connection = connection;
+        this.reader = reader;
         this.userVersion = userVersion;
     }
 
     /**
      * Opens {@code file}, applying pending migrations first. Nothing else touches the file before
      * the migrations finish. An existing file is copied to {@code <file>.v<old>.bak} before it is
-     * migrated; only the latest backup is kept.
+     * migrated; only the latest backup is kept. Once migrated, the database switches to WAL mode and
+     * a second, read-only connection is opened for {@link #read}, so reads never wait for a write.
      *
      * @throws StatsStoreException if the file is newer than the code or a migration fails; the
      *     file is left at its last good version (or untouched).
@@ -61,16 +71,25 @@ public final class StatsStore implements AutoCloseable {
             backup(file, current);
         }
         Connection connection = null;
+        Connection reader = null;
         try {
             connection = connect(file);
             for (Migration migration : migrations.after(current)) {
                 apply(connection, migration);
             }
-            return new StatsStore(connection, migrations.latestVersion());
+            if (enableWal(connection)) {
+                reader = connect(file);
+                try (Statement s = reader.createStatement()) {
+                    s.execute("PRAGMA query_only = ON");
+                }
+            }
+            return new StatsStore(connection, reader, migrations.latestVersion());
         } catch (SQLException e) {
+            closeQuietly(reader);
             closeQuietly(connection);
             throw new StatsStoreException("failed to open stats database " + file.getFileName(), e);
         } catch (StatsStoreException e) {
+            closeQuietly(reader);
             closeQuietly(connection);
             throw e;
         }
@@ -178,8 +197,8 @@ public final class StatsStore implements AutoCloseable {
 
     /** Writes a consistent copy of the whole database to {@code target}, which must not exist yet. */
     public synchronized void backupTo(Path target) throws StatsStoreException {
-        try (Statement s = connection.createStatement()) {
-            s.execute("VACUUM INTO '" + target.toAbsolutePath().toString().replace("'", "''") + "'");
+        try {
+            vacuumInto(connection, target);
         } catch (SQLException e) {
             throw new StatsStoreException("failed to back up the stats database to " + target.getFileName(), e);
         }
@@ -266,16 +285,30 @@ public final class StatsStore implements AutoCloseable {
         }
     }
 
-    /** Work against the store's connection; used by {@link EventLog}. */
+    /** Work against a connection of the store; used by {@link EventLog}. */
     @FunctionalInterface
     interface SqlQuery<T> {
         T run(Connection connection) throws SQLException;
     }
 
-    /** Runs a read-only query on the store's connection. */
-    synchronized <T> T read(SqlQuery<T> query) throws StatsStoreException {
+    /**
+     * Runs a read-only query on the reader connection, which never waits for the writer. Without
+     * WAL (a file system that cannot do it) the writer's connection is shared instead.
+     */
+    <T> T read(SqlQuery<T> query) throws StatsStoreException {
+        if (reader == null) {
+            synchronized (this) {
+                return runRead(query, connection);
+            }
+        }
+        synchronized (readerLock) {
+            return runRead(query, reader);
+        }
+    }
+
+    private static <T> T runRead(SqlQuery<T> query, Connection on) throws StatsStoreException {
         try {
-            return query.run(connection);
+            return query.run(on);
         } catch (SQLException e) {
             throw new StatsStoreException("stats database read failed", e);
         }
@@ -290,6 +323,9 @@ public final class StatsStore implements AutoCloseable {
 
     @Override
     public synchronized void close() {
+        synchronized (readerLock) {
+            closeQuietly(reader);
+        }
         closeQuietly(connection);
     }
 
@@ -413,9 +449,18 @@ public final class StatsStore implements AutoCloseable {
         return out;
     }
 
+    /**
+     * Reads {@code user_version} straight from the file header when that is safe, so a file this
+     * plugin refuses to open is never opened by SQLite at all (which would create WAL side files).
+     * Falls back to a connection when a WAL still holds changes the header does not show.
+     */
     private static int readUserVersion(Path file) throws StatsStoreException {
         if (!Files.exists(file)) {
             return 0;
+        }
+        Integer fromHeader = headerUserVersion(file);
+        if (fromHeader != null) {
+            return fromHeader;
         }
         try (Connection c = connect(file);
                 Statement s = c.createStatement();
@@ -426,6 +471,36 @@ public final class StatsStore implements AutoCloseable {
         }
     }
 
+    private static Integer headerUserVersion(Path file) {
+        try {
+            Path wal = file.resolveSibling(file.getFileName() + "-wal");
+            if (Files.exists(wal) && Files.size(wal) > 0) {
+                return null;
+            }
+            ByteBuffer header = ByteBuffer.allocate(HEADER_SIZE);
+            try (SeekableByteChannel channel = Files.newByteChannel(file)) {
+                while (header.hasRemaining() && channel.read(header) >= 0) {
+                    // keep reading until the header is complete or the file ends
+                }
+            }
+            if (header.hasRemaining()) {
+                return null;
+            }
+            for (int i = 0; i < SQLITE_MAGIC.length; i++) {
+                if (header.get(i) != SQLITE_MAGIC[i]) {
+                    return null;
+                }
+            }
+            return header.getInt(USER_VERSION_OFFSET);
+        } catch (IOException e) {
+            return null;
+        }
+    }
+
+    /**
+     * Copies the database to {@code <file>.v<version>.bak} with {@code VACUUM INTO}, which is
+     * consistent even when changes still sit in a WAL, and drops older backups.
+     */
     private static void backup(Path file, int version) throws StatsStoreException {
         Path directory = file.toAbsolutePath().getParent();
         String base = file.getFileName().toString();
@@ -436,10 +511,26 @@ public final class StatsStore implements AutoCloseable {
                     Files.deleteIfExists(path);
                 }
             }
-            Files.copy(file, directory.resolve(base + BACKUP_PREFIX + version + BACKUP_SUFFIX),
-                    StandardCopyOption.REPLACE_EXISTING);
         } catch (IOException e) {
             throw new StatsStoreException("failed to back up stats database before migrating", e);
+        }
+        try (Connection c = connect(file)) {
+            vacuumInto(c, directory.resolve(base + BACKUP_PREFIX + version + BACKUP_SUFFIX));
+        } catch (SQLException e) {
+            throw new StatsStoreException("failed to back up stats database before migrating", e);
+        }
+    }
+
+    private static void vacuumInto(Connection connection, Path target) throws SQLException {
+        try (Statement s = connection.createStatement()) {
+            s.execute("VACUUM INTO '" + target.toAbsolutePath().toString().replace("'", "''") + "'");
+        }
+    }
+
+    /** Switches the database to WAL mode; {@code false} if the file system cannot do it. */
+    private static boolean enableWal(Connection connection) throws SQLException {
+        try (Statement s = connection.createStatement(); ResultSet rs = s.executeQuery("PRAGMA journal_mode = WAL")) {
+            return rs.next() && "wal".equalsIgnoreCase(rs.getString(1));
         }
     }
 

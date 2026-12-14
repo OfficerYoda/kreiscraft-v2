@@ -259,7 +259,7 @@ players. Each entry is `{ "rank", "playerId", "playerName", "value" }`.
 
 **Description:** Returns one summary per player who has ever joined, online or
 not, ordered by name (case-insensitive). Served from an in-memory snapshot that
-is rebuilt from the SQLite stats database (`stats.db`) whenever a player joins
+is rebuilt from the SQLite stats database (`stats.db`) after a player joins
 or quits and after every refresh batch (online players every
 `modules.api.stats.refresh-seconds`, every known player in a sweep at startup
 and every `sweep-hours`); the handler never calls the Bukkit API. The first
@@ -267,8 +267,12 @@ snapshot is published when the startup sweep has finished, so every `/stats/*`
 endpoint answers `503` until then, including for players who have not joined
 since the plugin was installed. Hidden players, banned players and players in
 `modules.api.stats.exclude` are left out. A ban or unban is picked up within
-`modules.api.stats.refresh-seconds`; `/stats hide` and `/stats unhide` take
-effect at once. The schema is `PlayerSummary` in the
+`modules.api.stats.refresh-seconds`; `/stats hide` and `/stats unhide` apply to the
+snapshot with its next rebuild. Writes are coalesced: the snapshot is rebuilt once,
+about 2 seconds after the first write of a burst, so the snapshot-backed endpoints
+(`/stats/players`, `/stats/players/{player}`, `/stats/overview`) can lag a write by
+about 2 seconds, within their `Cache-Control` window. `/stats/events` reads the
+database directly and is not delayed. The schema is `PlayerSummary` in the
 [OpenAPI document](/reference/openapi.yaml).
 
 **Auth required:** No. The configured `cors-origins` allowlist applies.
@@ -304,7 +308,8 @@ effect at once. The schema is `PlayerSummary` in the
   database was written by a newer plugin version or failed to migrate. The rest
   of the API keeps working.
 
-Statistics are stored in `plugins/Kreiscraft/stats.db`. See
+Statistics are stored in `plugins/Kreiscraft/stats.db` (in WAL mode, so `stats.db-wal` and
+`stats.db-shm` appear next to it while the plugin runs). See
 [API statistics](/reference/configuration/#api-statistics) for the settings and
 the migration and backup behaviour.
 

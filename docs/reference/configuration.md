@@ -247,9 +247,11 @@ YAML-only and are read once when the module enables, so a change needs a full se
 | `passive-animals` | List\<String\> | the 27 breedable animals | Entity type keys counted as `animalKills` on the player profile (a bare key such as `trader_llama` means `minecraft:trader_llama`). |
 
 Non-positive numbers fall back to their default. The statistics live in `stats.db` in the plugin
-data folder (SQLite, using the driver Paper bundles). Its schema is versioned with
+data folder (SQLite, using the driver Paper bundles). It runs in WAL mode, so `stats.db-wal` and
+`stats.db-shm` sit next to it while the plugin runs; keep the three files together if you move or
+copy the data folder of a running server (a clean shutdown folds them back into `stats.db`). Its schema is versioned with
 `PRAGMA user_version`; on enable pending migrations run in order, each in its own transaction, after
-the file is copied to `stats.db.v<old>.bak` (only the latest backup is kept). A database written
+a consistent copy of the database is written to `stats.db.v<old>.bak` (only the latest backup is kept). A database written
 by a newer plugin version, or a migration that fails, is logged, left untouched, and disables the
 statistics (`503`) while the rest of the plugin keeps running. Delete nothing to "fix" a mismatch:
 restore the backup or run the newer plugin version.
