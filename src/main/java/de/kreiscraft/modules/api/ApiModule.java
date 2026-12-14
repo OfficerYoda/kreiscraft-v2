@@ -95,6 +95,9 @@ public final class ApiModule implements Module {
 
         this.stats = StatsFeature.start(config.stats(), ctx.plugin().getDataFolder().toPath(), bukkitServer,
                 scheduler, ctx.events(), logger, Clock.systemUTC());
+        if (stats.service() != null) {
+            scene.followActivity(stats.service(), scheduler);
+        }
 
         this.server = buildServer(config);
         this.server.start();
