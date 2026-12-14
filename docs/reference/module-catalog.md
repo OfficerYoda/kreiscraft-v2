@@ -13,7 +13,7 @@ Catalog of all 26 Kreiscraft modules: purpose, dependencies, services, and event
 | `admin` | `de.kreiscraft.modules.admin` | stable | none | item, skull, head, spawnmob, ip, uuid, lastonline, ping, tps, statistic, sudo, kreiscrafthelp | General admin utility commands (item spawning, player info, TPS). |
 | `ai-chat` | `de.kreiscraft.modules.aichat` | stable | none | — | Chat-triggered AI replies via the OpenRouter chat-completions API. |
 | `anti-cheat` | `de.kreiscraft.modules.anticheat` | stable | none | hackerlogs | Detects Fabric/Forge clients via plugin messaging and persists hack reports from an external mod-checker. |
-| `api` | `de.kreiscraft.modules.api` | stable | none | whitelist-requests, stats | Javalin HTTP/WebSocket server exposing player data, whitelist management, metrics, and a bidirectional chat bridge. |
+| `api` | `de.kreiscraft.modules.api` | stable | none | whitelist-requests, stats | Javalin HTTP/WebSocket server exposing player data, whitelist management, metrics, player statistics with an activity feed (`/stats/*`), and a bidirectional chat bridge. |
 | `bedrock` | `de.kreiscraft.modules.bedrock` | stable | none | bedrocklist | Detects and tracks Bedrock Edition players by username prefix; allows adding them to the whitelist. |
 | `chat-format` | `de.kreiscraft.modules.chatformat` | stable | `status` | — | Renders chat messages with a configurable MiniMessage template that embeds status prefix/suffix. |
 | `clickthrough` | `de.kreiscraft.modules.clickthrough` | stable | none | — | Lets players open containers and Ender Chests through wall signs and filled item frames; toggled through always-available player preferences. |
@@ -119,7 +119,7 @@ Listens on a plugin-messaging channel (default `kreiscraft:mod_checker`) for rep
 
 ### Description
 
-Starts a Javalin HTTP and WebSocket server. Exposes REST routes for player data, whitelist management, browser↔player account linking, and real-time metrics. WebSocket endpoints relay in-game chat and publish a read-only scene event stream to connected browser clients. Configuration parameters that affect Javalin internals (host, port, CORS origins, session cookie, heartbeat interval, HTTP async timeout) restart the server on reload; metrics refresh and verification timeouts require a full plugin restart.
+Starts a Javalin HTTP and WebSocket server. Exposes REST routes for player data, whitelist management, browser↔player account linking, real-time metrics, and all-time player statistics (`GET /stats/overview`, `/stats/players`, `/stats/players/{player}`, `/stats/events`). The statistics are stored in SQLite (`stats.db` in the plugin data folder). WebSocket endpoints relay in-game chat and publish a read-only scene event stream to connected browser clients; the `/events` stream also carries `activity` messages for every event stored in the activity feed. Configuration parameters that affect Javalin internals (host, port, CORS origins, session cookie, heartbeat interval, HTTP async timeout) restart the server on reload; metrics refresh, verification timeouts and the `stats` settings require a full plugin restart.
 
 `/stats hide <player>` and `/stats unhide <player>` (`kreiscraft.api.stats.hide`,
 default: op) take a player out of, or back into, the website statistics. Banned players and
@@ -134,7 +134,7 @@ disables request review and its notifications.
 
 `/stats reset` and `/stats reset confirm` (`kreiscraft.api.stats.reset`, default: op) wipe every
 player's statistics, online and offline, and rebuild the stats from a fresh sweep; see
-[Configuration](configuration.md).
+[Configuration](/reference/configuration/#api-statistics).
 
 ### Services published
 

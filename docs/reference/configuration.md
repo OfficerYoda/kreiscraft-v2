@@ -215,7 +215,6 @@ GUI validation rejects non-finite, negative, and crossed thresholds. TPS thresho
 | `metrics-refresh-interval` | Duration | `1s` | How often `ServerMetricsCollector` refreshes server metrics on the main thread. |
 | `verification-timeout` | Duration | `2m` | How long a pending browser→player link request remains valid before being auto-declined. |
 | `admin-api-key` | String | `""` | Secret key for admin endpoints (`X-Kreiscraft-Api-Key` header). **Empty string disables all admin endpoints** (they return `503`). |
-
 | `stats.*` | Section | see [API statistics](#api-statistics) | Statistics endpoints (`/stats/*`). |
 
 > See [Hot Reload](#hot-reload) for which API settings require a server restart.
@@ -586,6 +585,7 @@ Run `/kreiscraft reload` (requires `kreiscraft.admin` permission) to hot-reload 
 
 - `core.language` — the message service captures the server language when it is constructed; `reload` only re-reads the language trees, so a new server language needs a restart. A player's persisted language still takes precedence for output addressed to them.
 - `modules.api.metrics-refresh-interval`, `verification-timeout` — these are baked into `ServerMetricsCollector` and `VerificationService` at enable time. Bind address, port, CORS origins, session cookies, heartbeat interval and HTTP async timeout changes automatically restart only the embedded Javalin server on reload; metrics and verification tuning still require a full plugin restart.
+- `modules.api.stats.*` — read once when the `api` module enables; see [API statistics](#api-statistics).
 - Adding or removing modules — the `enabled` flag is only evaluated at plugin startup.
 - `modules.firework.custom-model-data`, `modules.firework.namespace-key` — read when the firework recipe is registered.
 - `modules.tablist.update-interval` — the shared repeating task is not rescheduled on reload; header/footer templates still hot-reload.
