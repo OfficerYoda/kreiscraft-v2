@@ -240,9 +240,9 @@ YAML-only and are read once when the module enables, so a change needs a full se
 | Key (relative to `modules.api.stats`) | Type | Default | Description |
 |---|---|---|---|
 | `enabled` | boolean | `true` | Turns the whole feature off. With `false` the database file is never opened or created, no listeners run, and every `/stats/*` endpoint answers `503 {"error":"stats_unavailable"}`. |
-| `refresh-seconds` | int | `60` | How often online players are re-read. Reserved: read by the background refresh, which is not part of the roster endpoint. |
-| `batch-size` | int | `5` | Players read per tick during a full sweep. Reserved for the background sweep. |
-| `sweep-hours` | int | `24` | How often every known player is re-read. Reserved for the background sweep. |
+| `refresh-seconds` | int | `60` | How often every online player is re-read, so their values move between joins and quits. |
+| `batch-size` | int | `5` | Players read per server tick during a sweep, so the main thread never stalls. Players who never played count towards the batch. |
+| `sweep-hours` | int | `24` | How often every known player (`getOfflinePlayers`, filtered to those who have played) is re-read. A sweep also runs at startup; every `/stats/*` endpoint answers `503` until that first sweep has finished. On a large roster this takes `players / batch-size` ticks. |
 | `exclude` | List\<UUID\> | `[]` | Players left out of every stat, rank and event. They are still stored, but never served. |
 | `passive-animals` | List\<String\> | the 27 breedable animals | Entity type keys counted as `animalKills` on the player profile (a bare key such as `trader_llama` means `minecraft:trader_llama`). |
 

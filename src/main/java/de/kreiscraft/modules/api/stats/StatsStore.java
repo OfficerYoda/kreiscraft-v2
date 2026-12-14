@@ -18,6 +18,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
+import java.util.concurrent.atomic.AtomicReference;
 
 /**
  * SQLite stats database. Uses the {@code org.sqlite.JDBC} driver Paper bundles, so there is no
@@ -119,6 +120,33 @@ public final class StatsStore implements AutoCloseable {
     }
 
     /**
+     * Stores freshly read statistics of many players in one transaction. Unknown players are
+     * created (offline at {@link PlayerRefresh#lastSeenAt()}); known players keep their
+     * {@code last_seen_at} and only get the latest name, earliest first join and new statistics.
+     */
+    public synchronized void recordRefreshes(List<PlayerRefresh> refreshes) throws StatsStoreException {
+        inTransaction(() -> {
+            for (PlayerRefresh refresh : refreshes) {
+                try (PreparedStatement ps = connection.prepareStatement(
+                        "INSERT INTO player (uuid, name, first_joined_at, last_seen_at) VALUES (?, ?, ?, ?) "
+                                + "ON CONFLICT(uuid) DO UPDATE SET name = excluded.name, "
+                                + "first_joined_at = MIN(first_joined_at, excluded.first_joined_at)")) {
+                    ps.setString(1, refresh.uuid().toString());
+                    ps.setString(2, refresh.name());
+                    ps.setLong(3, refresh.firstJoinedAt());
+                    if (refresh.lastSeenAt() == null) {
+                        ps.setNull(4, java.sql.Types.INTEGER);
+                    } else {
+                        ps.setLong(4, refresh.lastSeenAt());
+                    }
+                    ps.executeUpdate();
+                }
+                writeReading(refresh.uuid(), refresh.reading());
+            }
+        });
+    }
+
+    /**
      * Gives every player still marked online who is not in {@code reallyOnline} a last-seen time,
      * so a crash or restart does not leave them online forever.
      */
@@ -168,6 +196,28 @@ public final class StatsStore implements AutoCloseable {
         } catch (SQLException e) {
             throw new StatsStoreException("failed to read players", e);
         }
+    }
+
+    /** Work against the store's connection; used by {@link EventLog}. */
+    @FunctionalInterface
+    interface SqlQuery<T> {
+        T run(Connection connection) throws SQLException;
+    }
+
+    /** Runs a read-only query on the store's connection. */
+    synchronized <T> T read(SqlQuery<T> query) throws StatsStoreException {
+        try {
+            return query.run(connection);
+        } catch (SQLException e) {
+            throw new StatsStoreException("stats database read failed", e);
+        }
+    }
+
+    /** Runs {@code work} in one transaction and returns its result. */
+    synchronized <T> T write(SqlQuery<T> work) throws StatsStoreException {
+        AtomicReference<T> result = new AtomicReference<>();
+        inTransaction(() -> result.set(work.run(connection)));
+        return result.get();
     }
 
     @Override

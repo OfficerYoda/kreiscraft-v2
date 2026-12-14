@@ -44,7 +44,7 @@ public final class StatsCollector implements Listener {
     }
 
     /** Reads one player's statistics in API units. */
-    public StatsReading read(Player player) {
+    public StatsReading read(OfflinePlayer player) {
         return reader.read(player);
     }
 
@@ -53,6 +53,24 @@ public final class StatsCollector implements Listener {
         if (event.getBreeder() instanceof Player breeder) {
             service.animalBred(breeder.getUniqueId(), event.getEntityType().getKey().toString());
         }
+    }
+
+    /**
+     * Reads a known player, online or not, for a sweep or the online refresh. Returns {@code null}
+     * for someone who never played or has no name. Never returns a {@code lastSeenAt} for online
+     * players, so they are created as online.
+     */
+    PlayerRefresh refresh(OfflinePlayer player) {
+        String name = player.getName();
+        if (name == null || !player.hasPlayedBefore()) {
+            return null;
+        }
+        Long lastSeenAt = null;
+        if (!player.isOnline()) {
+            long lastSeen = player.getLastSeen();
+            lastSeenAt = lastSeen > 0 ? lastSeen : clock.millis();
+        }
+        return new PlayerRefresh(player.getUniqueId(), name, firstJoinedAt(player), lastSeenAt, read(player));
     }
 
     private long firstJoinedAt(OfflinePlayer player) {

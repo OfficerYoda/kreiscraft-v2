@@ -12,6 +12,7 @@ import de.kreiscraft.modules.api.routes.WhitelistRoutes;
 import de.kreiscraft.modules.api.routes.WhitelistRequestRoutes;
 import de.kreiscraft.modules.api.routes.EventsWebSocketRoutes;
 import de.kreiscraft.modules.api.scene.SceneEvents;
+import de.kreiscraft.modules.api.stats.StatsEventRoutes;
 import de.kreiscraft.modules.api.stats.StatsFeature;
 import de.kreiscraft.modules.api.stats.StatsRoutes;
 import de.kreiscraft.modules.api.verification.WhitelistRequests;
@@ -115,6 +116,7 @@ public final class ApiServer {
         WhitelistRoutes.register(app, config, whitelist, scheduler);
         WhitelistRequestRoutes.register(app, whitelistRequests, whitelist, scheduler);
         StatsRoutes.register(app, stats.snapshots());
+        StatsEventRoutes.register(app, stats::events);
 
         // Javalin's HTTP CORS plugin does not authorize WebSocket upgrades.
         app.wsBeforeUpgrade(ctx -> {

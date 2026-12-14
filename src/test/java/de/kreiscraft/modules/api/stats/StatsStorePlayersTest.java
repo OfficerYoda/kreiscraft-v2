@@ -110,6 +110,36 @@ class StatsStorePlayersTest {
     }
 
     @Test
+    void sweepCreatesAnUnknownPlayerAsOfflineWithItsStats() throws Exception {
+        store.recordRefreshes(List.of(new PlayerRefresh(BOB, "Bob", 2_000L, 6_000L,
+                StatsReading.of(Map.of(StatKeys.DEATHS, 4.0)))));
+
+        StoredPlayer bob = only(store.loadPlayers());
+        assertThat(bob.name()).isEqualTo("Bob");
+        assertThat(bob.firstJoinedAt()).isEqualTo(2_000L);
+        assertThat(bob.lastSeenAt()).isEqualTo(6_000L);
+        assertThat(bob.stats()).isEqualTo(Map.of(StatKeys.DEATHS, 4.0));
+    }
+
+    @Test
+    void sweepKeepsTheSessionStateOfAKnownPlayer() throws Exception {
+        store.recordJoin(ALICE, "Alice", 1_000L);
+        store.recordJoin(BOB, "Bob", 1_000L);
+        store.recordQuit(BOB, "Bob", 1_000L, StatsReading.of(Map.of()), 3_000L);
+
+        store.recordRefreshes(List.of(
+                new PlayerRefresh(ALICE, "Alice", 1_000L, 9_000L, StatsReading.of(Map.of(StatKeys.DEATHS, 1.0))),
+                new PlayerRefresh(BOB, "Bob", 1_000L, 9_000L, StatsReading.of(Map.of(StatKeys.DEATHS, 2.0)))));
+
+        Map<UUID, StoredPlayer> byId = new java.util.HashMap<>();
+        store.loadPlayers().forEach(p -> byId.put(p.uuid(), p));
+        assertThat(byId.get(ALICE).lastSeenAt()).isNull();
+        assertThat(byId.get(ALICE).stats()).containsEntry(StatKeys.DEATHS, 1.0);
+        assertThat(byId.get(BOB).lastSeenAt()).isEqualTo(3_000L);
+        assertThat(byId.get(BOB).stats()).containsEntry(StatKeys.DEATHS, 2.0);
+    }
+
+    @Test
     void staleOnlineRowsAreClosedExceptForPlayersActuallyOnline() throws Exception {
         store.recordJoin(ALICE, "Alice", 1_000L);
         store.recordJoin(BOB, "Bob", 1_000L);
