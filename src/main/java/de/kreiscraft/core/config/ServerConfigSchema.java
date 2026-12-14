@@ -150,6 +150,14 @@ public final class ServerConfigSchema {
                     key.equals("metrics-refresh-interval") ? List.of("1t", "5t", "10t", "1s", "2s", "5s", "10s")
                             : List.of("1s", "5s", "10s", "20s", "30s", "1m", "2m", "5m")));
         }
+        fields.add(field(path("modules", "api", "stats", "enabled"), ConfigFieldType.BOOLEAN,
+                ConfigValidators.booleanValue(), ConfigLifecycle.RESTART_REQUIRED));
+        fields.add(field(path("modules", "api", "stats", "refresh-seconds"), ConfigFieldType.INTEGER,
+                ConfigValidators.integerRange(1, 3600), ConfigLifecycle.RESTART_REQUIRED));
+        fields.add(field(path("modules", "api", "stats", "batch-size"), ConfigFieldType.INTEGER,
+                ConfigValidators.integerRange(1, 100), ConfigLifecycle.RESTART_REQUIRED));
+        fields.add(field(path("modules", "api", "stats", "sweep-hours"), ConfigFieldType.INTEGER,
+                ConfigValidators.integerRange(1, 720), ConfigLifecycle.RESTART_REQUIRED));
 
         // ── anti-cheat ──────────────────────────────────────────────────────
         // `channel` is a plugin-messaging channel (networking) and stays YAML-only.

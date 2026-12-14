@@ -14,6 +14,8 @@ junit = "6.1.2"
 mockito = "5.20.0"
 mockbukkit = "4.120.0"
 assertj = "3.25.3"
+sqlite = "3.49.1.0"
+jsonschema = "1.5.9"
 
 [libraries]
 paper-api = { module = "io.papermc.paper:paper-api", version.ref = "paper" }
@@ -29,6 +31,8 @@ junit-platform-launcher = { module = "org.junit.platform:junit-platform-launcher
 mockito-core = { module = "org.mockito:mockito-core", version.ref = "mockito" }
 mockito-junit-jupiter = { module = "org.mockito:mockito-junit-jupiter", version.ref = "mockito" }
 mockbukkit = { module = "org.mockbukkit.mockbukkit:mockbukkit-v26.3", version.ref = "mockbukkit" }
+sqlite-jdbc = { module = "org.xerial:sqlite-jdbc", version.ref = "sqlite" }
+json-schema-validator = { module = "com.networknt:json-schema-validator", version.ref = "jsonschema" }
 assertj-core = { module = "org.assertj:assertj-core", version.ref = "assertj" }
 
 [plugins]

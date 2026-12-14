@@ -137,8 +137,8 @@ class ServerConfigGuiTest {
     void apiSettingsUseExistingControlsAndKeepEveryFieldInADistinctSlot() {
         var fields = ServerConfigGui.fieldsIn(editor.schema(), "api");
         var gui = category("api");
-        assertThat(fields).hasSize(10);
-        assertThat(fields.stream().map(field -> slotOf("api", field)).distinct()).hasSize(10);
+        assertThat(fields).hasSize(14);
+        assertThat(fields.stream().map(field -> slotOf("api", field)).distinct()).hasSize(14);
         for (ConfigField field : fields) {
             var stack = stackAt(gui, slotOf("api", field));
             assertThat(stack).isNotNull();
@@ -157,7 +157,7 @@ class ServerConfigGuiTest {
                 assertThat(editor.current(field)).isNotEqualTo(before);
             }
         }
-        assertThat(session.restartCount()).isEqualTo(3);
+        assertThat(session.restartCount()).isEqualTo(7);
         assertThat(session.hotReloadCount()).isEqualTo(4);
     }
 

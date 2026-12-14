@@ -17,7 +17,8 @@ that serves as a bridge between the Kreiscraft web frontend and the Paper
 server. It exposes:
 
 - JSON REST endpoints for server status, player data, session management,
-  browser↔player linking, whitelist administration, and whitelist requests.
+  browser↔player linking, whitelist administration, whitelist requests, and
+  all-time player statistics (`/stats/*`).
 - A bidirectional WebSocket endpoint (`/chat`) for in-game and browser chat.
 - A read-only WebSocket endpoint (`/events`) that publishes Chibi scene state
   and normalized presentation events.
@@ -189,6 +190,289 @@ statistics. Updated on the same refresh cycle as `/status`.
 `health`, `maxHealth`, `absorption`, and `effects` mirror the same fields of the
 [shared player state](#shared-player-state) sent over `/events`, so the Players
 panel and the scene describe a player identically.
+
+---
+
+### `GET /stats/overview`
+
+**Description:** Returns the server-wide totals and the leaderboards of the
+twelve headline statistics. Served from the same in-memory snapshot as
+`GET /stats/players` and `GET /stats/players/{player}`, so a player's rank on a
+leaderboard is always the rank on their profile. The handler never calls the
+Bukkit API: `onlinePlayerCount` is read from the server metrics collector, which
+the main thread refreshes (`metrics-refresh-interval`). Hidden players (see
+[`/stats hide`](commands-and-permissions.md)), banned players and players in
+`modules.api.stats.exclude` are left out of every number; `onlinePlayerCount`
+is the live server count and does not apply this rule. Ranks close up: the
+remaining players are ranked as if the others did not exist. The schema
+is `StatsOverview` in the [OpenAPI document](/reference/openapi.yaml).
+
+**Auth required:** No. The configured `cors-origins` allowlist applies.
+
+**Response:**
+
+- `200 OK` — with `Cache-Control: public, max-age=30`:
+
+```json
+{
+  "playerCount": 42,
+  "onlinePlayerCount": 3,
+  "totals": {
+    "playtimeSeconds": 3628800,
+    "deaths": 310,
+    "blocksMined": 912345,
+    "blocksPlaced": 654321,
+    "distanceBlocks": 1234567.5,
+    "damageDealt": 45678.5,
+    "damageTaken": 40123,
+    "mobKills": 8765
+  },
+  "leaderboards": {
+    "playtimeSeconds": [
+      { "rank": 1, "playerId": "xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx", "playerName": "PlayerName", "value": 86400 }
+    ],
+    "deaths": [],
+    "...": []
+  }
+}
+```
+
+| Field               | Type    | Description                                                                                                                 |
+| ------------------- | ------- | --------------------------------------------------------------------------------------------------------------------------- |
+| `playerCount`       | integer | Number of ranked players (the length of `GET /stats/players`).                                                              |
+| `onlinePlayerCount` | integer | Players online now.                                                                                                         |
+| `totals`            | object  | Sums over ranked players of `playtimeSeconds`, `deaths`, `blocksMined`, `blocksPlaced`, `distanceBlocks`, `damageDealt`, `damageTaken` and `mobKills`, in the units of `StatValues`. |
+| `leaderboards`      | object  | One array per headline statistic: `playtimeSeconds`, `deaths`, `blocksMined`, `mobKills`, `distanceBlocks`, `totemsUsed`, `damageDealt`, `mealsEaten`, `playerKills`, `blocksPlaced`, `treesChopped`, `sneakSeconds`. |
+
+Each leaderboard holds at most the first ten players, best first. Players with
+equal values share a rank (1, 2, 2, 4) and are listed alphabetically by name
+(case-insensitive). Zero values are ranked too, so a board with fewer than ten
+non-zero values is padded with zero-value players, up to the number of ranked
+players. Each entry is `{ "rank", "playerId", "playerName", "value" }`.
+
+- `503 Service Unavailable` — `{"error":"stats_unavailable"}`, as for
+  [`GET /stats/players`](#get-statsplayers).
+
+---
+
+### `GET /stats/players`
+
+**Description:** Returns one summary per player who has ever joined, online or
+not, ordered by name (case-insensitive). Served from an in-memory snapshot that
+is rebuilt from the SQLite stats database (`stats.db`) after a player joins
+or quits and after every refresh batch (online players every
+`modules.api.stats.refresh-seconds`, every known player in a sweep at startup
+and every `sweep-hours`); the handler never calls the Bukkit API. The first
+snapshot is published when the startup sweep has finished, so every `/stats/*`
+endpoint answers `503` until then, including for players who have not joined
+since the plugin was installed. Hidden players, banned players and players in
+`modules.api.stats.exclude` are left out. A ban or unban is picked up within
+`modules.api.stats.refresh-seconds`; `/stats hide` and `/stats unhide` apply to the
+snapshot with its next rebuild. Writes are coalesced: the snapshot is rebuilt once,
+about 2 seconds after the first write of a burst, so the snapshot-backed endpoints
+(`/stats/players`, `/stats/players/{player}`, `/stats/overview`) can lag a write by
+about 2 seconds, within their `Cache-Control` window. `/stats/events` reads the
+database directly and is not delayed. The schema is `PlayerSummary` in the
+[OpenAPI document](/reference/openapi.yaml).
+
+**Auth required:** No. The configured `cors-origins` allowlist applies.
+
+**Response:**
+
+- `200 OK` — JSON array, with `Cache-Control: public, max-age=30`:
+
+```json
+[
+  {
+    "uuid": "xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx",
+    "name": "PlayerName",
+    "online": false,
+    "lastSeenAt": "2026-12-14T10:00:00Z",
+    "playtimeSeconds": 86400,
+    "deaths": 3
+  }
+]
+```
+
+| Field             | Type    | Description                                                                                                  |
+| ----------------- | ------- | ------------------------------------------------------------------------------------------------------------ |
+| `uuid`            | String  | Player UUID as a dashed string.                                                                              |
+| `name`            | String  | Latest known name.                                                                                           |
+| `online`          | boolean | `true` between join and quit.                                                                                |
+| `lastSeenAt`      | String  | ISO-8601 UTC timestamp of the end of the last session; `null` while the player is online.                    |
+| `playtimeSeconds` | long    | Playtime in seconds (`Statistic.PLAY_ONE_MINUTE / 20`), read on every refresh.                       |
+| `deaths`          | int     | Lifetime death count (`Statistic.DEATHS`), read on every refresh.                                    |
+
+- `503 Service Unavailable` — `{"error":"stats_unavailable"}` until the first
+  sweep after startup has finished (see `batch-size`), when `modules.api.stats.enabled` is `false`, or when the
+  database was written by a newer plugin version or failed to migrate. The rest
+  of the API keeps working.
+
+Statistics are stored in `plugins/Kreiscraft/stats.db` (in WAL mode, so `stats.db-wal` and
+`stats.db-shm` appear next to it while the plugin runs). See
+[API statistics](/reference/configuration/#api-statistics) for the settings and
+the migration and backup behaviour.
+
+---
+
+### `GET /stats/players/{player}`
+
+**Description:** Returns one player's full statistics document: every stat, its
+rank among all ranked players, distance by mode and favourites. Served from the
+same in-memory snapshot as `GET /stats/players`, so ranks always agree with the
+player list; the handler never calls the Bukkit API. The schema is `PlayerStats`
+in the [OpenAPI document](/reference/openapi.yaml).
+
+**Auth required:** No. The configured `cors-origins` allowlist applies.
+
+**Path parameter:**
+
+| Parameter | Description                                                                                                           |
+| --------- | --------------------------------------------------------------------------------------------------------------------- |
+| `player`  | A player UUID (dashed) or an exact Minecraft username (1–16 letters, digits or `_`), case-insensitive. A UUID can never be a valid username. |
+
+**Response:**
+
+- `200 OK` — JSON object, with `Cache-Control: public, max-age=30`:
+
+```json
+{
+  "uuid": "xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx",
+  "name": "PlayerName",
+  "online": false,
+  "lastSeenAt": "2026-12-14T10:00:00Z",
+  "playtimeSeconds": 86400,
+  "deaths": 3,
+  "firstJoinedAt": "2026-01-02T18:30:00Z",
+  "stats": { "playtimeSeconds": 86400, "deaths": 3, "blocksMined": 5120, "...": 0 },
+  "ranks": { "playtimeSeconds": 2, "deaths": 7, "blocksMined": 1, "...": 1 },
+  "playerCount": 24,
+  "distanceByMode": { "walk": 12034.5, "sprint": 801.25, "...": 0 },
+  "favorites": {
+    "mined": [{ "id": "minecraft:deepslate", "name": "Deepslate", "count": 2210 }],
+    "placed": [],
+    "killed": [],
+    "bred": []
+  }
+}
+```
+
+`stats` and `ranks` contain all 31 keys of the `StatValues` and `StatRanks`
+schemas, `distanceByMode` all 17 modes.
+
+| Field            | Description                                                                                                                                                  |
+| ---------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `uuid` … `deaths` | The same summary fields as [`GET /stats/players`](#get-statsplayers).                                                                                       |
+| `firstJoinedAt`  | ISO-8601 UTC timestamp of the first join.                                                                                                                    |
+| `stats`          | Every statistic in API units: seconds (ticks / 20), blocks (cm / 100) and health points (stored damage / 10; 2 points = 1 heart).                            |
+| `ranks`          | 1-based rank per stat key, higher value first. Ties share a rank (1, 2, 2, 4) and are listed alphabetically by name. Zero values are ranked too.            |
+| `playerCount`    | Number of ranked players (denominator for "rank 3 of 24").                                                                                                   |
+| `distanceByMode` | Blocks per way of moving: `walk`, `sprint`, `crouch`, `swim`, `walkOnWater`, `walkUnderWater`, `climb`, `fall`, `fly`, `elytra`, `boat`, `minecart`, `horse`, `pig`, `strider`, `happyGhast`, `nautilus`. `stats.distanceBlocks` is their sum. |
+| `favorites`      | Top five (most first) per list: `mined` (blocks mined), `placed` (blocks placed), `killed` (hostile mobs killed) and `bred` (animals bred per species). `id` is a Minecraft id, `name` its title-cased key. `bred` is counted by the plugin from the moment stats were installed, so it starts at zero. |
+
+How each stat is derived (for example `mobKills` counts only hostile types, not
+vanilla `mob_kills`, and `blocksPlaced` sums item use over block items) is
+described in the descriptions of the `StatValues` schema. The hostile list is read
+from the criteria of the `adventure/kill_a_mob` advancement at runtime, with the
+42 "Monster Hunter" monsters of 26.x as fallback; the animals counted as
+`animalKills` come from `modules.api.stats.passive-animals`.
+
+- `400 Bad Request` — `{"error":"invalid_name"}` when `player` is neither a UUID
+  nor a valid username.
+- `404 Not Found` — `{"error":"unknown_player"}` when the server has never seen
+  the player, or the player is hidden, banned or in `modules.api.stats.exclude`.
+- `503 Service Unavailable` — `{"error":"stats_unavailable"}`, as for
+  `GET /stats/players`.
+
+---
+
+### `GET /stats/events`
+
+**Description:** Pages through the stored activity feed, newest first (by
+`(at, seq)`): player deaths, PvP kills and advancements. Join/leave, mob and boss
+kills, totems, raids and milestones are not recorded. Events are written by
+Bukkit listeners at `MONITOR` priority (cancelled events are ignored) and
+inserted into `stats.db` off the main thread; they are append-only and never
+trimmed. The handler reads SQLite with a keyset query, never `OFFSET`, and
+never calls the Bukkit API. Events of hidden players, banned players and
+players in `modules.api.stats.exclude` are never returned, as subject or as
+victim and including rows stored before the player was hidden or banned (they
+return when the player is unhidden or unbanned). Such players also produce no
+new events while they are ineligible. The schema
+is `ActivityEventPage` in the [OpenAPI document](/reference/openapi.yaml).
+
+**Auth required:** No. The configured `cors-origins` allowlist applies.
+
+**Query parameters:**
+
+| Parameter  | Default | Description                                                                                          |
+| ---------- | ------- | ---------------------------------------------------------------------------------------------------- |
+| `limit`    | `30`    | Events per page, `1` to `100`.                                                                       |
+| `before`   | none    | Opaque cursor: the `nextCursor` of the previous page.                                                |
+| `playerId` | none    | Dashed UUID. Matches events where the player is the subject **or** the victim of a `pvp_kill`.       |
+| `type`     | none    | One of `death`, `pvp_kill`, `advancement`.                                                           |
+
+**Response:**
+
+- `200 OK` — with `Cache-Control: public, max-age=5`:
+
+```json
+{
+  "events": [
+    {
+      "id": "1042",
+      "type": "pvp_kill",
+      "playerId": "xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx",
+      "playerName": "Bob",
+      "at": "2026-12-14T10:00:00Z",
+      "text": "slew Alice with Diamond Sword",
+      "victim": { "playerId": "yyyyyyyy-yyyy-yyyy-yyyy-yyyyyyyyyyyy", "playerName": "Alice" },
+      "weapon": "Diamond Sword"
+    }
+  ],
+  "nextCursor": "MTc2NTcwNDAwMDAwMDoxMDQy"
+}
+```
+
+| Field         | Type   | Present on    | Description                                                                                                |
+| ------------- | ------ | ------------- | ---------------------------------------------------------------------------------------------------------- |
+| `id`          | String | all           | The database sequence number as a string.                                                                  |
+| `type`        | String | all           | `death`, `pvp_kill` or `advancement`.                                                                      |
+| `playerId`    | String | all           | Subject: the player who died, the killer, or the player who earned the advancement.                        |
+| `playerName`  | String | all           | Subject's latest known name.                                                                               |
+| `at`          | String | all           | ISO-8601 UTC time the event fired on the server.                                                           |
+| `text`        | String | all           | Plain-text sentence without the subject's name, e.g. `was blown up by Creeper`.                            |
+| `cause`       | String | `death`       | Damage type key, e.g. `fall`, `lava`.                                                                      |
+| `killerName`  | String | `death`       | Name of the killing entity, when there was one.                                                            |
+| `victim`      | Object | `pvp_kill`    | `{ playerId, playerName }` of the killed player.                                                           |
+| `weapon`      | String | `pvp_kill`    | Item display name of the killer's main hand, or `their bare hands`.                                        |
+| `advancement` | Object | `advancement` | `{ key, title, frame }`; `frame` is `task`, `goal` or `challenge`.                                         |
+
+Recording rules:
+
+- `death` — `text` is the death message with the player's name removed. Every
+  death is recorded.
+- `pvp_kill` — recorded in addition to the `death` when the victim has a player
+  killer (`getKiller`). The subject is the killer; `text` is
+  `slew <victim> with <weapon>`. Filtering by the victim's `playerId` finds it.
+- `advancement` — only advancements that announce themselves in chat (root
+  advancements and recipe unlocks produce no event). `text` is
+  `has made the advancement <title>`, `has reached the goal <title>` or
+  `has completed the challenge <title>`.
+
+`nextCursor` is an opaque string (base64url of the last row's `at:seq`); pass it
+as `before` to get the next page. It is `null` when nothing older matches. Pages
+never repeat or skip events while new ones are being written, because each page
+continues strictly after the cursor's `(at, seq)`.
+
+- `400 Bad Request` — `{"error":"invalid_query"}` for a `limit` outside `1`–`100`
+  or not an integer, a `before` that is not a cursor this server issued, a
+  `playerId` that is not a UUID, or an unknown `type`.
+- `503 Service Unavailable` — `{"error":"stats_unavailable"}` until the first
+  sweep after startup has finished and during the fresh sweep of a
+  `/stats reset` (the same readiness as the other `/stats/*` endpoints), when
+  `modules.api.stats.enabled` is `false`, or when the database was written by a
+  newer plugin version or failed to migrate.
 
 ---
 
@@ -634,6 +918,43 @@ website can retain state, but must not render or involve them in interactions.
 | `food_eaten`              | `{ player, kind }`                  | Completed consumption. `kind` is `food` for non-golden food or `golden_apple` for normal or enchanted golden apples.                                         |
 | `potion_drank`            | `{ player }`                        | Completed potion drinking.                                                                                                                                   |
 | `level_milestone_reached` | `{ player, level }`                 | The player crossed upward over a positive multiple of 10.                                                                                                    |
+| `activity`                | `ActivityEvent`                     | A stored activity-feed event (see below), sent right after it was stored. Not sent for invisible players.                                                    |
+
+### `activity` messages
+
+Every event the activity feed stores (`death`, `pvp_kill` and announced
+`advancement`, see `GET /stats/events`) is also pushed as an `activity`
+message, so the website can prepend it to the feed without polling:
+
+```json
+{
+  "version": 1,
+  "type": "activity",
+  "occurredAt": "2026-12-14T10:00:00Z",
+  "data": {
+    "id": "412",
+    "type": "advancement",
+    "playerId": "xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx",
+    "playerName": "PlayerName",
+    "at": "2026-12-14T10:00:00Z",
+    "text": "has made the advancement Diamonds!",
+    "advancement": { "key": "story/mine_diamond", "title": "Diamonds!", "frame": "task" }
+  }
+}
+```
+
+- `data` is exactly the `ActivityEvent` that `GET /stats/events` returns for the
+  same event, including `id`. Use `id` to drop duplicates against a page that
+  was loaded around the same time. `occurredAt` equals `data.at`.
+- The message is sent after the event row was stored, so the event is already
+  visible on `GET /stats/events`.
+- No `activity` message is sent when the subject or, for `pvp_kill`, the victim
+  is an invisible (vanished) player, or is hidden, banned or in
+  `modules.api.stats.exclude`.
+- The `death` message above is unchanged and still drives the death animation;
+  a death produces both messages.
+- Unlike the other messages, `activity` events are not ephemeral: they are
+  persisted, so a client that reconnects can catch up with `GET /stats/events`.
 
 All gameplay events are emitted only after the final, uncancelled Minecraft
 outcome is known. The plugin owns semantic qualification; the website owns

@@ -216,9 +216,11 @@ GUI validation rejects non-finite, negative, and crossed thresholds. TPS thresho
 | `verification-timeout` | Duration | `2m` | How long a pending browser→player link request remains valid before being auto-declined. |
 | `admin-api-key` | String | `""` | Secret key for admin endpoints (`X-Kreiscraft-Api-Key` header). **Empty string disables all admin endpoints** (they return `503`). |
 
+| `stats.*` | Section | see [API statistics](#api-statistics) | Statistics endpoints (`/stats/*`). |
+
 > See [Hot Reload](#hot-reload) for which API settings require a server restart.
 
-All API settings except `admin-api-key` are editable in `/settings admin` → **HTTP API**.
+All API settings except `admin-api-key`, `stats.exclude` and `stats.passive-animals` are editable in `/settings admin` → **HTTP API**.
 Bind address and cookie name use text editors; CORS origins use a list editor (add an origin,
 right-click an existing entry to remove it); port uses a stepper; durations cycle preset values.
 Enter the website's exact origin, including its scheme and optional port, with no path or trailing
@@ -227,8 +229,54 @@ unsafe cookie names, and out-of-range durations are rejected without writing con
 
 Closing the editor applies bind address, port, CORS, cookie, heartbeat and HTTP timeout changes by
 restarting the embedded API server, disconnecting existing WebSockets but retaining browser-player
-links. Metrics refresh and player-verification timeouts, like module enablement, are explicitly
+links. Metrics refresh, player-verification timeouts and the statistics settings, like module enablement, are explicitly
 marked **restart-only**. The admin API key remains YAML-only and is never shown in the menu.
+
+#### API statistics
+
+`modules.api.stats` configures the statistics feature behind `GET /stats/*`. These keys are read
+once when the module enables, so a change needs a full server restart. `enabled`, `refresh-seconds`,
+`batch-size` and `sweep-hours` are editable in `/settings admin` → **HTTP API** (marked
+**restart-only**); `exclude` and `passive-animals` are YAML-only.
+
+| Key (relative to `modules.api.stats`) | Type | Default | Description |
+|---|---|---|---|
+| `enabled` | boolean | `true` | Turns the whole feature off. With `false` the database file is never opened or created, no listeners run, and every `/stats/*` endpoint answers `503 {"error":"stats_unavailable"}`. |
+| `refresh-seconds` | int | `60` | How often every online player is re-read, so their values move between joins and quits. |
+| `batch-size` | int | `5` | Players read per server tick during a sweep, so the main thread never stalls. Players who never played count towards the batch. |
+| `sweep-hours` | int | `24` | How often every known player (`getOfflinePlayers`, filtered to those who have played) is re-read. A sweep also runs at startup; every `/stats/*` endpoint answers `503` until that first sweep has finished. On a large roster this takes `players / batch-size` ticks. |
+| `exclude` | List\<UUID\> | `[]` | Players left out of every stat, rank and event. They are still stored, but never served. Banned players and players hidden with `/stats hide` are left out the same way. |
+| `passive-animals` | List\<String\> | the 27 breedable animals | Entity type keys counted as `animalKills` on the player profile (a bare key such as `trader_llama` means `minecraft:trader_llama`). |
+
+Non-positive numbers fall back to their default. The statistics live in `stats.db` in the plugin
+data folder (SQLite, using the driver Paper bundles). It runs in WAL mode, so `stats.db-wal` and
+`stats.db-shm` sit next to it while the plugin runs; keep the three files together if you move or
+copy the data folder of a running server (a clean shutdown folds them back into `stats.db`). Its schema is versioned with
+`PRAGMA user_version`; on enable pending migrations run in order, each in its own transaction, after
+a consistent copy of the database is written to `stats.db.v<old>.bak` (only the latest backup is kept). A database written
+by a newer plugin version, or a migration that fails, is logged, left untouched, and disables the
+statistics (`503`) while the rest of the plugin keeps running. Delete nothing to "fix" a mismatch:
+restore the backup or run the newer plugin version.
+
+**Resetting statistics.** An operator with `kreiscraft.api.stats.reset` (or the console) can wipe
+every player's statistics with `/stats reset`, which only shows what will happen, followed by
+`/stats reset confirm` from the same sender within 30 seconds. The reset
+
+1. blocks joins with a short "stats reset in progress" kick, answers `503` on `/stats/*`, pauses the
+   online refresh and the sweeps, and writes `stats-backup-<yyyyMMdd-HHmmss>.db` (UTC; a `-2`, `-3`, ... suffix
+   is added if a backup of the same second exists) in the plugin
+   data folder; if that backup cannot be written nothing is changed;
+2. sets every vanilla statistic of each online player to 0 on the main thread, `batch-size` players
+   per tick;
+3. rewrites the vanilla statistics file of every other player (`<world>/players/stats/<uuid>.json`
+   on Minecraft 26.1 and later, `<world>/stats` before) to an empty statistics document, keeping its
+   `DataVersion`;
+4. empties `stat`, `distance_mode` and `tally` (including the plugin-tracked `bred` counts); players
+   and stored events stay, and advancements are never touched;
+5. allows joins again and runs a fresh full sweep, so every value and rank is zero when the
+   endpoints answer again. A second reset is refused until that sweep has ended.
+
+The sender gets the number of players reset and the names of any that failed; both are also logged.
 
 ---
 

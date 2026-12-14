@@ -13,6 +13,9 @@ import de.kreiscraft.modules.api.verification.VerificationService;
 import de.kreiscraft.modules.api.verification.WhitelistRequests;
 import de.kreiscraft.modules.api.verification.WhitelistReview;
 import de.kreiscraft.modules.api.scene.SceneEvents;
+import de.kreiscraft.modules.api.stats.StatsCommand;
+import de.kreiscraft.modules.api.stats.StatsCommands;
+import de.kreiscraft.modules.api.stats.StatsFeature;
 import de.kreiscraft.shared.chat.ChatBridge;
 import de.kreiscraft.shared.gui.Gui;
 import de.kreiscraft.shared.whitelist.WhitelistService;
@@ -30,7 +33,8 @@ import org.spongepowered.configurate.serialize.SerializationException;
  *
  * <p>Networking, cookies, heartbeat and HTTP timeout changes rebuild the embedded server on
  * reload. Metrics refresh and verification timeouts are baked into longer-lived services and
- * require a full plugin restart; existing browser links survive embedded-server restarts.
+ * require a full plugin restart; existing browser links survive embedded-server restarts. The
+ * {@code stats} settings are read once at enable and likewise need a restart.
  */
 public final class ApiModule implements Module {
 
@@ -42,6 +46,7 @@ public final class ApiModule implements Module {
     private SceneEvents scene;
     private WhitelistRequests whitelistRequests;
     private WhitelistReview whitelistReview;
+    private StatsFeature stats = StatsFeature.unavailable();
 
     // ---- stored from enable() for use in onConfigReload() ----
     private LinkGuiPrompt linkPrompt;
@@ -90,6 +95,14 @@ public final class ApiModule implements Module {
         ctx.events().register(whitelistReview);
         ctx.commands().register(whitelistReview.command(), "Review whitelist requests in-game");
 
+        this.stats = StatsFeature.start(config.stats(), ctx.plugin().getDataFolder().toPath(), bukkitServer,
+                scheduler, ctx.events(), logger, Clock.systemUTC());
+        if (stats.service() != null) {
+            scene.followActivity(stats.service(), scheduler);
+        }
+        ctx.commands().register(StatsCommand.build(() -> stats.service(), messages, scheduler, bukkitServer,
+                StatsCommands.reset(ctx, stats, config.stats(), Clock.systemUTC())), "Manage the player statistics");
+
         this.server = buildServer(config);
         this.server.start();
 
@@ -105,6 +118,7 @@ public final class ApiModule implements Module {
         if (server != null) {
             server.stop();
         }
+        stats.stop();
         if (verification != null) {
             verification.shutdown();
         }
@@ -155,6 +169,7 @@ public final class ApiModule implements Module {
                 mapper,
                 logger,
                 scene,
-                whitelistRequests);
+                whitelistRequests,
+                stats);
     }
 }

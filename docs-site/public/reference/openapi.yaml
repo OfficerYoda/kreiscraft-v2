@@ -259,6 +259,149 @@ paths:
           $ref: "#/components/responses/RateLimited"
         "503":
           $ref: "#/components/responses/StorageUnavailable"
+  /stats/overview:
+    get:
+      operationId: getStatsOverview
+      summary: Get server-wide statistics and leaderboards
+      description: |
+        Server totals and the top ten of every leaderboard. All-time values
+        only. Players with a value of zero are ranked too: ties share a rank
+        and equal values are ordered alphabetically by name. Hidden and banned
+        players are left out everywhere.
+      security: []
+      responses:
+        "200":
+          description: Current overview.
+          headers:
+            Cache-Control:
+              description: Cached by clients and proxies for a short time.
+              schema:
+                type: string
+                example: public, max-age=30
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/StatsOverview"
+        "503":
+          $ref: "#/components/responses/StatsUnavailable"
+  /stats/players:
+    get:
+      operationId: getStatsPlayers
+      summary: List every ranked player
+      description: |
+        One summary per player who has ever joined, online or not. Used by the
+        player finder and the offline section of the Players page.
+      security: []
+      responses:
+        "200":
+          description: Player summaries, ordered alphabetically by name.
+          headers:
+            Cache-Control:
+              description: Cached by clients and proxies for a short time.
+              schema:
+                type: string
+                example: public, max-age=30
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/PlayerSummary"
+        "503":
+          $ref: "#/components/responses/StatsUnavailable"
+  /stats/players/{player}:
+    parameters:
+      - name: player
+        in: path
+        required: true
+        description: |
+          A player UUID or an exact Minecraft Java username (case-insensitive).
+          A UUID never matches the username pattern, so the two cannot clash.
+        schema:
+          type: string
+          pattern: "^([a-zA-Z0-9_]{1,16}|[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})$"
+    get:
+      operationId: getPlayerStats
+      summary: Get one player's statistics and ranks
+      security: []
+      responses:
+        "200":
+          description: The player's statistics.
+          headers:
+            Cache-Control:
+              description: Cached by clients and proxies for a short time.
+              schema:
+                type: string
+                example: public, max-age=30
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PlayerStats"
+        "400":
+          $ref: "#/components/responses/InvalidStatsPlayer"
+        "404":
+          $ref: "#/components/responses/UnknownPlayer"
+        "503":
+          $ref: "#/components/responses/StatsUnavailable"
+  /stats/events:
+    get:
+      operationId: getStatsEvents
+      summary: Page through the activity feed
+      description: |
+        Stored deaths, PvP kills and advancements, newest first. Pass
+        `nextCursor` from a page as `before` to get the following page. With
+        `playerId`, only events that involve that player are returned (as the
+        subject, or as the victim of a PvP kill). Events of hidden, banned and
+        excluded players are left out, as subject or victim. Like the other
+        `/stats` endpoints it answers `503` until the first sweep after startup
+        has finished and during the fresh sweep of a stats reset.
+      security: []
+      parameters:
+        - name: limit
+          in: query
+          required: false
+          description: Events per page.
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 100
+            default: 30
+        - name: before
+          in: query
+          required: false
+          description: Opaque cursor from a previous page's `nextCursor`.
+          schema:
+            type: string
+        - name: playerId
+          in: query
+          required: false
+          description: Only events that involve this player.
+          schema:
+            type: string
+            format: uuid
+        - name: type
+          in: query
+          required: false
+          description: Only events of this type.
+          schema:
+            $ref: "#/components/schemas/ActivityEventType"
+      responses:
+        "200":
+          description: One page of events.
+          headers:
+            Cache-Control:
+              description: Cached by clients and proxies for a few seconds.
+              schema:
+                type: string
+                example: public, max-age=5
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ActivityEventPage"
+        "400":
+          $ref: "#/components/responses/InvalidStatsQuery"
+        "503":
+          $ref: "#/components/responses/StatsUnavailable"
 components:
   securitySchemes:
     BrowserSession:
@@ -343,6 +486,35 @@ components:
         application/json:
           schema:
             $ref: "#/components/schemas/StorageUnavailableError"
+    StatsUnavailable:
+      description:
+        The statistics store is not ready yet (the first sweep after startup is still
+        running) or temporarily unavailable.
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/StatsUnavailableError"
+    InvalidStatsPlayer:
+      description:
+        The `player` path segment is neither a UUID nor a valid Java username.
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/InvalidNameError"
+    UnknownPlayer:
+      description: The server has never seen this player.
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/UnknownPlayerError"
+    InvalidStatsQuery:
+      description:
+        A query parameter is out of range, malformed, or `before` is not a
+        cursor this server issued.
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/InvalidQueryError"
   schemas:
     Metrics:
       type: object
@@ -572,6 +744,634 @@ components:
         error:
           type: string
           const: storage_unavailable
+    StatsUnavailableError:
+      type: object
+      required: [error]
+      properties:
+        error:
+          type: string
+          const: stats_unavailable
+    UnknownPlayerError:
+      type: object
+      required: [error]
+      properties:
+        error:
+          type: string
+          const: unknown_player
+    InvalidQueryError:
+      type: object
+      required: [error]
+      properties:
+        error:
+          type: string
+          const: invalid_query
+    StatValues:
+      type: object
+      description: |
+        Every statistic that has a rank, as plain numbers. Durations are in
+        seconds, distances in blocks and damage in health points (1 heart = 2
+        points). All values are all-time.
+      required:
+        [
+          playtimeSeconds,
+          deaths,
+          blocksMined,
+          mobKills,
+          distanceBlocks,
+          totemsUsed,
+          damageDealt,
+          mealsEaten,
+          playerKills,
+          blocksPlaced,
+          treesChopped,
+          sneakSeconds,
+          animalKills,
+          jumps,
+          itemsCrafted,
+          itemsPickedUp,
+          itemsDropped,
+          fishCaught,
+          damageTaken,
+          raidsWon,
+          animalsBred,
+          villagerTrades,
+          chestsOpened,
+          itemsEnchanted,
+          bellsRung,
+          fallDistanceBlocks,
+          oresMined,
+          damageBlockedByShield,
+          targetsHit,
+          sleepsInBed,
+          elytraDistanceBlocks
+        ]
+      properties:
+        playtimeSeconds:
+          type: number
+          description: "Time played, in seconds (`play_time`)."
+        deaths:
+          type: number
+          description: "Deaths (`deaths`)."
+        blocksMined:
+          type: number
+          description: "Blocks mined: the sum of every `mined` entry."
+        mobKills:
+          type: number
+          description:
+            "Hostile monsters killed: the sum of `killed` over hostile entity
+            types. Vanilla `mob_kills` also counts animals, so it is not used."
+        distanceBlocks:
+          type: number
+          description:
+            "Distance travelled in blocks: the sum of every movement statistic,
+            falling included (`walk`, `sprint`, `crouch`, `swim`,
+            `walk_on_water`, `walk_under_water`, `climb`, `fall`, `fly`,
+            `aviate`, `boat`, `minecart`, `horse`, `pig`, `strider`,
+            `happy_ghast`, `nautilus`), divided by 100."
+        totemsUsed:
+          type: number
+          description: "Totems of Undying used (`used` of `totem_of_undying`)."
+        damageDealt:
+          type: number
+          description: "Damage dealt in health points (1 heart = 2 points)."
+        mealsEaten:
+          type: number
+          description:
+            "Meals eaten: the sum of `used` over food items. Cake slices are not
+            counted."
+        playerKills:
+          type: number
+          description: "Players killed (`player_kills`)."
+        blocksPlaced:
+          type: number
+          description:
+            "Blocks placed: the sum of `used` over block items. Vanilla has no
+            placed statistic."
+        treesChopped:
+          type: number
+          description:
+            "Trees chopped: the sum of `mined` over log and stem blocks."
+        sneakSeconds:
+          type: number
+          description: "Time spent sneaking, in seconds (`sneak_time`)."
+        animalKills:
+          type: number
+          description:
+            "Passive animals killed: the sum of `killed` over passive animal
+            types."
+        jumps:
+          type: number
+          description: "Jumps (`jump`)."
+        itemsCrafted:
+          type: number
+          description: "Items crafted: the sum of every `crafted` entry."
+        itemsPickedUp:
+          type: number
+          description: "Items picked up: the sum of every `picked_up` entry."
+        itemsDropped:
+          type: number
+          description: "Items dropped (`drop`), death drops excluded."
+        fishCaught:
+          type: number
+          description: "Fish caught (`fish_caught`)."
+        damageTaken:
+          type: number
+          description: "Damage taken in health points (1 heart = 2 points)."
+        raidsWon:
+          type: number
+          description: "Raids won (`raid_win`)."
+        animalsBred:
+          type: number
+          description: "Animals bred (`animals_bred`)."
+        villagerTrades:
+          type: number
+          description: "Trades with villagers (`traded_with_villager`)."
+        chestsOpened:
+          type: number
+          description: "Chests opened (`open_chest`)."
+        itemsEnchanted:
+          type: number
+          description: "Items enchanted (`enchant_item`)."
+        bellsRung:
+          type: number
+          description: "Bells rung (`bell_ring`)."
+        fallDistanceBlocks:
+          type: number
+          description:
+            "Distance fallen in blocks (`fall_one_cm` divided by 100). Also part
+            of `distanceBlocks`."
+        oresMined:
+          type: number
+          description:
+            "Ores mined: the sum of `mined` over ore blocks, stone and deepslate
+            variants alike."
+        damageBlockedByShield:
+          type: number
+          description: "Damage blocked with a shield, in health points."
+        targetsHit:
+          type: number
+          description: "Target blocks hit (`target_hit`)."
+        sleepsInBed:
+          type: number
+          description: "Times slept in a bed (`sleep_in_bed`)."
+        elytraDistanceBlocks:
+          type: number
+          description:
+            "Distance flown with an elytra in blocks (`aviate_one_cm` divided by
+            100). Also part of `distanceBlocks`."
+    StatRanks:
+      type: object
+      description: |
+        1-based rank per statistic among all players, higher value is better.
+        Ties share a rank (1, 2, 2, 4). Players with a value of zero are ranked
+        too.
+      required:
+        [
+          playtimeSeconds,
+          deaths,
+          blocksMined,
+          mobKills,
+          distanceBlocks,
+          totemsUsed,
+          damageDealt,
+          mealsEaten,
+          playerKills,
+          blocksPlaced,
+          treesChopped,
+          sneakSeconds,
+          animalKills,
+          jumps,
+          itemsCrafted,
+          itemsPickedUp,
+          itemsDropped,
+          fishCaught,
+          damageTaken,
+          raidsWon,
+          animalsBred,
+          villagerTrades,
+          chestsOpened,
+          itemsEnchanted,
+          bellsRung,
+          fallDistanceBlocks,
+          oresMined,
+          damageBlockedByShield,
+          targetsHit,
+          sleepsInBed,
+          elytraDistanceBlocks
+        ]
+      properties:
+        playtimeSeconds:
+          type: integer
+          minimum: 1
+        deaths:
+          type: integer
+          minimum: 1
+        blocksMined:
+          type: integer
+          minimum: 1
+        mobKills:
+          type: integer
+          minimum: 1
+        distanceBlocks:
+          type: integer
+          minimum: 1
+        totemsUsed:
+          type: integer
+          minimum: 1
+        damageDealt:
+          type: integer
+          minimum: 1
+        mealsEaten:
+          type: integer
+          minimum: 1
+        playerKills:
+          type: integer
+          minimum: 1
+        blocksPlaced:
+          type: integer
+          minimum: 1
+        treesChopped:
+          type: integer
+          minimum: 1
+        sneakSeconds:
+          type: integer
+          minimum: 1
+        animalKills:
+          type: integer
+          minimum: 1
+        jumps:
+          type: integer
+          minimum: 1
+        itemsCrafted:
+          type: integer
+          minimum: 1
+        itemsPickedUp:
+          type: integer
+          minimum: 1
+        itemsDropped:
+          type: integer
+          minimum: 1
+        fishCaught:
+          type: integer
+          minimum: 1
+        damageTaken:
+          type: integer
+          minimum: 1
+        raidsWon:
+          type: integer
+          minimum: 1
+        animalsBred:
+          type: integer
+          minimum: 1
+        villagerTrades:
+          type: integer
+          minimum: 1
+        chestsOpened:
+          type: integer
+          minimum: 1
+        itemsEnchanted:
+          type: integer
+          minimum: 1
+        bellsRung:
+          type: integer
+          minimum: 1
+        fallDistanceBlocks:
+          type: integer
+          minimum: 1
+        oresMined:
+          type: integer
+          minimum: 1
+        damageBlockedByShield:
+          type: integer
+          minimum: 1
+        targetsHit:
+          type: integer
+          minimum: 1
+        sleepsInBed:
+          type: integer
+          minimum: 1
+        elytraDistanceBlocks:
+          type: integer
+          minimum: 1
+    LeaderboardEntry:
+      type: object
+      required: [rank, playerId, playerName, value]
+      properties:
+        rank:
+          type: integer
+          minimum: 1
+          description: Shared by tied players.
+        playerId:
+          type: string
+          format: uuid
+        playerName:
+          type: string
+        value:
+          type: number
+          description: In the unit of the leaderboard's statistic.
+    LeaderboardEntries:
+      type: array
+      maxItems: 10
+      description: |
+        Up to ten entries, ordered by rank and then alphabetically by name.
+      items:
+        $ref: "#/components/schemas/LeaderboardEntry"
+    Leaderboards:
+      type: object
+      description: One leaderboard per headline statistic, keyed by statistic.
+      required:
+        [
+          playtimeSeconds,
+          deaths,
+          blocksMined,
+          mobKills,
+          distanceBlocks,
+          totemsUsed,
+          damageDealt,
+          mealsEaten,
+          playerKills,
+          blocksPlaced,
+          treesChopped,
+          sneakSeconds
+        ]
+      properties:
+        playtimeSeconds:
+          $ref: "#/components/schemas/LeaderboardEntries"
+        deaths:
+          $ref: "#/components/schemas/LeaderboardEntries"
+        blocksMined:
+          $ref: "#/components/schemas/LeaderboardEntries"
+        mobKills:
+          $ref: "#/components/schemas/LeaderboardEntries"
+        distanceBlocks:
+          $ref: "#/components/schemas/LeaderboardEntries"
+        totemsUsed:
+          $ref: "#/components/schemas/LeaderboardEntries"
+        damageDealt:
+          $ref: "#/components/schemas/LeaderboardEntries"
+        mealsEaten:
+          $ref: "#/components/schemas/LeaderboardEntries"
+        playerKills:
+          $ref: "#/components/schemas/LeaderboardEntries"
+        blocksPlaced:
+          $ref: "#/components/schemas/LeaderboardEntries"
+        treesChopped:
+          $ref: "#/components/schemas/LeaderboardEntries"
+        sneakSeconds:
+          $ref: "#/components/schemas/LeaderboardEntries"
+    StatsOverview:
+      type: object
+      required: [playerCount, onlinePlayerCount, totals, leaderboards]
+      properties:
+        playerCount:
+          type: integer
+          description: Number of ranked players.
+        onlinePlayerCount:
+          type: integer
+        totals:
+          type: object
+          description: Server-wide sums, in the units of `StatValues`.
+          required:
+            [
+              playtimeSeconds,
+              deaths,
+              blocksMined,
+              blocksPlaced,
+              distanceBlocks,
+              damageDealt,
+              damageTaken,
+              mobKills
+            ]
+          properties:
+            playtimeSeconds:
+              type: number
+            deaths:
+              type: number
+            blocksMined:
+              type: number
+            blocksPlaced:
+              type: number
+            distanceBlocks:
+              type: number
+            damageDealt:
+              type: number
+            damageTaken:
+              type: number
+            mobKills:
+              type: number
+        leaderboards:
+          $ref: "#/components/schemas/Leaderboards"
+    PlayerSummary:
+      type: object
+      required: [uuid, name, online, lastSeenAt, playtimeSeconds, deaths]
+      properties:
+        uuid:
+          type: string
+          format: uuid
+        name:
+          type: string
+        online:
+          type: boolean
+        lastSeenAt:
+          type: [string, "null"]
+          format: date-time
+          description: End of the last session. `null` while online.
+        playtimeSeconds:
+          type: integer
+          format: int64
+        deaths:
+          type: integer
+    Tally:
+      type: object
+      required: [id, name, count]
+      properties:
+        id:
+          type: string
+          description: Minecraft id, e.g. `minecraft:deepslate`.
+          example: "minecraft:deepslate"
+        name:
+          type: string
+          description: Display name, e.g. `Deepslate`.
+        count:
+          type: integer
+          format: int64
+    DistanceByMode:
+      type: object
+      description: |
+        Blocks travelled per way of moving. The values add up to
+        `distanceBlocks`.
+      required:
+        [
+          walk,
+          sprint,
+          crouch,
+          swim,
+          walkOnWater,
+          walkUnderWater,
+          climb,
+          fall,
+          fly,
+          elytra,
+          boat,
+          minecart,
+          horse,
+          pig,
+          strider,
+          happyGhast,
+          nautilus
+        ]
+      properties:
+        walk:
+          type: number
+        sprint:
+          type: number
+        crouch:
+          type: number
+        swim:
+          type: number
+        walkOnWater:
+          type: number
+        walkUnderWater:
+          type: number
+        climb:
+          type: number
+        fall:
+          type: number
+        fly:
+          type: number
+        elytra:
+          type: number
+        boat:
+          type: number
+        minecart:
+          type: number
+        horse:
+          type: number
+        pig:
+          type: number
+        strider:
+          type: number
+        happyGhast:
+          type: number
+        nautilus:
+          type: number
+    PlayerStats:
+      allOf:
+        - $ref: "#/components/schemas/PlayerSummary"
+        - type: object
+          required:
+            [
+              firstJoinedAt,
+              stats,
+              ranks,
+              playerCount,
+              distanceByMode,
+              favorites
+            ]
+          properties:
+            firstJoinedAt:
+              type: string
+              format: date-time
+            stats:
+              $ref: "#/components/schemas/StatValues"
+            ranks:
+              $ref: "#/components/schemas/StatRanks"
+            playerCount:
+              type: integer
+              description: Number of ranked players, for "rank 3 of 24".
+            distanceByMode:
+              $ref: "#/components/schemas/DistanceByMode"
+            favorites:
+              type: object
+              description: The top five of each list, most first. May be empty.
+              required: [mined, placed, killed, bred]
+              properties:
+                mined:
+                  type: array
+                  maxItems: 5
+                  items:
+                    $ref: "#/components/schemas/Tally"
+                placed:
+                  type: array
+                  maxItems: 5
+                  items:
+                    $ref: "#/components/schemas/Tally"
+                killed:
+                  type: array
+                  maxItems: 5
+                  items:
+                    $ref: "#/components/schemas/Tally"
+                bred:
+                  type: array
+                  maxItems: 5
+                  items:
+                    $ref: "#/components/schemas/Tally"
+    ActivityEventType:
+      type: string
+      enum: [death, pvp_kill, advancement]
+    ActivityEvent:
+      type: object
+      description: |
+        One stored event. `playerId` and `playerName` are the subject: the
+        player who died, the killer, or the player who earned the advancement.
+        `text` is a sentence without the name, ready to show after it.
+      required: [id, type, playerId, playerName, at, text]
+      properties:
+        id:
+          type: string
+        type:
+          $ref: "#/components/schemas/ActivityEventType"
+        playerId:
+          type: string
+          format: uuid
+        playerName:
+          type: string
+        at:
+          type: string
+          format: date-time
+        text:
+          type: string
+          example: was blown up by Creeper
+        cause:
+          type: string
+          description: Damage cause, e.g. `fall`. Only on `death`.
+        killerName:
+          type: string
+          description:
+            Killing entity's name, when there was one. Only on `death`.
+        victim:
+          allOf:
+            - $ref: "#/components/schemas/PlayerRef"
+          description: The player who was killed. Only on `pvp_kill`.
+        weapon:
+          type: string
+          description: Display name of the weapon. Only on `pvp_kill`.
+        advancement:
+          type: object
+          description: Only on `advancement`.
+          required: [key, title, frame]
+          properties:
+            key:
+              type: string
+              example: story/mine_diamond
+            title:
+              type: string
+              example: Diamonds!
+            frame:
+              type: string
+              enum: [task, goal, challenge]
+    ActivityEventPage:
+      type: object
+      required: [events, nextCursor]
+      properties:
+        events:
+          type: array
+          items:
+            $ref: "#/components/schemas/ActivityEvent"
+        nextCursor:
+          type: [string, "null"]
+          description:
+            Pass as `before` for the next page. `null` on the last page.
     # WebSocket /chat payloads. OpenAPI does not model the upgrade handshake,
     # but these schemas keep the browser message types tied to the contract in
     # docs/kreiscraft-api/http-api.md.
@@ -584,7 +1384,9 @@ components:
           const: CHAT
         content:
           type: string
-          description: Plain message body without in-game prefixes, sender names, or colour codes.
+          description:
+            Plain message body without in-game prefixes, sender names, or colour
+            codes.
           example: hi
         source:
           type: string
@@ -593,8 +1395,9 @@ components:
           type: string
         playerColor:
           type: string
-          pattern: '^#[0-9a-fA-F]{6}$'
-          description: Player-name colour matching the in-game status colour at send time.
+          pattern: "^#[0-9a-fA-F]{6}$"
+          description:
+            Player-name colour matching the in-game status colour at send time.
           example: "#aaaaaa"
     NonPlayerChatMessage:
       type: object
@@ -870,6 +1673,27 @@ components:
           properties:
             player:
               $ref: "#/components/schemas/PlayerState"
+    ActivityMessage:
+      type: object
+      description: |
+        A stored activity event, pushed live right after it was stored. `data`
+        is exactly the `ActivityEvent` that `GET /stats/events` returns for the
+        same event, so `data.id` can be used to drop duplicates against an
+        already loaded page. `occurredAt` equals `data.at`. Not sent for
+        vanished (invisible), hidden, banned or excluded players.
+      required: [version, type, occurredAt, data]
+      properties:
+        version:
+          type: integer
+          const: 1
+        type:
+          type: string
+          const: activity
+        occurredAt:
+          type: string
+          format: date-time
+        data:
+          $ref: "#/components/schemas/ActivityEvent"
     SceneMessage:
       oneOf:
         - $ref: "#/components/schemas/SceneSnapshotMessage"
@@ -882,3 +1706,4 @@ components:
         - $ref: "#/components/schemas/FoodEatenMessage"
         - $ref: "#/components/schemas/LevelMilestoneReachedMessage"
         - $ref: "#/components/schemas/PlayerEventMessage"
+        - $ref: "#/components/schemas/ActivityMessage"

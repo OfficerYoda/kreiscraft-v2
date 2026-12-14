@@ -56,8 +56,14 @@ permissions:
   kreiscraft.api.link:
     description: Link a browser session to a Bukkit account via /link-player
     default: true
+  kreiscraft.api.stats.hide:
+    description: Hide players from the statistics with /stats hide and /stats unhide
+    default: op
   kreiscraft.api.whitelist-review:
     description: Receive and approve or deny whitelist requests in-game
+    default: op
+  kreiscraft.api.stats.reset:
+    description: Reset every player's statistics with /stats reset
     default: op
   kreiscraft.bedrock.admin:
     description: Manage the bedrock whitelist

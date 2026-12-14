@@ -2,6 +2,8 @@ package de.kreiscraft.modules.api.scene;
 
 import de.kreiscraft.core.scheduler.Scheduler;
 import de.kreiscraft.modules.api.dto.PlayerState;
+import de.kreiscraft.modules.api.stats.ActivityEvent;
+import de.kreiscraft.modules.api.stats.StatsService;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.HashMap;
@@ -9,6 +11,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 import java.util.function.Consumer;
+import java.util.function.Predicate;
 import org.bukkit.Material;
 import org.bukkit.Server;
 import org.bukkit.World;
@@ -36,6 +39,7 @@ public final class SceneEvents implements Listener {
     private final Server server;
     private final Scheduler scheduler;
     private final Map<UUID, PlayerState> states = new HashMap<>();
+    private volatile Predicate<UUID> eligible = id -> true;
     private Consumer<Message> sink;
     private Scheduler.Task stateTask;
     private Scheduler.Task snapshotTask;
@@ -67,6 +71,33 @@ public final class SceneEvents implements Listener {
             snapshotTask.cancel();
         }
         states.clear();
+    }
+
+    /**
+     * Streams every stored activity event as an {@code activity} message. The listener is called on
+     * the stats writer thread; delivery hops onto the main thread like the other scene messages.
+     */
+    public void followActivity(StatsService stats, Scheduler mainThread) {
+        eligible = stats::isEligible;
+        stats.addEventListener(event -> mainThread.runOnMain(() -> activity(event)));
+    }
+
+    /**
+     * Main thread only. Sends a stored event, unless one of its players is currently vanished or no
+     * longer eligible for stats (hidden, excluded or banned), which can change after the insert.
+     */
+    void activity(ActivityEvent event) {
+        if (sink == null || !eligible.test(UUID.fromString(event.playerId())) || vanished(event.playerId())
+                || event.victim() != null && (!eligible.test(UUID.fromString(event.victim().playerId()))
+                        || vanished(event.victim().playerId()))) {
+            return;
+        }
+        sink.accept(new Message(1, "activity", event.at(), event));
+    }
+
+    private boolean vanished(String playerId) {
+        Player player = server.getPlayer(UUID.fromString(playerId));
+        return player != null && PlayerState.snapshot(player).isInvisible();
     }
 
     public Message snapshot() {

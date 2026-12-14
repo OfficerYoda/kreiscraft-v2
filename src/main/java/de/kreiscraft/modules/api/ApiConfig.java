@@ -1,5 +1,6 @@
 package de.kreiscraft.modules.api;
 
+import de.kreiscraft.modules.api.stats.StatsConfig;
 import java.time.Duration;
 import java.util.List;
 import org.spongepowered.configurate.objectmapping.ConfigSerializable;
@@ -7,7 +8,14 @@ import org.spongepowered.configurate.objectmapping.ConfigSerializable;
 @ConfigSerializable
 public record ApiConfig(String host, int port, List<String> corsOrigins, SessionCookie sessionCookie,
         Duration heartbeatInterval, Duration asyncTimeout, Duration metricsRefreshInterval,
-        Duration verificationTimeout, String adminApiKey) {
+        Duration verificationTimeout, String adminApiKey, StatsConfig stats) {
+
+    public ApiConfig(String host, int port, List<String> corsOrigins, SessionCookie sessionCookie,
+            Duration heartbeatInterval, Duration asyncTimeout, Duration metricsRefreshInterval,
+            Duration verificationTimeout, String adminApiKey) {
+        this(host, port, corsOrigins, sessionCookie, heartbeatInterval, asyncTimeout, metricsRefreshInterval,
+                verificationTimeout, adminApiKey, null);
+    }
 
     public ApiConfig {
         if (host == null || host.isBlank()) {
@@ -36,6 +44,9 @@ public record ApiConfig(String host, int port, List<String> corsOrigins, Session
         }
         if (adminApiKey == null) {
             adminApiKey = "";
+        }
+        if (stats == null) {
+            stats = new StatsConfig(null, 0, 0, 0, null, null);
         }
     }
 

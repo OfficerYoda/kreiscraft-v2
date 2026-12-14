@@ -20,6 +20,7 @@ import de.kreiscraft.shared.chat.ChatBridge;
 import de.kreiscraft.shared.gui.Gui;
 import de.kreiscraft.shared.gui.GuiRegistry;
 import de.kreiscraft.shared.whitelist.WhitelistService;
+import de.kreiscraft.modules.api.stats.StatsService;
 import de.kreiscraft.testsupport.MockScheduler;
 import java.io.BufferedReader;
 import java.io.IOException;
@@ -198,7 +199,69 @@ class ApiModuleTest {
         }
     }
 
+    @Test
+    void statsEndpointServesAnEmptyRosterOnceTheDatabaseIsReadyAndSendsCors() throws Exception {
+        module.enable(makeContext(defaultConfig));
+
+        HttpResponse<String> resp = awaitStats(200, "https://kreiscraft.de");
+
+        assertThat(resp.body()).isEqualTo("[]");
+        assertThat(resp.headers().firstValue("Cache-Control")).contains("public, max-age=30");
+        assertThat(resp.headers().firstValue("Access-Control-Allow-Origin")).contains("https://kreiscraft.de");
+        assertThat(dataDirectory.resolve("stats.db")).exists();
+    }
+
+    @Test
+    void statsDisabledCreatesNoDatabaseAndAnswers503() throws Exception {
+        module.enable(makeContext(buildConfig(testPort, "https://kreiscraft.de", "stats:\n  enabled: false\n")));
+
+        HttpResponse<String> resp = statsRequest(null);
+
+        assertThat(resp.statusCode()).isEqualTo(503);
+        assertThat(resp.body()).isEqualTo("{\"error\":\"stats_unavailable\"}");
+        assertThat(dataDirectory.resolve("stats.db")).doesNotExist();
+    }
+
+    @Test
+    void aNewerStatsDatabaseAnswers503WhileOtherEndpointsKeepWorking() throws Exception {
+        Path file = dataDirectory.resolve("stats.db");
+        try (var c = java.sql.DriverManager.getConnection("jdbc:sqlite:" + file)) {
+            c.createStatement().execute("CREATE TABLE future (x)");
+            c.createStatement().execute("PRAGMA user_version = 99");
+        }
+        byte[] before = java.nio.file.Files.readAllBytes(file);
+
+        module.enable(makeContext(defaultConfig));
+
+        assertThat(statsRequest(null).statusCode()).isEqualTo(503);
+        assertThat(java.nio.file.Files.readAllBytes(file)).isEqualTo(before);
+        var status = HttpClient.newHttpClient().send(HttpRequest.newBuilder(
+                URI.create("http://127.0.0.1:" + testPort + "/status")).GET().build(),
+                HttpResponse.BodyHandlers.ofString());
+        assertThat(status.statusCode()).isEqualTo(200);
+    }
+
     // ---- helpers ----
+
+    private HttpResponse<String> statsRequest(String origin) throws Exception {
+        var builder = HttpRequest.newBuilder(URI.create("http://127.0.0.1:" + testPort + "/stats/players")).GET();
+        if (origin != null) {
+            builder.header("Origin", origin);
+        }
+        return HttpClient.newHttpClient().send(builder.build(), HttpResponse.BodyHandlers.ofString());
+    }
+
+    private HttpResponse<String> awaitStats(int expectedStatus, String origin) throws Exception {
+        long deadline = System.nanoTime() + Duration.ofSeconds(5).toNanos();
+        HttpResponse<String> resp = statsRequest(origin);
+        while (resp.statusCode() != expectedStatus && System.nanoTime() < deadline) {
+            Thread.sleep(25);
+            scheduler.advance(StatsService.DEFAULT_REBUILD_DELAY);
+            resp = statsRequest(origin);
+        }
+        assertThat(resp.statusCode()).isEqualTo(expectedStatus);
+        return resp;
+    }
 
     private ModuleContext makeContext(ConfigurationNode cfg) {
         return new ModuleContext(
@@ -212,6 +275,10 @@ class ApiModuleTest {
     }
 
     private static ConfigurationNode buildConfig(int port, String corsOrigin) throws Exception {
+        return buildConfig(port, corsOrigin, "");
+    }
+
+    private static ConfigurationNode buildConfig(int port, String corsOrigin, String extra) throws Exception {
         String yaml =
                 "host: \"127.0.0.1\"\n"
                         + "port: "
@@ -228,7 +295,8 @@ class ApiModuleTest {
                         + "admin-api-key: \"\"\n"
                         + "session-cookie:\n"
                         + "  name: \"sid\"\n"
-                        + "  max-age: \"30d\"\n";
+                        + "  max-age: \"30d\"\n"
+                        + extra;
         return YamlConfigurationLoader.builder()
                 .source(() -> new BufferedReader(new StringReader(yaml)))
                 .defaultOptions(o -> o.serializers(KreiscraftSerializers.builder().build()))

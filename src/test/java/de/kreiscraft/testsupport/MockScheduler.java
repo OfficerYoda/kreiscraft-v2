@@ -2,13 +2,13 @@ package de.kreiscraft.testsupport;
 
 import de.kreiscraft.core.scheduler.Scheduler;
 import java.time.Duration;
-import java.util.ArrayList;
 import java.util.List;
+import java.util.concurrent.CopyOnWriteArrayList;
 
 public final class MockScheduler implements Scheduler {
 
-    private long virtualMillis = 0;
-    private final List<ScheduledEntry> entries = new ArrayList<>();
+    private volatile long virtualMillis = 0;
+    private final List<ScheduledEntry> entries = new CopyOnWriteArrayList<>();
 
     @Override
     public Task runOnMain(Runnable task) {
@@ -45,6 +45,10 @@ public final class MockScheduler implements Scheduler {
         return true;
     }
 
+    public long pendingTasks() {
+        return entries.stream().filter(e -> !e.cancelled).count();
+    }
+
     public void advance(Duration duration) {
         long target = virtualMillis + duration.toMillis();
         boolean firedThisPass;
@@ -75,7 +79,7 @@ public final class MockScheduler implements Scheduler {
         long nextFire;
         final Long periodMillis;
         final Runnable runnable;
-        boolean cancelled;
+        volatile boolean cancelled;
 
         ScheduledEntry(long nextFire, Long periodMillis, Runnable runnable) {
             this.nextFire = nextFire;
