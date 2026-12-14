@@ -193,6 +193,65 @@ panel and the scene describe a player identically.
 
 ---
 
+### `GET /stats/overview`
+
+**Description:** Returns the server-wide totals and the leaderboards of the
+twelve headline statistics. Served from the same in-memory snapshot as
+`GET /stats/players` and `GET /stats/players/{player}`, so a player's rank on a
+leaderboard is always the rank on their profile. The handler never calls the
+Bukkit API: `onlinePlayerCount` is read from the server metrics collector, which
+the main thread refreshes (`metrics-refresh-interval`). Hidden players and
+players in `modules.api.stats.exclude` are left out of every number. The schema
+is `StatsOverview` in the [OpenAPI document](/reference/openapi.yaml).
+
+**Auth required:** No. The configured `cors-origins` allowlist applies.
+
+**Response:**
+
+- `200 OK` — with `Cache-Control: public, max-age=30`:
+
+```json
+{
+  "playerCount": 42,
+  "onlinePlayerCount": 3,
+  "totals": {
+    "playtimeSeconds": 3628800,
+    "deaths": 310,
+    "blocksMined": 912345,
+    "blocksPlaced": 654321,
+    "distanceBlocks": 1234567.5,
+    "damageDealt": 45678.5,
+    "damageTaken": 40123,
+    "mobKills": 8765
+  },
+  "leaderboards": {
+    "playtimeSeconds": [
+      { "rank": 1, "playerId": "xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx", "playerName": "PlayerName", "value": 86400 }
+    ],
+    "deaths": [],
+    "...": []
+  }
+}
+```
+
+| Field               | Type    | Description                                                                                                                 |
+| ------------------- | ------- | --------------------------------------------------------------------------------------------------------------------------- |
+| `playerCount`       | integer | Number of ranked players (the length of `GET /stats/players`).                                                              |
+| `onlinePlayerCount` | integer | Players online now.                                                                                                         |
+| `totals`            | object  | Sums over ranked players of `playtimeSeconds`, `deaths`, `blocksMined`, `blocksPlaced`, `distanceBlocks`, `damageDealt`, `damageTaken` and `mobKills`, in the units of `StatValues`. |
+| `leaderboards`      | object  | One array per headline statistic: `playtimeSeconds`, `deaths`, `blocksMined`, `mobKills`, `distanceBlocks`, `totemsUsed`, `damageDealt`, `mealsEaten`, `playerKills`, `blocksPlaced`, `treesChopped`, `sneakSeconds`. |
+
+Each leaderboard holds at most the first ten players, best first. Players with
+equal values share a rank (1, 2, 2, 4) and are listed alphabetically by name
+(case-insensitive). Zero values are ranked too, so a board with fewer than ten
+non-zero values is padded with zero-value players, up to the number of ranked
+players. Each entry is `{ "rank", "playerId", "playerName", "value" }`.
+
+- `503 Service Unavailable` — `{"error":"stats_unavailable"}`, as for
+  [`GET /stats/players`](#get-statsplayers).
+
+---
+
 ### `GET /stats/players`
 
 **Description:** Returns one summary per player who has ever joined, online or
