@@ -355,6 +355,16 @@ class UpdateDocsTest(unittest.TestCase):
         self.assertEqual(update_docs.read_openrouter_stream(response), "NO_CHANGES")
 
 
+class GetDiffTest(unittest.TestCase):
+    def test_excludes_pipeline_outputs_and_tests(self):
+        with patch.object(update_docs, "run_git", return_value="diff") as run_git:
+            self.assertEqual(update_docs.get_diff("base", "head"), "diff")
+        args = run_git.call_args.args
+        self.assertEqual(args[:4], ("diff", "base...head", "--", "."))
+        for path in ("docs/**", ".github/**", "README.md", "src/test/**"):
+            self.assertIn(f":(exclude){path}", args)
+
+
 @unittest.skipUnless(os.environ.get("DOCS_LIVE_MODEL"), "set DOCS_LIVE_MODEL for paid OpenRouter checks")
 class LiveDocsPromptTest(unittest.TestCase):
     """Opt-in semantic check: real model, in-memory docs, no generated file writes."""

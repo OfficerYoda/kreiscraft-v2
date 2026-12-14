@@ -32,6 +32,8 @@ modules:
 
 See [Configuration](/reference/configuration/#api) for every key, default, and duration syntax.
 
+The `/stats/*` endpoints are enabled by default. To turn them off, set `modules.api.stats.enabled: false`; `stats.db` is then never opened and every `/stats/*` endpoint answers `503`. The other `modules.api.stats` keys (`refresh-seconds`, `batch-size`, `sweep-hours`, `exclude`, `passive-animals`) are described in [API statistics](/reference/configuration/#api-statistics). With statistics enabled, the endpoints also answer `503` until the first sweep after startup has finished.
+
 ---
 
 ## 3. Check the routes
@@ -57,11 +59,11 @@ Use [HTTP and WebSocket API Reference](/reference/http-api/) for routes, payload
 | Changed fields | Behaviour |
 |----------------|-----------|
 | `host`, `port`, `cors-origins`, `session-cookie`, `heartbeat-interval`, `async-timeout` | Javalin is stopped and restarted with the new values. Open WebSocket connections are dropped; browser-player links are retained. |
-| Any other field | Config object is updated in memory but the running server is **not** restarted. Changes take effect only on the next full server start. |
+| Any other field, including every `stats` key | Config object is updated in memory but the running server is **not** restarted. Changes take effect only on the next full server start. |
 
 Only metrics and verification tuning (`metrics-refresh-interval`, `verification-timeout`) remains
-baked into longer-lived services. All API settings except `admin-api-key` are editable under
-`/settings admin` → **HTTP API**; these two timers and module enablement show restart-required lore.
+baked into longer-lived services. All API settings except `admin-api-key`, `stats.exclude` and `stats.passive-animals` are editable under
+`/settings admin` → **HTTP API**; these two timers, the `stats` settings and module enablement show restart-required lore.
 Closing the editor applies hot-reloadable edits automatically, restarting only Javalin when needed.
 
 ---

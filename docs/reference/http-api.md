@@ -201,7 +201,7 @@ twelve headline statistics. Served from the same in-memory snapshot as
 leaderboard is always the rank on their profile. The handler never calls the
 Bukkit API: `onlinePlayerCount` is read from the server metrics collector, which
 the main thread refreshes (`metrics-refresh-interval`). Hidden players (see
-[`/stats hide`](commands-and-permissions.md)), banned players and players in
+[`/stats hide`](/reference/commands-and-permissions/)), banned players and players in
 `modules.api.stats.exclude` are left out of every number; `onlinePlayerCount`
 is the live server count and does not apply this rule. Ranks close up: the
 remaining players are ranked as if the others did not exist. The schema

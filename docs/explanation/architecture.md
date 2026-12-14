@@ -301,6 +301,8 @@ and `AutoSaveTask` calls `flushIfDirty()` on all registered files at every tick.
 shuts down, `autoSave.stop()` cancels the task and then calls `flushAll()` synchronously to
 ensure no dirty state is lost on server stop.
 
+The `api` module's statistics feature is the exception to the YAML rule (ADR-0002, `docs/adr/0002-store-stats-in-sqlite.md`). Its roster totals and append-only activity feed live in SQLite (`stats.db`), written from one writer thread and outside `AutoSaveTask`. `GET /stats/overview` and `/stats/players*` answer from an in-memory snapshot and `GET /stats/events` pages the feed from SQLite; no `/stats/*` handler calls Bukkit.
+
 ---
 
 ## Config Hot-Reload Flow
