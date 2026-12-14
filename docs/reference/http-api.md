@@ -241,6 +241,91 @@ the migration and backup behaviour.
 
 ---
 
+### `GET /stats/events`
+
+**Description:** Pages through the stored activity feed, newest first (by
+`(at, seq)`): player deaths, PvP kills and advancements. Join/leave, mob and boss
+kills, totems, raids and milestones are not recorded. Events are written by
+Bukkit listeners at `MONITOR` priority (cancelled events are ignored) and
+inserted into `stats.db` off the main thread; they are append-only and never
+trimmed. The handler reads SQLite with a keyset query, never `OFFSET`, and
+never calls the Bukkit API. Events of hidden players and players in
+`modules.api.stats.exclude` are never returned, including old rows. The schema
+is `ActivityEventPage` in the [OpenAPI document](/reference/openapi.yaml).
+
+**Auth required:** No. The configured `cors-origins` allowlist applies.
+
+**Query parameters:**
+
+| Parameter  | Default | Description                                                                                          |
+| ---------- | ------- | ---------------------------------------------------------------------------------------------------- |
+| `limit`    | `30`    | Events per page, `1` to `100`.                                                                       |
+| `before`   | none    | Opaque cursor: the `nextCursor` of the previous page.                                                |
+| `playerId` | none    | Dashed UUID. Matches events where the player is the subject **or** the victim of a `pvp_kill`.       |
+| `type`     | none    | One of `death`, `pvp_kill`, `advancement`.                                                           |
+
+**Response:**
+
+- `200 OK` — with `Cache-Control: public, max-age=5`:
+
+```json
+{
+  "events": [
+    {
+      "id": "1042",
+      "type": "pvp_kill",
+      "playerId": "xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx",
+      "playerName": "Bob",
+      "at": "2026-12-14T10:00:00Z",
+      "text": "slew Alice with Diamond Sword",
+      "victim": { "playerId": "yyyyyyyy-yyyy-yyyy-yyyy-yyyyyyyyyyyy", "playerName": "Alice" },
+      "weapon": "Diamond Sword"
+    }
+  ],
+  "nextCursor": "MTc2NTcwNDAwMDAwMDoxMDQy"
+}
+```
+
+| Field         | Type   | Present on    | Description                                                                                                |
+| ------------- | ------ | ------------- | ---------------------------------------------------------------------------------------------------------- |
+| `id`          | String | all           | The database sequence number as a string.                                                                  |
+| `type`        | String | all           | `death`, `pvp_kill` or `advancement`.                                                                      |
+| `playerId`    | String | all           | Subject: the player who died, the killer, or the player who earned the advancement.                        |
+| `playerName`  | String | all           | Subject's latest known name.                                                                               |
+| `at`          | String | all           | ISO-8601 UTC time the event fired on the server.                                                           |
+| `text`        | String | all           | Plain-text sentence without the subject's name, e.g. `was blown up by Creeper`.                            |
+| `cause`       | String | `death`       | Damage type key, e.g. `fall`, `lava`.                                                                      |
+| `killerName`  | String | `death`       | Name of the killing entity, when there was one.                                                            |
+| `victim`      | Object | `pvp_kill`    | `{ playerId, playerName }` of the killed player.                                                           |
+| `weapon`      | String | `pvp_kill`    | Item display name of the killer's main hand, or `their bare hands`.                                        |
+| `advancement` | Object | `advancement` | `{ key, title, frame }`; `frame` is `task`, `goal` or `challenge`.                                         |
+
+Recording rules:
+
+- `death` — `text` is the death message with the player's name removed. Every
+  death is recorded.
+- `pvp_kill` — recorded in addition to the `death` when the victim has a player
+  killer (`getKiller`). The subject is the killer; `text` is
+  `slew <victim> with <weapon>`. Filtering by the victim's `playerId` finds it.
+- `advancement` — only advancements that announce themselves in chat (root
+  advancements and recipe unlocks produce no event). `text` is
+  `has made the advancement <title>`, `has reached the goal <title>` or
+  `has completed the challenge <title>`.
+
+`nextCursor` is an opaque string (base64url of the last row's `at:seq`); pass it
+as `before` to get the next page. It is `null` when nothing older matches. Pages
+never repeat or skip events while new ones are being written, because each page
+continues strictly after the cursor's `(at, seq)`.
+
+- `400 Bad Request` — `{"error":"invalid_query"}` for a `limit` outside `1`–`100`
+  or not an integer, a `before` that is not a cursor this server issued, a
+  `playerId` that is not a UUID, or an unknown `type`.
+- `503 Service Unavailable` — `{"error":"stats_unavailable"}` when
+  `modules.api.stats.enabled` is `false`, or when the database was written by a
+  newer plugin version or failed to migrate.
+
+---
+
 ### `GET /initialize`
 
 **Description:** Initialises or resumes a browser session. Checks for an

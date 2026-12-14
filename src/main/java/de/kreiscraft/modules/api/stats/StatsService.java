@@ -1,9 +1,12 @@
 package de.kreiscraft.modules.api.stats;
 
 import java.time.Clock;
+import java.util.List;
 import java.util.Set;
 import java.util.UUID;
+import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.Executor;
+import java.util.function.Consumer;
 import java.util.logging.Level;
 import java.util.logging.Logger;
 
@@ -23,6 +26,8 @@ public final class StatsService {
     private final Executor writer;
     private final Clock clock;
     private final Logger logger;
+    private final EventLog events;
+    private final List<Consumer<ActivityEvent>> eventListeners = new CopyOnWriteArrayList<>();
 
     public StatsService(StatsStore store, StatsSnapshotHolder holder, Set<UUID> excluded, Executor writer,
             Clock clock, Logger logger) {
@@ -32,6 +37,7 @@ public final class StatsService {
         this.writer = writer;
         this.clock = clock;
         this.logger = logger;
+        this.events = new EventLog(store, excluded);
     }
 
     /**
@@ -69,6 +75,41 @@ public final class StatsService {
             store.replaceStats(uuid, reading);
             rebuildSnapshot();
         });
+    }
+
+    /** The stored activity feed (read side). Call off the main thread. */
+    public EventLog events() {
+        return events;
+    }
+
+    /**
+     * Appends an event to the feed. Thread-safe and non-blocking: the insert runs on the writer,
+     * then every {@link #addEventListener listener} gets the stored event. Events of excluded
+     * players are dropped.
+     */
+    public void eventOccurred(NewActivityEvent event) {
+        if (excluded.contains(event.subject()) || event.victim() != null && excluded.contains(event.victim())) {
+            return;
+        }
+        run("record " + event.type() + " event", () -> {
+            ActivityEvent stored = events.append(event);
+            for (Consumer<ActivityEvent> listener : eventListeners) {
+                try {
+                    listener.accept(stored);
+                } catch (RuntimeException e) {
+                    logger.log(Level.WARNING, "stats: event listener failed", e);
+                }
+            }
+        });
+    }
+
+    /**
+     * Subscribes to stored events, for streaming them live. Called on the writer thread right after
+     * the insert committed, so {@link ActivityEvent#id()} is final and the event is already
+     * visible to {@code GET /stats/events}. Listeners must not block.
+     */
+    public void addEventListener(Consumer<ActivityEvent> listener) {
+        eventListeners.add(listener);
     }
 
     /** Reloads every player from the store and swaps in a new snapshot. Runs on the writer. */

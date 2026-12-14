@@ -29,8 +29,9 @@ public final class StatsFeature {
     private final StatsSnapshotHolder snapshots = new StatsSnapshotHolder();
     private final Logger logger;
     private StatsStore store;
-    private StatsService service;
+    private volatile StatsService service;
     private StatsCollector collector;
+    private EventRecorder recorder;
     private ExecutorService writer;
 
     private StatsFeature(Logger logger) {
@@ -79,6 +80,8 @@ public final class StatsFeature {
             feature.collector.playerOnline(player);
         }
         events.register(feature.collector);
+        feature.recorder = new EventRecorder(feature.service::eventOccurred, clock);
+        events.register(feature.recorder);
         return feature;
     }
 
@@ -102,11 +105,24 @@ public final class StatsFeature {
         return collector;
     }
 
+    /**
+     * The activity feed, or {@code null} while the feature is unavailable. To follow new events
+     * live, subscribe with {@link StatsService#addEventListener}.
+     */
+    public EventLog events() {
+        StatsService current = service;
+        return current == null ? null : current.events();
+    }
+
     /** Stops the listeners, finishes pending writes and closes the database. Idempotent. */
     public void stop() {
         if (collector != null) {
             HandlerList.unregisterAll(collector);
             collector = null;
+        }
+        if (recorder != null) {
+            HandlerList.unregisterAll(recorder);
+            recorder = null;
         }
         if (writer != null) {
             writer.shutdown();

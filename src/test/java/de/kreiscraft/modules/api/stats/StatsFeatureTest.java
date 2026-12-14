@@ -2,6 +2,7 @@ package de.kreiscraft.modules.api.stats;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.atLeastOnce;
 import static org.mockito.Mockito.doReturn;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
@@ -78,8 +79,8 @@ class StatsFeatureTest {
 
     private Listener registeredListener() {
         ArgumentCaptor<Listener> captor = ArgumentCaptor.forClass(Listener.class);
-        verify(events).register(captor.capture());
-        return captor.getValue();
+        verify(events, atLeastOnce()).register(captor.capture());
+        return captor.getAllValues().stream().filter(StatsCollector.class::isInstance).findFirst().orElseThrow();
     }
 
     @Test

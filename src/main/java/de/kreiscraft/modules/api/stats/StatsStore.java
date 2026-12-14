@@ -18,6 +18,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
+import java.util.concurrent.atomic.AtomicReference;
 
 /**
  * SQLite stats database. Uses the {@code org.sqlite.JDBC} driver Paper bundles, so there is no
@@ -152,6 +153,28 @@ public final class StatsStore implements AutoCloseable {
         } catch (SQLException e) {
             throw new StatsStoreException("failed to read players", e);
         }
+    }
+
+    /** Work against the store's connection; used by {@link EventLog}. */
+    @FunctionalInterface
+    interface SqlQuery<T> {
+        T run(Connection connection) throws SQLException;
+    }
+
+    /** Runs a read-only query on the store's connection. */
+    synchronized <T> T read(SqlQuery<T> query) throws StatsStoreException {
+        try {
+            return query.run(connection);
+        } catch (SQLException e) {
+            throw new StatsStoreException("stats database read failed", e);
+        }
+    }
+
+    /** Runs {@code work} in one transaction and returns its result. */
+    synchronized <T> T write(SqlQuery<T> work) throws StatsStoreException {
+        AtomicReference<T> result = new AtomicReference<>();
+        inTransaction(() -> result.set(work.run(connection)));
+        return result.get();
     }
 
     @Override
