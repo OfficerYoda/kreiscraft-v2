@@ -104,6 +104,33 @@ public final class StatsStore implements AutoCloseable {
     }
 
     /**
+     * Stores freshly read statistics of many players in one transaction. Unknown players are
+     * created (offline at {@link PlayerRefresh#lastSeenAt()}); known players keep their
+     * {@code last_seen_at} and only get the latest name, earliest first join and new statistics.
+     */
+    public synchronized void recordRefreshes(List<PlayerRefresh> refreshes) throws StatsStoreException {
+        inTransaction(() -> {
+            for (PlayerRefresh refresh : refreshes) {
+                try (PreparedStatement ps = connection.prepareStatement(
+                        "INSERT INTO player (uuid, name, first_joined_at, last_seen_at) VALUES (?, ?, ?, ?) "
+                                + "ON CONFLICT(uuid) DO UPDATE SET name = excluded.name, "
+                                + "first_joined_at = MIN(first_joined_at, excluded.first_joined_at)")) {
+                    ps.setString(1, refresh.uuid().toString());
+                    ps.setString(2, refresh.name());
+                    ps.setLong(3, refresh.firstJoinedAt());
+                    if (refresh.lastSeenAt() == null) {
+                        ps.setNull(4, java.sql.Types.INTEGER);
+                    } else {
+                        ps.setLong(4, refresh.lastSeenAt());
+                    }
+                    ps.executeUpdate();
+                }
+                writeReading(refresh.uuid(), refresh.reading());
+            }
+        });
+    }
+
+    /**
      * Gives every player still marked online who is not in {@code reallyOnline} a last-seen time,
      * so a crash or restart does not leave them online forever.
      */

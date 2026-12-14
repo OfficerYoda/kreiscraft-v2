@@ -10,6 +10,7 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import de.kreiscraft.core.event.EventBus;
+import de.kreiscraft.testsupport.MockScheduler;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.sql.Connection;
@@ -41,13 +42,16 @@ class StatsFeatureTest {
 
     private Server server;
     private EventBus events;
+    private MockScheduler scheduler;
     private StatsFeature feature;
 
     @BeforeEach
     void setUp() {
         server = mock(Server.class);
         when(server.getOnlinePlayers()).thenReturn(List.of());
+        when(server.getOfflinePlayers()).thenReturn(new org.bukkit.OfflinePlayer[0]);
         events = mock(EventBus.class);
+        scheduler = new MockScheduler();
     }
 
     @AfterEach
@@ -58,7 +62,7 @@ class StatsFeatureTest {
     }
 
     private StatsFeature start(StatsConfig config) {
-        feature = StatsFeature.start(config, dir, server, events, Logger.getLogger("test"),
+        feature = StatsFeature.start(config, dir, server, scheduler, events, Logger.getLogger("test"),
                 Clock.fixed(NOW, ZoneOffset.UTC));
         return feature;
     }
@@ -75,6 +79,12 @@ class StatsFeatureTest {
         when(player.getStatistic(Statistic.PLAY_ONE_MINUTE)).thenReturn(ticks);
         when(player.getStatistic(Statistic.DEATHS)).thenReturn(deaths);
         return player;
+    }
+
+    /** Runs the startup sweep, which is what makes the stats ready. */
+    private void finishStartupSweep() throws Exception {
+        scheduler.advance(java.time.Duration.ofMillis(50));
+        feature.awaitIdle();
     }
 
     private Listener registeredListener() {
@@ -97,6 +107,8 @@ class StatsFeatureTest {
     void freshDatabaseBecomesReadyWithAnEmptyRoster() throws Exception {
         start(config(true));
         feature.awaitIdle();
+        assertThat(feature.snapshots().current()).isNull();
+        finishStartupSweep();
 
         assertThat(dir.resolve("stats.db")).exists();
         assertThat(feature.snapshots().current()).isNotNull();
@@ -123,6 +135,7 @@ class StatsFeatureTest {
     @Test
     void joinedAndQuitPlayerIsStoredWithPlaytimeDeathsAndLastSeen() throws Exception {
         start(config(true));
+        finishStartupSweep();
         Listener listener = registeredListener();
         UUID uuid = new UUID(0, 1);
         Player alice = player(uuid, "Alice", 1_000L, 72_000, 3);
@@ -154,7 +167,7 @@ class StatsFeatureTest {
         doReturn(List.of(bob)).when(server).getOnlinePlayers();
 
         start(config(true));
-        feature.awaitIdle();
+        finishStartupSweep();
 
         assertThat(feature.snapshots().current().summaries()).extracting(PlayerSummary::name).containsExactly("Bob");
         assertThat(feature.snapshots().current().summaries().getFirst().online()).isTrue();
@@ -163,6 +176,7 @@ class StatsFeatureTest {
     @Test
     void firstJoinFallsBackToNowWhenBukkitHasNoFirstPlayedTime() throws Exception {
         start(config(true));
+        finishStartupSweep();
         StatsCollector collector = (StatsCollector) registeredListener();
 
         collector.playerOnline(player(new UUID(0, 3), "Carol", 0L, 0, 0));
@@ -174,7 +188,7 @@ class StatsFeatureTest {
     @Test
     void stopMakesTheEndpointsUnavailableAgain() throws Exception {
         start(config(true));
-        feature.awaitIdle();
+        finishStartupSweep();
 
         feature.stop();
 

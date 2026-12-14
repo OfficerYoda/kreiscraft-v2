@@ -8,6 +8,7 @@ import static org.mockito.Mockito.when;
 
 import de.kreiscraft.core.event.EventBus;
 import io.papermc.paper.advancement.AdvancementDisplay;
+import de.kreiscraft.testsupport.MockScheduler;
 import java.nio.file.Path;
 import java.time.Clock;
 import java.time.Instant;
@@ -42,9 +43,11 @@ class StatsFeatureEventsTest {
     void setUp() {
         Server server = mock(Server.class);
         when(server.getOnlinePlayers()).thenReturn(List.of());
+        when(server.getOfflinePlayers()).thenReturn(new org.bukkit.OfflinePlayer[0]);
         events = mock(EventBus.class);
-        feature = StatsFeature.start(new StatsConfig(true, 0, 0, 0, null, null), dir, server, events,
-                Logger.getLogger("test"), Clock.fixed(Instant.parse("2026-12-14T10:00:00Z"), ZoneOffset.UTC));
+        feature =
+                StatsFeature.start(new StatsConfig(true, 0, 0, 0, null, null), dir, server, new MockScheduler(), events,
+                        Logger.getLogger("test"), Clock.fixed(Instant.parse("2026-12-14T10:00:00Z"), ZoneOffset.UTC));
     }
 
     @AfterEach

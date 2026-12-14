@@ -28,6 +28,7 @@ public final class StatsService {
     private final Logger logger;
     private final EventLog events;
     private final List<Consumer<ActivityEvent>> eventListeners = new CopyOnWriteArrayList<>();
+    private volatile boolean ready;
 
     public StatsService(StatsStore store, StatsSnapshotHolder holder, Set<UUID> excluded, Executor writer,
             Clock clock, Logger logger) {
@@ -41,8 +42,7 @@ public final class StatsService {
     }
 
     /**
-     * Closes sessions a crash left open and publishes the first snapshot, which is what makes the
-     * endpoints ready.
+     * Closes sessions a crash left open. The endpoints stay unavailable until {@link #sweepFinished()}.
      *
      * @param onlineNow players actually online right now
      */
@@ -50,6 +50,31 @@ public final class StatsService {
         Set<UUID> online = Set.copyOf(onlineNow);
         run("initialise stats", () -> {
             store.closeStaleSessions(online, clock.millis());
+        });
+    }
+
+    /**
+     * Marks the first sweep after startup as done and publishes the first snapshot, which is what
+     * makes the endpoints ready. Queued behind every write of the sweep.
+     */
+    public void sweepFinished() {
+        run("publish the first snapshot", () -> {
+            ready = true;
+            rebuildSnapshot();
+        });
+    }
+
+    /**
+     * Stores freshly read players (sweeps, online refresh) in one write and republishes once,
+     * however many players the batch holds.
+     */
+    public void playersRefreshed(List<PlayerRefresh> refreshes) {
+        if (refreshes.isEmpty()) {
+            return;
+        }
+        List<PlayerRefresh> batch = List.copyOf(refreshes);
+        run("store stats of " + batch.size() + " players", () -> {
+            store.recordRefreshes(batch);
             rebuildSnapshot();
         });
     }
@@ -112,8 +137,14 @@ public final class StatsService {
         eventListeners.add(listener);
     }
 
-    /** Reloads every player from the store and swaps in a new snapshot. Runs on the writer. */
+    /**
+     * Reloads every player from the store and swaps in a new snapshot, once the first sweep has
+     * finished. Runs on the writer.
+     */
     void rebuildSnapshot() throws StatsStoreException {
+        if (!ready) {
+            return;
+        }
         holder.publish(StatsSnapshot.build(store.loadPlayers(), excluded));
     }
 
