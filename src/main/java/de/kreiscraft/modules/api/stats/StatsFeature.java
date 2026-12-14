@@ -71,7 +71,8 @@ public final class StatsFeature {
             return thread;
         });
         Set<UUID> excluded = new HashSet<>(config.exclude());
-        feature.service = new StatsService(feature.store, feature.snapshots, excluded, feature.writer, clock, logger);
+        feature.service = new StatsService(feature.store, feature.snapshots, excluded, feature.writer, clock, logger,
+                scheduler, StatsService.DEFAULT_REBUILD_DELAY);
         feature.collector = new StatsCollector(feature.service, clock, config, server);
 
         Set<UUID> online = new HashSet<>();
@@ -145,6 +146,9 @@ public final class StatsFeature {
         if (recorder != null) {
             HandlerList.unregisterAll(recorder);
             recorder = null;
+        }
+        if (service != null) {
+            service.close();
         }
         if (writer != null) {
             writer.shutdown();

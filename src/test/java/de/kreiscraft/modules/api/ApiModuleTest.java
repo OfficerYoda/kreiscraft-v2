@@ -20,6 +20,7 @@ import de.kreiscraft.shared.chat.ChatBridge;
 import de.kreiscraft.shared.gui.Gui;
 import de.kreiscraft.shared.gui.GuiRegistry;
 import de.kreiscraft.shared.whitelist.WhitelistService;
+import de.kreiscraft.modules.api.stats.StatsService;
 import de.kreiscraft.testsupport.MockScheduler;
 import java.io.BufferedReader;
 import java.io.IOException;
@@ -255,6 +256,7 @@ class ApiModuleTest {
         HttpResponse<String> resp = statsRequest(origin);
         while (resp.statusCode() != expectedStatus && System.nanoTime() < deadline) {
             Thread.sleep(25);
+            scheduler.advance(StatsService.DEFAULT_REBUILD_DELAY);
             resp = statsRequest(origin);
         }
         assertThat(resp.statusCode()).isEqualTo(expectedStatus);

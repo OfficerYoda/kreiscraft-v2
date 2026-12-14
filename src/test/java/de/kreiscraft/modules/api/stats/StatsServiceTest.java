@@ -2,6 +2,7 @@ package de.kreiscraft.modules.api.stats;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import de.kreiscraft.testsupport.MockScheduler;
 import java.nio.file.Path;
 import java.time.Clock;
 import java.time.Instant;
@@ -25,6 +26,7 @@ class StatsServiceTest {
     @TempDir
     Path dir;
 
+    private final MockScheduler scheduler = new MockScheduler();
     private StatsStore store;
     private StatsSnapshotHolder holder;
 
@@ -41,7 +43,11 @@ class StatsServiceTest {
 
     private StatsService service(Set<UUID> excluded) {
         return new StatsService(store, holder, excluded, Runnable::run, Clock.fixed(NOW, ZoneOffset.UTC),
-                Logger.getLogger("test"));
+                Logger.getLogger("test"), scheduler, StatsService.DEFAULT_REBUILD_DELAY);
+    }
+
+    private void flush() {
+        scheduler.advance(StatsService.DEFAULT_REBUILD_DELAY);
     }
 
     @Test
@@ -81,6 +87,7 @@ class StatsServiceTest {
 
         service.sweepFinished();
 
+        flush();
         assertThat(holder.current().summaries()).extracting(PlayerSummary::name).containsExactly("Bob");
         assertThat(holder.current().summaries().getFirst().deaths()).isEqualTo(5);
     }
@@ -94,6 +101,7 @@ class StatsServiceTest {
         service.playersRefreshed(List.of(new PlayerRefresh(BOB, "Bob", 1_000L, 2_000L,
                 StatsReading.of(Map.of(StatKeys.DEATHS, 6.0)))));
 
+        flush();
         assertThat(holder.current().summaries()).extracting(PlayerSummary::deaths).containsExactly(6);
     }
 
@@ -103,6 +111,7 @@ class StatsServiceTest {
         service.initialize(Set.of());
         service.sweepFinished();
 
+        flush();
         assertThat(holder.current()).isNotNull();
         assertThat(holder.current().summaries()).isEmpty();
     }
@@ -115,6 +124,7 @@ class StatsServiceTest {
 
         service.playerJoined(ALICE, "Alice", 1_000L);
 
+        flush();
         PlayerSummary alice = holder.current().summaries().getFirst();
         assertThat(alice.name()).isEqualTo("Alice");
         assertThat(alice.online()).isTrue();
@@ -131,6 +141,7 @@ class StatsServiceTest {
         service.playerQuit(ALICE, "Alice", 1_000L,
                 StatsReading.of(Map.of(StatKeys.PLAYTIME_SECONDS, 90.0, StatKeys.DEATHS, 2.0)));
 
+        flush();
         PlayerSummary alice = holder.current().summaries().getFirst();
         assertThat(alice.online()).isFalse();
         assertThat(alice.lastSeenAt()).isEqualTo(NOW.toString());
@@ -147,6 +158,7 @@ class StatsServiceTest {
         service.playerJoined(ALICE, "Alice", 1_000L);
         service.playerJoined(BOB, "Bob", 1_000L);
 
+        flush();
         assertThat(holder.current().summaries()).extracting(PlayerSummary::name).containsExactly("Alice");
         assertThat(store.loadPlayers()).hasSize(2);
     }
@@ -161,6 +173,7 @@ class StatsServiceTest {
         service.sweepFinished();
 
         Map<String, PlayerSummary> byName = new java.util.HashMap<>();
+        flush();
         holder.current().summaries().forEach(s -> byName.put(s.name(), s));
         assertThat(byName.get("Alice").online()).isFalse();
         assertThat(byName.get("Alice").lastSeenAt()).isEqualTo(NOW.toString());
@@ -173,10 +186,12 @@ class StatsServiceTest {
         service.initialize(Set.of());
         service.sweepFinished();
         service.playerJoined(ALICE, "Alice", 1_000L);
+        flush();
         store.close();
 
         service.playerJoined(BOB, "Bob", 1_000L);
 
+        flush();
         assertThat(holder.current().summaries()).extracting(PlayerSummary::name).containsExactly("Alice");
     }
 
@@ -196,6 +211,7 @@ class StatsServiceTest {
         service.animalBred(ALICE, "minecraft:cow");
         service.animalBred(ALICE, "minecraft:pig");
 
+        flush();
         assertThat(bred(ALICE)).containsExactly(new Tally("minecraft:cow", "Cow", 2),
                 new Tally("minecraft:pig", "Pig", 1));
     }
@@ -212,6 +228,7 @@ class StatsServiceTest {
                 Set.of(), Set.of()).map(RawStats.builder().count(VanillaStat.ANIMALS_BRED, 9).build()));
         service.playerQuit(ALICE, "Alice", 1_000L, StatsReading.of(Map.of(StatKeys.DEATHS, 1.0)));
 
+        flush();
         assertThat(bred(ALICE)).containsExactly(new Tally("minecraft:cow", "Cow", 1));
     }
 }

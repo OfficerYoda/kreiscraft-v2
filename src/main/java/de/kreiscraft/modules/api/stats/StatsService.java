@@ -1,7 +1,9 @@
 package de.kreiscraft.modules.api.stats;
 
+import de.kreiscraft.core.scheduler.Scheduler;
 import java.nio.file.Path;
 import java.time.Clock;
+import java.time.Duration;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
@@ -9,6 +11,7 @@ import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.Executor;
+import java.util.concurrent.RejectedExecutionException;
 import java.util.function.Consumer;
 import java.util.logging.Level;
 import java.util.logging.Logger;
@@ -17,8 +20,15 @@ import java.util.logging.Logger;
  * Bukkit-free core of the stats feature: applies player changes to the {@link StatsStore} and
  * republishes the {@link StatsSnapshot}. Every method hands its work to the single-threaded
  * {@code writer} so the main thread never blocks on SQLite and writes stay ordered.
+ *
+ * <p>Republishing is debounced: a write only marks the snapshot stale and schedules one trailing
+ * rebuild after {@link #DEFAULT_REBUILD_DELAY}; writes within that window share it. Nothing
+ * publishes sooner, so served snapshots lag writes by up to the delay.
  */
 public final class StatsService {
+
+    /** How long after the first write of a burst the snapshot is rebuilt. */
+    public static final Duration DEFAULT_REBUILD_DELAY = Duration.ofSeconds(2);
 
     private final StatsStore store;
     private final StatsSnapshotHolder holder;
@@ -26,6 +36,11 @@ public final class StatsService {
     private final Executor writer;
     private final Clock clock;
     private final Logger logger;
+    private final Scheduler scheduler;
+    private final Duration rebuildDelay;
+    private final Object rebuildLock = new Object();
+    private Scheduler.Task pendingRebuild;
+    private boolean closed;
     private final EventLog events;
     private volatile Set<UUID> banned = Set.of();
     private volatile Set<UUID> hidden = Set.of();
@@ -33,13 +48,15 @@ public final class StatsService {
     private volatile boolean ready;
 
     public StatsService(StatsStore store, StatsSnapshotHolder holder, Set<UUID> excluded, Executor writer,
-            Clock clock, Logger logger) {
+            Clock clock, Logger logger, Scheduler scheduler, Duration rebuildDelay) {
         this.store = store;
         this.holder = holder;
         this.excluded = Set.copyOf(excluded);
         this.writer = writer;
         this.clock = clock;
         this.logger = logger;
+        this.scheduler = scheduler;
+        this.rebuildDelay = rebuildDelay;
         this.events = new EventLog(store, this::ineligibleFromEvents);
     }
 
@@ -63,7 +80,7 @@ public final class StatsService {
     public void sweepFinished() {
         run("publish the first snapshot", () -> {
             ready = true;
-            rebuildSnapshot();
+            snapshotChanged();
         });
     }
 
@@ -78,14 +95,14 @@ public final class StatsService {
         List<PlayerRefresh> batch = List.copyOf(refreshes);
         run("store stats of " + batch.size() + " players", () -> {
             store.recordRefreshes(batch);
-            rebuildSnapshot();
+            snapshotChanged();
         });
     }
 
     public void playerJoined(UUID uuid, String name, long firstJoinedAt) {
         run("record join of " + name, () -> {
             store.recordJoin(uuid, name, firstJoinedAt);
-            rebuildSnapshot();
+            snapshotChanged();
         });
     }
 
@@ -93,7 +110,7 @@ public final class StatsService {
         long seenAt = clock.millis();
         run("record quit of " + name, () -> {
             store.recordQuit(uuid, name, firstJoinedAt, reading, seenAt);
-            rebuildSnapshot();
+            snapshotChanged();
         });
     }
 
@@ -101,7 +118,7 @@ public final class StatsService {
     public void statsRefreshed(UUID uuid, StatsReading reading) {
         run("store stats of " + uuid, () -> {
             store.replaceStats(uuid, reading);
-            rebuildSnapshot();
+            snapshotChanged();
         });
     }
 
@@ -115,14 +132,14 @@ public final class StatsService {
         run("update the ban list", () -> {
             if (!next.equals(banned)) {
                 banned = next;
-                rebuildSnapshot();
+                snapshotChanged();
             }
         });
     }
 
     /**
-     * Hides or unhides a stored player, by exact name (case-insensitive) or uuid, and republishes
-     * the snapshot at once. {@code done} runs on the writer thread.
+     * Hides or unhides a stored player, by exact name (case-insensitive) or uuid. The eligibility
+     * checks change at once, the snapshot with the next rebuild. {@code done} runs on the writer thread.
      */
     public void setHidden(String target, boolean hide, Consumer<VisibilityResult> done) {
         run("change visibility of " + target, () -> {
@@ -136,7 +153,7 @@ public final class StatsService {
             if (player.hidden() != hide) {
                 store.setHidden(player.uuid(), hide);
                 hidden = Set.copyOf(store.hiddenPlayers());
-                rebuildSnapshot();
+                snapshotChanged();
                 status = VisibilityResult.Status.CHANGED;
             }
             done.accept(new VisibilityResult(status, player.uuid(), player.name()));
@@ -155,13 +172,14 @@ public final class StatsService {
     public void animalBred(UUID uuid, String entityId) {
         run("count a bred animal for " + uuid, () -> {
             store.incrementTally(uuid, Tallies.BRED, entityId, StatsMapper.displayName(entityId));
-            rebuildSnapshot();
+            snapshotChanged();
         });
     }
 
     /**
      * Takes the snapshot away so the endpoints answer 503 until the next {@link #sweepFinished()}.
-     * Completes once the writer has done so.
+     * Completes once the writer has done so. A rebuild still pending is skipped, as rebuilds only
+     * publish while the stats are ready.
      */
     public CompletableFuture<Void> suspendPublishing() {
         return call(() -> {
@@ -232,10 +250,56 @@ public final class StatsService {
     }
 
     /**
-     * Reloads every player from the store and swaps in a new snapshot, once the first sweep has
-     * finished. Runs on the writer.
+     * Stops publishing: cancels the pending rebuild and ignores later writes. Call it before the
+     * writer shuts down.
      */
-    void rebuildSnapshot() throws StatsStoreException {
+    public void close() {
+        synchronized (rebuildLock) {
+            closed = true;
+            if (pendingRebuild != null) {
+                pendingRebuild.cancel();
+                pendingRebuild = null;
+            }
+        }
+    }
+
+    /** Marks the snapshot stale and schedules the trailing rebuild unless one is already pending. */
+    private void snapshotChanged() {
+        synchronized (rebuildLock) {
+            if (closed || pendingRebuild != null) {
+                return;
+            }
+            pendingRebuild = scheduler.runLater(rebuildDelay, this::queuePendingRebuild);
+        }
+    }
+
+    private void queuePendingRebuild() {
+        try {
+            writer.execute(this::runPendingRebuild);
+        } catch (RejectedExecutionException e) {
+            logger.fine("stats: writer already stopped, skipping the pending snapshot rebuild");
+        }
+    }
+
+    private void runPendingRebuild() {
+        synchronized (rebuildLock) {
+            if (closed) {
+                return;
+            }
+            pendingRebuild = null;
+        }
+        try {
+            rebuildSnapshot();
+        } catch (StatsStoreException | RuntimeException e) {
+            logger.log(Level.WARNING, "stats: failed to publish the snapshot", e);
+        }
+    }
+
+    /**
+     * Reloads every player from the store and swaps in a new snapshot, once the first sweep has
+     * finished and while publishing is not suspended. Runs on the writer.
+     */
+    private void rebuildSnapshot() throws StatsStoreException {
         if (!ready) {
             return;
         }

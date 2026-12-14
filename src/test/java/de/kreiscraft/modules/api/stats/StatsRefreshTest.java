@@ -75,6 +75,11 @@ class StatsRefreshTest {
         feature.awaitIdle();
     }
 
+    /** Lets the debounce delay pass so the snapshot reflects every write so far. */
+    private void settle() throws Exception {
+        pass(StatsService.DEFAULT_REBUILD_DELAY);
+    }
+
     private static OfflinePlayer offline(int n, String name, int ticks, int deaths) {
         OfflinePlayer player = mock(OfflinePlayer.class);
         when(player.getUniqueId()).thenReturn(new UUID(0, n));
@@ -119,6 +124,7 @@ class StatsRefreshTest {
         start(60, 5, 24);
 
         tick(1);
+        settle();
 
         PlayerSummary veteran = summary("Veteran");
         assertThat(veteran.online()).isFalse();
@@ -135,6 +141,7 @@ class StatsRefreshTest {
         start(60, 5, 24);
 
         tick(1);
+        settle();
 
         assertThat(feature.snapshots().current().summaries()).extracting(PlayerSummary::name)
                 .containsExactly("Veteran");
@@ -182,6 +189,8 @@ class StatsRefreshTest {
             tick(1);
             assertThat(client.get("/stats/players").code()).isEqualTo(503);
             tick(1);
+            assertThat(client.get("/stats/players").code()).isEqualTo(503);
+            settle();
             var response = client.get("/stats/players");
             assertThat(response.code()).isEqualTo(200);
             assertThat(response.body().string()).contains("Player12");
@@ -194,6 +203,8 @@ class StatsRefreshTest {
         assertThat(feature.snapshots().current()).isNull();
 
         tick(1);
+        assertThat(feature.snapshots().current()).isNull();
+        settle();
 
         assertThat(feature.snapshots().current()).isNotNull();
         assertThat(feature.snapshots().current().summaries()).isEmpty();
@@ -207,6 +218,7 @@ class StatsRefreshTest {
         start(60, 5, 24);
 
         tick(1);
+        settle();
 
         assertThat(feature.snapshots().current().summaries()).extracting(PlayerSummary::name)
                 .containsExactly("Fine");
@@ -219,19 +231,22 @@ class StatsRefreshTest {
         doReturn(new OfflinePlayer[] {alice}).when(server).getOfflinePlayers();
         start(30, 5, 24);
         tick(1);
+        settle();
         assertThat(summary("Alice").playtimeSeconds()).isEqualTo(60L);
         assertThat(summary("Alice").online()).isTrue();
 
         when(alice.getStatistic(Statistic.PLAY_ONE_MINUTE)).thenReturn(2_400);
-        pass(Duration.ofSeconds(29));
+        pass(Duration.ofSeconds(27));
         assertThat(summary("Alice").playtimeSeconds()).isEqualTo(60L);
 
         pass(Duration.ofSeconds(1));
+        settle();
         assertThat(summary("Alice").playtimeSeconds()).isEqualTo(120L);
         assertThat(summary("Alice").online()).isTrue();
 
         when(alice.getStatistic(Statistic.PLAY_ONE_MINUTE)).thenReturn(3_600);
-        pass(Duration.ofSeconds(30));
+        pass(Duration.ofSeconds(28));
+        settle();
         assertThat(summary("Alice").playtimeSeconds()).isEqualTo(180L);
     }
 
@@ -241,6 +256,7 @@ class StatsRefreshTest {
         doReturn(new OfflinePlayer[] {bob}).when(server).getOfflinePlayers();
         start(60, 5, 24);
         tick(1);
+        settle();
         assertThat(summary("Bob").deaths()).isEqualTo(1);
 
         when(bob.getStatistic(Statistic.DEATHS)).thenReturn(9);
@@ -248,6 +264,7 @@ class StatsRefreshTest {
         assertThat(summary("Bob").deaths()).isEqualTo(1);
 
         pass(Duration.ofHours(1).plus(TICK));
+        settle();
         assertThat(summary("Bob").deaths()).isEqualTo(9);
     }
 

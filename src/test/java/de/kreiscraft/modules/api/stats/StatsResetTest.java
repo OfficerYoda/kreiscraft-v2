@@ -80,13 +80,15 @@ class StatsResetTest {
 
         store = StatsStore.open(dir.resolve("stats.db"), MigrationSet.bundled());
         holder = new StatsSnapshotHolder();
-        service = new StatsService(store, holder, Set.of(), Runnable::run, CLOCK, Logger.getLogger("test"));
+        service = new StatsService(store, holder, Set.of(), Runnable::run, CLOCK, Logger.getLogger("test"), scheduler,
+                StatsService.DEFAULT_REBUILD_DELAY);
         service.initialize(Set.of(ONLINE_ID));
         StatsConfig config = new StatsConfig(true, 100_000, batchSize, 24, null, null);
         collector = new StatsCollector(service, CLOCK, config, server);
         refresher = new StatsRefresher(scheduler, server, collector, service, config, Logger.getLogger("test"));
         refresher.start();
         tick(1);
+        settle();
         newReset();
     }
 
@@ -158,6 +160,11 @@ class StatsResetTest {
             tick(1);
         }
         assertThat(reset.isRunning()).isFalse();
+        settle();
+    }
+
+    private void settle() {
+        scheduler.advance(StatsService.DEFAULT_REBUILD_DELAY);
     }
 
     @Test

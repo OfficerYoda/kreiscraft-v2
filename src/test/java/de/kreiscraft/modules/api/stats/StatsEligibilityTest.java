@@ -1,5 +1,6 @@
 package de.kreiscraft.modules.api.stats;
 
+import de.kreiscraft.testsupport.MockScheduler;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import java.nio.file.Path;
@@ -27,6 +28,7 @@ class StatsEligibilityTest {
     @TempDir
     Path dir;
 
+    private final MockScheduler scheduler = new MockScheduler();
     private StatsStore store;
     private StatsSnapshotHolder holder;
     private StatsService service;
@@ -36,11 +38,13 @@ class StatsEligibilityTest {
         store = StatsStore.open(dir.resolve("stats.db"), MigrationSet.bundled());
         holder = new StatsSnapshotHolder();
         service = new StatsService(store, holder, Set.of(CAROL), Runnable::run,
-                Clock.fixed(Instant.parse("2026-12-14T10:00:00Z"), ZoneOffset.UTC), Logger.getLogger("test"));
+                Clock.fixed(Instant.parse("2026-12-14T10:00:00Z"), ZoneOffset.UTC), Logger.getLogger("test"), scheduler,
+                StatsService.DEFAULT_REBUILD_DELAY);
         service.initialize(Set.of());
         service.playersRefreshed(List.of(
                 refresh(ALICE, "Alice", 100), refresh(BOB, "Bob", 300), refresh(CAROL, "Carol", 200)));
         service.sweepFinished();
+        flush();
     }
 
     @AfterEach
@@ -58,7 +62,12 @@ class StatsEligibilityTest {
                 new EventData("drown", null, null, null));
     }
 
+    private void flush() {
+        scheduler.advance(StatsService.DEFAULT_REBUILD_DELAY);
+    }
+
     private List<String> names() {
+        flush();
         return holder.current().summaries().stream().map(PlayerSummary::name).toList();
     }
 
@@ -74,7 +83,7 @@ class StatsEligibilityTest {
     }
 
     @Test
-    void bannedPlayersLeaveTheSnapshotAtOnceAndComeBackWhenUnbanned() {
+    void bannedPlayersLeaveTheSnapshotOnTheNextRebuildAndComeBackWhenUnbanned() {
         assertThat(names()).containsExactly("Alice", "Bob");
 
         service.bannedPlayers(Set.of(BOB));
@@ -90,16 +99,17 @@ class StatsEligibilityTest {
     void aBanKnownBeforeTheFirstSweepEndsIsInTheFirstSnapshot() {
         StatsSnapshotHolder fresh = new StatsSnapshotHolder();
         StatsService early = new StatsService(store, fresh, Set.of(), Runnable::run, Clock.systemUTC(),
-                Logger.getLogger("test"));
+                Logger.getLogger("test"), scheduler, StatsService.DEFAULT_REBUILD_DELAY);
         early.bannedPlayers(Set.of(ALICE));
 
         early.sweepFinished();
+        flush();
 
         assertThat(fresh.current().summaries()).extracting(PlayerSummary::name).containsExactly("Bob", "Carol");
     }
 
     @Test
-    void hidingByNameOrUuidRebuildsTheSnapshotImmediatelyAndUnhidingRestores() throws Exception {
+    void hidingByNameOrUuidRebuildsTheSnapshotAndUnhidingRestores() throws Exception {
         assertThat(setHidden("bob", true))
                 .isEqualTo(new VisibilityResult(VisibilityResult.Status.CHANGED, BOB, "Bob"));
         assertThat(names()).containsExactly("Alice");
@@ -189,7 +199,7 @@ class StatsEligibilityTest {
         setHidden("Alice", true);
 
         StatsService restarted = new StatsService(store, new StatsSnapshotHolder(), Set.of(), Runnable::run,
-                Clock.systemUTC(), Logger.getLogger("test"));
+                Clock.systemUTC(), Logger.getLogger("test"), scheduler, StatsService.DEFAULT_REBUILD_DELAY);
         restarted.initialize(Set.of());
 
         assertThat(restarted.isEligible(ALICE)).isFalse();

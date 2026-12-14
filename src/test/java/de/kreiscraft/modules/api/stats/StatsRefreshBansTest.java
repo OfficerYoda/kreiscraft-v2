@@ -82,7 +82,8 @@ class StatsRefreshBansTest {
         feature.awaitIdle();
     }
 
-    private List<String> names() {
+    private List<String> names() throws Exception {
+        pass(StatsService.DEFAULT_REBUILD_DELAY);
         return feature.snapshots().current().summaries().stream().map(PlayerSummary::name).toList();
     }
 

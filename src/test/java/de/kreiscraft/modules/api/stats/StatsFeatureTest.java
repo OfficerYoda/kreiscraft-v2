@@ -87,6 +87,13 @@ class StatsFeatureTest {
     /** Runs the startup sweep, which is what makes the stats ready. */
     private void finishStartupSweep() throws Exception {
         scheduler.advance(java.time.Duration.ofMillis(50));
+        publishPendingSnapshot();
+    }
+
+    /** Lets the writer finish, then the debounce delay pass and the rebuild it triggers run. */
+    private void publishPendingSnapshot() throws Exception {
+        feature.awaitIdle();
+        scheduler.advance(StatsService.DEFAULT_REBUILD_DELAY);
         feature.awaitIdle();
     }
 
@@ -146,7 +153,7 @@ class StatsFeatureTest {
         PlayerJoinEvent join = mock(PlayerJoinEvent.class);
         when(join.getPlayer()).thenReturn(alice);
         ((StatsCollector) listener).onJoin(join);
-        feature.awaitIdle();
+        publishPendingSnapshot();
         PlayerSummary online = feature.snapshots().current().summaries().getFirst();
         assertThat(online.online()).isTrue();
         assertThat(online.lastSeenAt()).isNull();
@@ -154,7 +161,7 @@ class StatsFeatureTest {
         PlayerQuitEvent quit = mock(PlayerQuitEvent.class);
         when(quit.getPlayer()).thenReturn(alice);
         ((StatsCollector) listener).onQuit(quit);
-        feature.awaitIdle();
+        publishPendingSnapshot();
 
         PlayerSummary offline = feature.snapshots().current().summaries().getFirst();
         assertThat(offline.name()).isEqualTo("Alice");
@@ -186,6 +193,22 @@ class StatsFeatureTest {
         feature.awaitIdle();
 
         assertThat(feature.store().loadPlayers().getFirst().firstJoinedAt()).isEqualTo(NOW.toEpochMilli());
+    }
+
+    @Test
+    void stopCancelsAPendingSnapshotRebuild() throws Exception {
+        start(config(true));
+        finishStartupSweep();
+        StatsCollector collector = (StatsCollector) registeredListener();
+        collector.playerOnline(player(new UUID(0, 3), "Carol", 0L, 0, 0));
+        feature.awaitIdle();
+        long pendingBeforeStop = scheduler.pendingTasks();
+
+        feature.stop();
+
+        assertThat(pendingBeforeStop).isPositive();
+        assertThat(scheduler.pendingTasks()).isZero();
+        assertThat(feature.snapshots().current()).isNull();
     }
 
     @Test

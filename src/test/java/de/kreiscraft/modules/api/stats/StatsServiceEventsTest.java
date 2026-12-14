@@ -1,5 +1,6 @@
 package de.kreiscraft.modules.api.stats;
 
+import de.kreiscraft.testsupport.MockScheduler;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import java.nio.file.Path;
@@ -26,6 +27,7 @@ class StatsServiceEventsTest {
     @TempDir
     Path dir;
 
+    private final MockScheduler scheduler = new MockScheduler();
     private StatsStore store;
     private final Queue<Runnable> writerQueue = new ArrayDeque<>();
 
@@ -43,7 +45,8 @@ class StatsServiceEventsTest {
 
     private StatsService service(Set<UUID> excluded) {
         return new StatsService(store, new StatsSnapshotHolder(), excluded, writerQueue::add,
-                Clock.fixed(Instant.parse("2026-12-14T10:00:00Z"), ZoneOffset.UTC), Logger.getLogger("test"));
+                Clock.fixed(Instant.parse("2026-12-14T10:00:00Z"), ZoneOffset.UTC), Logger.getLogger("test"), scheduler,
+                StatsService.DEFAULT_REBUILD_DELAY);
     }
 
     private void runWriter() {

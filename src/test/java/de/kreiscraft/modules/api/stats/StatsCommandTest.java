@@ -33,6 +33,7 @@ class StatsCommandTest {
     @TempDir
     Path dir;
 
+    private final MockScheduler scheduler = new MockScheduler();
     private StatsStore store;
     private StatsSnapshotHolder holder;
     private StatsService service;
@@ -46,12 +47,13 @@ class StatsCommandTest {
         store = StatsStore.open(dir.resolve("stats.db"), MigrationSet.bundled());
         holder = new StatsSnapshotHolder();
         service = new StatsService(store, holder, Set.of(), Runnable::run, Clock.systemUTC(),
-                Logger.getLogger("test"));
+                Logger.getLogger("test"), scheduler, StatsService.DEFAULT_REBUILD_DELAY);
         service.initialize(Set.of());
         service.playersRefreshed(List.of(
                 new PlayerRefresh(new UUID(0, 1), "Alice", 1_000L, 2_000L, StatsReading.of(Map.of())),
                 new PlayerRefresh(BOB, "Bob", 1_000L, 2_000L, StatsReading.of(Map.of()))));
         service.sweepFinished();
+        scheduler.advance(StatsService.DEFAULT_REBUILD_DELAY);
         messages = mock(MessageService.class);
         admin = mock(CommandSender.class);
         when(admin.hasPermission(StatsVisibilityCommand.PERMISSION)).thenAnswer(i -> permitted);
@@ -76,11 +78,12 @@ class StatsCommandTest {
     }
 
     private List<String> names() {
+        scheduler.advance(StatsService.DEFAULT_REBUILD_DELAY);
         return holder.current().summaries().stream().map(PlayerSummary::name).toList();
     }
 
     @Test
-    void hideAndUnhideByNameTakeEffectImmediatelyAndReportBack() throws Exception {
+    void hideAndUnhideByNameTakeEffectWithTheNextRebuildAndReportBack() throws Exception {
         run("stats hide Bob");
 
         assertThat(names()).containsExactly("Alice");

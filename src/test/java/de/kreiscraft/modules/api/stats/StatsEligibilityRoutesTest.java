@@ -1,5 +1,6 @@
 package de.kreiscraft.modules.api.stats;
 
+import de.kreiscraft.testsupport.MockScheduler;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import com.fasterxml.jackson.databind.JsonNode;
@@ -31,6 +32,7 @@ class StatsEligibilityRoutesTest {
     @TempDir
     Path dir;
 
+    private final MockScheduler scheduler = new MockScheduler();
     private StatsStore store;
     private StatsService service;
     private StatsSnapshotHolder holder;
@@ -40,11 +42,12 @@ class StatsEligibilityRoutesTest {
         store = StatsStore.open(dir.resolve("stats.db"), MigrationSet.bundled());
         holder = new StatsSnapshotHolder();
         service = new StatsService(store, holder, Set.of(DAVE), Runnable::run, Clock.systemUTC(),
-                Logger.getLogger("test"));
+                Logger.getLogger("test"), scheduler, StatsService.DEFAULT_REBUILD_DELAY);
         service.initialize(Set.of());
         service.playersRefreshed(List.of(refresh(ALICE, "Alice", 10), refresh(BOB, "Bob", 40),
                 refresh(CAROL, "Carol", 20), refresh(DAVE, "Dave", 30)));
         service.sweepFinished();
+        scheduler.advance(StatsService.DEFAULT_REBUILD_DELAY);
     }
 
     @AfterEach
@@ -57,6 +60,7 @@ class StatsEligibilityRoutesTest {
     }
 
     private JsonNode get(String path, int expectedStatus) throws Exception {
+        scheduler.advance(StatsService.DEFAULT_REBUILD_DELAY);
         JsonNode[] body = new JsonNode[1];
         Javalin app = Javalin.create(cfg -> cfg.jsonMapper(new JavalinJackson(new ObjectMapper(), true)));
         StatsRoutes.register(app, holder);

@@ -1,5 +1,6 @@
 package de.kreiscraft.modules.api.stats;
 
+import de.kreiscraft.testsupport.MockScheduler;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
@@ -29,6 +30,7 @@ class StatsCollectorTest {
     @TempDir
     Path dir;
 
+    private final MockScheduler scheduler = new MockScheduler();
     private ServerMock server;
     private StatsStore store;
     private StatsSnapshotHolder holder;
@@ -42,7 +44,7 @@ class StatsCollectorTest {
         store = StatsStore.open(dir.resolve("stats.db"), MigrationSet.bundled());
         holder = new StatsSnapshotHolder();
         StatsService service = new StatsService(store, holder, Set.of(), Runnable::run, CLOCK,
-                Logger.getLogger("test"));
+                Logger.getLogger("test"), scheduler, StatsService.DEFAULT_REBUILD_DELAY);
         service.initialize(Set.of(alice.getUniqueId()));
         collector = new StatsCollector(service, CLOCK, new StatsConfig(true, 0, 0, 0, null, null), server);
         collector.playerOnline(alice);
