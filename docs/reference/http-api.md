@@ -463,7 +463,9 @@ continues strictly after the cursor's `(at, seq)`.
 - `400 Bad Request` — `{"error":"invalid_query"}` for a `limit` outside `1`–`100`
   or not an integer, a `before` that is not a cursor this server issued, a
   `playerId` that is not a UUID, or an unknown `type`.
-- `503 Service Unavailable` — `{"error":"stats_unavailable"}` when
+- `503 Service Unavailable` — `{"error":"stats_unavailable"}` until the first
+  sweep after startup has finished and during the fresh sweep of a
+  `/stats reset` (the same readiness as the other `/stats/*` endpoints), when
   `modules.api.stats.enabled` is `false`, or when the database was written by a
   newer plugin version or failed to migrate.
 

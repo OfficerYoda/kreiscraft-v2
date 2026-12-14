@@ -352,7 +352,9 @@ paths:
         `nextCursor` from a page as `before` to get the following page. With
         `playerId`, only events that involve that player are returned (as the
         subject, or as the victim of a PvP kill). Events of hidden, banned and
-        excluded players are left out, as subject or victim.
+        excluded players are left out, as subject or victim. Like the other
+        `/stats` endpoints it answers `503` until the first sweep after startup
+        has finished and during the fresh sweep of a stats reset.
       security: []
       parameters:
         - name: limit

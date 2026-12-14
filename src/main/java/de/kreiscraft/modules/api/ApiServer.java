@@ -117,7 +117,7 @@ public final class ApiServer {
         WhitelistRoutes.register(app, config, whitelist, scheduler);
         WhitelistRequestRoutes.register(app, whitelistRequests, whitelist, scheduler);
         StatsRoutes.register(app, stats.snapshots());
-        StatsEventRoutes.register(app, stats::events);
+        StatsEventRoutes.register(app, stats.snapshots(), stats::events);
         StatsOverviewRoutes.register(app, stats.snapshots(), () -> metrics.currentMetrics().onlinePlayerCount());
 
         // Javalin's HTTP CORS plugin does not authorize WebSocket upgrades.

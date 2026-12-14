@@ -9,8 +9,10 @@ import io.javalin.Javalin;
 import io.javalin.json.JavalinJackson;
 import io.javalin.testtools.JavalinTest;
 import java.nio.file.Path;
+import java.util.List;
 import java.util.Set;
 import java.util.UUID;
+import java.util.function.Supplier;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -28,6 +30,7 @@ class StatsEventRoutesTest {
 
     private StatsStore store;
     private EventLog log;
+    private final StatsSnapshotHolder snapshots = new StatsSnapshotHolder();
 
     @BeforeEach
     void setUp() throws Exception {
@@ -35,6 +38,7 @@ class StatsEventRoutesTest {
         store.recordJoin(ALICE, "Alice", 1L);
         store.recordJoin(BOB, "Bob", 1L);
         log = new EventLog(store, Set.of());
+        snapshots.publish(StatsSnapshot.build(List.of(), Set.of()));
         log.append(new NewActivityEvent(ActivityEvent.DEATH, T0, ALICE, null, "was blown up by Creeper",
                 new EventData("entity_explosion", "Creeper", null, null)));
         log.append(new NewActivityEvent(ActivityEvent.PVP_KILL, T0 + 1, BOB, ALICE, "slew Alice with their bare hands",
@@ -49,9 +53,9 @@ class StatsEventRoutesTest {
         store.close();
     }
 
-    private static Javalin app(java.util.function.Supplier<EventLog> log) {
+    private Javalin app(Supplier<EventLog> log) {
         Javalin app = Javalin.create(cfg -> cfg.jsonMapper(new JavalinJackson(new ObjectMapper(), true)));
-        StatsEventRoutes.register(app, log);
+        StatsEventRoutes.register(app, snapshots, log);
         return app;
     }
 
@@ -82,6 +86,17 @@ class StatsEventRoutesTest {
 
             assertThat(response.code()).isEqualTo(503);
             assertThat(response.body().string()).isEqualTo("{\"error\":\"stats_unavailable\"}");
+        });
+    }
+
+    @Test
+    void answers503UntilTheFirstSweepHasPublishedASnapshot() {
+        snapshots.clear();
+
+        get("/stats/events", (response, body) -> {
+            assertThat(response.code()).isEqualTo(503);
+            assertThat(body).isEqualTo("{\"error\":\"stats_unavailable\"}");
+            assertThat(OpenApiContract.violations("StatsUnavailableError", body)).isEmpty();
         });
     }
 
