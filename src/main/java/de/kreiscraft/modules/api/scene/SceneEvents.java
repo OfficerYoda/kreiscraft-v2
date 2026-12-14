@@ -11,6 +11,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 import java.util.function.Consumer;
+import java.util.function.Predicate;
 import org.bukkit.Material;
 import org.bukkit.Server;
 import org.bukkit.World;
@@ -38,6 +39,7 @@ public final class SceneEvents implements Listener {
     private final Server server;
     private final Scheduler scheduler;
     private final Map<UUID, PlayerState> states = new HashMap<>();
+    private volatile Predicate<UUID> eligible = id -> true;
     private Consumer<Message> sink;
     private Scheduler.Task stateTask;
     private Scheduler.Task snapshotTask;
@@ -76,13 +78,18 @@ public final class SceneEvents implements Listener {
      * the stats writer thread; delivery hops onto the main thread like the other scene messages.
      */
     public void followActivity(StatsService stats, Scheduler mainThread) {
+        eligible = stats::isEligible;
         stats.addEventListener(event -> mainThread.runOnMain(() -> activity(event)));
     }
 
-    /** Main thread only. Sends a stored event, unless one of its players is currently vanished. */
+    /**
+     * Main thread only. Sends a stored event, unless one of its players is currently vanished or no
+     * longer eligible for stats (hidden, excluded or banned), which can change after the insert.
+     */
     void activity(ActivityEvent event) {
-        if (sink == null || vanished(event.playerId())
-                || event.victim() != null && vanished(event.victim().playerId())) {
+        if (sink == null || !eligible.test(UUID.fromString(event.playerId())) || vanished(event.playerId())
+                || event.victim() != null && (!eligible.test(UUID.fromString(event.victim().playerId()))
+                        || vanished(event.victim().playerId()))) {
             return;
         }
         sink.accept(new Message(1, "activity", event.at(), event));

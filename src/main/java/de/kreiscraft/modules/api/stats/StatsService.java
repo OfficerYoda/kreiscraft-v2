@@ -27,6 +27,8 @@ public final class StatsService {
     private final Clock clock;
     private final Logger logger;
     private final EventLog events;
+    private volatile Set<UUID> banned = Set.of();
+    private volatile Set<UUID> hidden = Set.of();
     private final List<Consumer<ActivityEvent>> eventListeners = new CopyOnWriteArrayList<>();
     private volatile boolean ready;
 
@@ -38,7 +40,7 @@ public final class StatsService {
         this.writer = writer;
         this.clock = clock;
         this.logger = logger;
-        this.events = new EventLog(store, excluded);
+        this.events = new EventLog(store, this::ineligibleFromEvents);
     }
 
     /**
@@ -50,6 +52,7 @@ public final class StatsService {
         Set<UUID> online = Set.copyOf(onlineNow);
         run("initialise stats", () -> {
             store.closeStaleSessions(online, clock.millis());
+            hidden = Set.copyOf(store.hiddenPlayers());
         });
     }
 
@@ -102,6 +105,52 @@ public final class StatsService {
         });
     }
 
+    /**
+     * Replaces the server's ban list (uuids of banned profiles). Banned players leave the snapshot
+     * and the feed until they are unbanned; republishes only when the list changed. Call it before
+     * {@link #sweepFinished()} so the first snapshot already honours the bans.
+     */
+    public void bannedPlayers(Set<UUID> bannedNow) {
+        Set<UUID> next = Set.copyOf(bannedNow);
+        run("update the ban list", () -> {
+            if (!next.equals(banned)) {
+                banned = next;
+                rebuildSnapshot();
+            }
+        });
+    }
+
+    /**
+     * Hides or unhides a stored player, by exact name (case-insensitive) or uuid, and republishes
+     * the snapshot at once. {@code done} runs on the writer thread.
+     */
+    public void setHidden(String target, boolean hide, Consumer<VisibilityResult> done) {
+        run("change visibility of " + target, () -> {
+            var found = store.findPlayer(target);
+            if (found.isEmpty()) {
+                done.accept(VisibilityResult.unknown());
+                return;
+            }
+            KnownPlayer player = found.get();
+            VisibilityResult.Status status = VisibilityResult.Status.UNCHANGED;
+            if (player.hidden() != hide) {
+                store.setHidden(player.uuid(), hide);
+                hidden = Set.copyOf(store.hiddenPlayers());
+                rebuildSnapshot();
+                status = VisibilityResult.Status.CHANGED;
+            }
+            done.accept(new VisibilityResult(status, player.uuid(), player.name()));
+        });
+    }
+
+    /**
+     * Whether the player may appear in stats and the feed: not hidden, not in
+     * {@code modules.api.stats.exclude} and not banned. Cheap and thread-safe.
+     */
+    public boolean isEligible(UUID uuid) {
+        return !excluded.contains(uuid) && !banned.contains(uuid) && !hidden.contains(uuid);
+    }
+
     /** Counts one animal of {@code entityId} ({@code minecraft:cow}) bred by the player. */
     public void animalBred(UUID uuid, String entityId) {
         run("count a bred animal for " + uuid, () -> {
@@ -117,14 +166,17 @@ public final class StatsService {
 
     /**
      * Appends an event to the feed. Thread-safe and non-blocking: the insert runs on the writer,
-     * then every {@link #addEventListener listener} gets the stored event. Events of excluded
-     * players are dropped.
+     * then every {@link #addEventListener listener} gets the stored event. Events of ineligible
+     * players (hidden, excluded or banned, as subject or victim) are dropped.
      */
     public void eventOccurred(NewActivityEvent event) {
         if (excluded.contains(event.subject()) || event.victim() != null && excluded.contains(event.victim())) {
             return;
         }
         run("record " + event.type() + " event", () -> {
+            if (!isEligible(event.subject()) || event.victim() != null && !isEligible(event.victim())) {
+                return;
+            }
             ActivityEvent stored = events.append(event);
             for (Consumer<ActivityEvent> listener : eventListeners) {
                 try {
@@ -153,7 +205,18 @@ public final class StatsService {
         if (!ready) {
             return;
         }
-        holder.publish(StatsSnapshot.build(store.loadPlayers(), excluded));
+        holder.publish(StatsSnapshot.build(store.loadPlayers(), excluded, banned));
+    }
+
+    /** Excluded and banned players, which {@link EventLog} filters on top of the hidden flag. */
+    private Set<UUID> ineligibleFromEvents() {
+        Set<UUID> banNow = banned;
+        if (banNow.isEmpty()) {
+            return excluded;
+        }
+        Set<UUID> all = new java.util.HashSet<>(excluded);
+        all.addAll(banNow);
+        return all;
     }
 
     private void run(String what, StoreWork work) {

@@ -200,8 +200,11 @@ twelve headline statistics. Served from the same in-memory snapshot as
 `GET /stats/players` and `GET /stats/players/{player}`, so a player's rank on a
 leaderboard is always the rank on their profile. The handler never calls the
 Bukkit API: `onlinePlayerCount` is read from the server metrics collector, which
-the main thread refreshes (`metrics-refresh-interval`). Hidden players and
-players in `modules.api.stats.exclude` are left out of every number. The schema
+the main thread refreshes (`metrics-refresh-interval`). Hidden players (see
+[`/stats hide`](commands-and-permissions.md)), banned players and players in
+`modules.api.stats.exclude` are left out of every number; `onlinePlayerCount`
+is the live server count and does not apply this rule. Ranks close up: the
+remaining players are ranked as if the others did not exist. The schema
 is `StatsOverview` in the [OpenAPI document](/reference/openapi.yaml).
 
 **Auth required:** No. The configured `cors-origins` allowlist applies.
@@ -262,8 +265,10 @@ or quits and after every refresh batch (online players every
 and every `sweep-hours`); the handler never calls the Bukkit API. The first
 snapshot is published when the startup sweep has finished, so every `/stats/*`
 endpoint answers `503` until then, including for players who have not joined
-since the plugin was installed. Hidden players and players in
-`modules.api.stats.exclude` are left out. The schema is `PlayerSummary` in the
+since the plugin was installed. Hidden players, banned players and players in
+`modules.api.stats.exclude` are left out. A ban or unban is picked up within
+`modules.api.stats.refresh-seconds`; `/stats hide` and `/stats unhide` take
+effect at once. The schema is `PlayerSummary` in the
 [OpenAPI document](/reference/openapi.yaml).
 
 **Auth required:** No. The configured `cors-origins` allowlist applies.
@@ -370,7 +375,7 @@ from the criteria of the `adventure/kill_a_mob` advancement at runtime, with the
 - `400 Bad Request` — `{"error":"invalid_name"}` when `player` is neither a UUID
   nor a valid username.
 - `404 Not Found` — `{"error":"unknown_player"}` when the server has never seen
-  the player, or the player is hidden or in `modules.api.stats.exclude`.
+  the player, or the player is hidden, banned or in `modules.api.stats.exclude`.
 - `503 Service Unavailable` — `{"error":"stats_unavailable"}`, as for
   `GET /stats/players`.
 
@@ -384,8 +389,11 @@ kills, totems, raids and milestones are not recorded. Events are written by
 Bukkit listeners at `MONITOR` priority (cancelled events are ignored) and
 inserted into `stats.db` off the main thread; they are append-only and never
 trimmed. The handler reads SQLite with a keyset query, never `OFFSET`, and
-never calls the Bukkit API. Events of hidden players and players in
-`modules.api.stats.exclude` are never returned, including old rows. The schema
+never calls the Bukkit API. Events of hidden players, banned players and
+players in `modules.api.stats.exclude` are never returned, as subject or as
+victim and including rows stored before the player was hidden or banned (they
+return when the player is unhidden or unbanned). Such players also produce no
+new events while they are ineligible. The schema
 is `ActivityEventPage` in the [OpenAPI document](/reference/openapi.yaml).
 
 **Auth required:** No. The configured `cors-origins` allowlist applies.
@@ -934,7 +942,8 @@ message, so the website can prepend it to the feed without polling:
 - The message is sent after the event row was stored, so the event is already
   visible on `GET /stats/events`.
 - No `activity` message is sent when the subject or, for `pvp_kill`, the victim
-  is an invisible (vanished) player.
+  is an invisible (vanished) player, or is hidden, banned or in
+  `modules.api.stats.exclude`.
 - The `death` message above is unchanged and still drives the death animation;
   a death produces both messages.
 - Unlike the other messages, `activity` events are not ephemeral: they are

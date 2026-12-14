@@ -71,6 +71,23 @@ class StatsSnapshotTest {
     }
 
     @Test
+    void bannedPlayersAppearNowhereAndRanksCloseUp() {
+        var snapshot = StatsSnapshot.build(List.of(
+                player(1, "Alice", 0L, false, 100, 0),
+                player(2, "Banned", 0L, false, 300, 0),
+                player(3, "Hidden", 0L, true, 200, 0),
+                player(4, "Excluded", 0L, false, 250, 0),
+                player(5, "Bob", 0L, false, 50, 0)), Set.of(new UUID(0, 4)), Set.of(new UUID(0, 2)));
+
+        assertThat(snapshot.summaries()).extracting(PlayerSummary::name).containsExactly("Alice", "Bob");
+        assertThat(snapshot.lookup().find("Banned")).isEmpty();
+        assertThat(snapshot.lookup().find(new UUID(0, 2).toString())).isEmpty();
+        assertThat(snapshot.rankings().playerCount()).isEqualTo(2);
+        assertThat(snapshot.rankings().rank(new UUID(0, 1), StatKeys.PLAYTIME_SECONDS)).isEqualTo(1);
+        assertThat(snapshot.rankings().rank(new UUID(0, 5), StatKeys.PLAYTIME_SECONDS)).isEqualTo(2);
+    }
+
+    @Test
     void holderIsNotReadyUntilASnapshotIsPublished() {
         var holder = new StatsSnapshotHolder();
         assertThat(holder.current()).isNull();

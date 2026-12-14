@@ -258,6 +258,12 @@ api:
   link-prompt-decline: "<red>Ablehnen"
   chat-format-from-web: "<gray>[<green>WEB</green>]</gray> <content>"
   unlinked: "<prefix> <yellow>Deine Website-Verknüpfung wurde aufgehoben."
+  stats-hidden: "<prefix> <green><player> ist jetzt in den Statistiken versteckt."
+  stats-unhidden: "<prefix> <green><player> ist wieder in den Statistiken sichtbar."
+  stats-already-hidden: "<prefix> <yellow><player> ist bereits in den Statistiken versteckt."
+  stats-not-hidden: "<prefix> <yellow><player> ist nicht versteckt."
+  stats-unknown-player: "<prefix> <red>Die Statistiken kennen keinen Spieler namens <player>."
+  stats-unavailable: "<prefix> <red>Die Statistiken laufen nicht. Prüfe das Server-Log."
 ai-chat:
     stats:
       player: "<prefix> <gray>KI-Nutzung von <gold><player></gold><gray>: <aqua><requests></aqua> erfolgreich, <aqua><failed></aqua> fehlgeschlagen, <aqua><tokens></aqua> Tokens (<aqua><prompt-tokens></aqua> Prompt, <aqua><completion-tokens></aqua> Antwort), <green>$<cost></green>."

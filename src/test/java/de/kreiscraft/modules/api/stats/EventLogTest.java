@@ -182,6 +182,30 @@ class EventLogTest {
     }
 
     @Test
+    void ineligiblePlayersAreFilteredAsSubjectAndVictimAtReadTimeAndFollowTheSupplier() throws Exception {
+        java.util.concurrent.atomic.AtomicReference<Set<UUID>> ineligible =
+                new java.util.concurrent.atomic.AtomicReference<>(
+                        Set.of());
+        EventLog live = new EventLog(store, ineligible::get);
+        live.append(death(ALICE, T0, "alice died"));
+        live.append(new NewActivityEvent(ActivityEvent.PVP_KILL, T0 + 1, CAROL, BOB, "slew Bob",
+                new EventData(null, null, "their bare hands", null)));
+        live.append(new NewActivityEvent(ActivityEvent.PVP_KILL, T0 + 2, BOB, CAROL, "slew Carol",
+                new EventData(null, null, "their bare hands", null)));
+        live.append(death(CAROL, T0 + 3, "carol died"));
+
+        assertThat(live.page(everything()).events()).hasSize(4);
+
+        ineligible.set(Set.of(BOB));
+        assertThat(live.page(everything()).events()).extracting(ActivityEvent::text)
+                .containsExactly("carol died", "alice died");
+        assertThat(live.page(new EventQuery(30, null, BOB, null)).events()).isEmpty();
+
+        ineligible.set(Set.of());
+        assertThat(live.page(everything()).events()).hasSize(4);
+    }
+
+    @Test
     void cursorsRoundTripAndRejectGarbage() {
         String cursor = EventCursor.encode(T0, 42);
 

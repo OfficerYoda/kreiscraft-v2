@@ -12,10 +12,11 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Set;
 import java.util.UUID;
+import java.util.function.Supplier;
 
 /**
  * The append-only activity feed in the {@code event} table. Events are never trimmed. Reads page by
- * keyset on {@code (at, seq)} and leave out hidden and excluded players at read time, so old rows
+ * keyset on {@code (at, seq)} and leave out hidden, excluded and banned players at read time, so old rows
  * of a player who is hidden later disappear too.
  *
  * <p>Thread-safe; blocks on disk, so call it off the main thread.
@@ -29,11 +30,23 @@ public final class EventLog {
             + "LEFT JOIN player v ON v.uuid = e.victim_uuid ";
 
     private final StatsStore store;
-    private final Set<UUID> excluded;
+    private final Supplier<Set<UUID>> ineligible;
 
     public EventLog(StatsStore store, Set<UUID> excluded) {
+        this(store, constant(Set.copyOf(excluded)));
+    }
+
+    /**
+     * @param ineligible uuids left out as subject or victim (excluded and banned players), asked on
+     *     every read so changes apply at once; hidden players are filtered through the database
+     */
+    public EventLog(StatsStore store, Supplier<Set<UUID>> ineligible) {
         this.store = store;
-        this.excluded = Set.copyOf(excluded);
+        this.ineligible = ineligible;
+    }
+
+    private static Supplier<Set<UUID>> constant(Set<UUID> uuids) {
+        return () -> uuids;
     }
 
     /** Stores {@code event} and returns it as the feed will serve it, including its id. */
@@ -74,7 +87,7 @@ public final class EventLog {
         List<Object> args = new ArrayList<>();
         StringBuilder sql = new StringBuilder(SELECT).append("WHERE COALESCE(s.hidden, 0) = 0 "
                 + "AND COALESCE(v.hidden, 0) = 0 ");
-        for (UUID uuid : excluded) {
+        for (UUID uuid : ineligible.get()) {
             sql.append("AND e.player_uuid <> ? AND (e.victim_uuid IS NULL OR e.victim_uuid <> ?) ");
             args.add(uuid.toString());
             args.add(uuid.toString());

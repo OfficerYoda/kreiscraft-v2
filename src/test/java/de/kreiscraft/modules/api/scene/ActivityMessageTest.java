@@ -117,6 +117,35 @@ class ActivityMessageTest {
     }
 
     @Test
+    void hiddenAndBannedSubjectsAndVictimsProduceNoActivityMessageEvenForAnAlreadyStoredEvent() throws Exception {
+        ActivityEvent aliceDied = new ActivityEvent("1", ActivityEvent.DEATH, alice.getUniqueId().toString(), "Alice",
+                "2026-12-14T10:00:00Z", "died", null, null, null, null, null);
+        ActivityEvent bobKilledAlice = new ActivityEvent("2", ActivityEvent.PVP_KILL, bob.getUniqueId().toString(),
+                "Bob", "2026-12-14T10:00:00Z", "slew Alice", null, null,
+                new ActivityEvent.PlayerRef(alice.getUniqueId().toString(), "Alice"), "their bare hands", null);
+
+        scene.activity(aliceDied);
+        assertThat(messages).hasSize(1);
+
+        hide("Alice", true);
+        feature.service().bannedPlayers(java.util.Set.of(bob.getUniqueId()));
+        hide("Bob", false);
+        scene.activity(aliceDied);
+        scene.activity(bobKilledAlice);
+        assertThat(messages).hasSize(1);
+
+        hide("Alice", false);
+        scene.activity(aliceDied);
+        scene.activity(bobKilledAlice);
+        assertThat(messages).hasSize(2);
+
+        feature.service().bannedPlayers(java.util.Set.of());
+        hide("Bob", false);
+        scene.activity(bobKilledAlice);
+        assertThat(messages).hasSize(3);
+    }
+
+    @Test
     void nothingIsSentWhileTheSceneStreamIsStopped() throws Exception {
         scene.stop();
 
@@ -124,6 +153,13 @@ class ActivityMessageTest {
                 new EventData(null, null, null, null)));
 
         assertThat(messages).isEmpty();
+    }
+
+    /** Sets the flag and, because the writer runs in order, also waits for everything queued before. */
+    private void hide(String name, boolean hidden) throws Exception {
+        CountDownLatch done = new CountDownLatch(1);
+        feature.service().setHidden(name, hidden, result -> done.countDown());
+        assertThat(done.await(5, TimeUnit.SECONDS)).isTrue();
     }
 
     private void store(NewActivityEvent event) throws Exception {

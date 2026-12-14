@@ -198,6 +198,61 @@ public final class StatsStore implements AutoCloseable {
         }
     }
 
+    /** Uuids of every hidden player. */
+    public synchronized Set<UUID> hiddenPlayers() throws StatsStoreException {
+        Set<UUID> hidden = new java.util.HashSet<>();
+        try (Statement s = connection.createStatement();
+                ResultSet rs = s.executeQuery("SELECT uuid FROM player WHERE hidden <> 0")) {
+            while (rs.next()) {
+                hidden.add(UUID.fromString(rs.getString(1)));
+            }
+        } catch (SQLException e) {
+            throw new StatsStoreException("failed to read hidden players", e);
+        }
+        return hidden;
+    }
+
+    /**
+     * Finds a stored player by uuid or by exact name (case-insensitive). When several players share
+     * a name, the one online now wins, then the one seen last.
+     */
+    synchronized java.util.Optional<KnownPlayer> findPlayer(String uuidOrName) throws StatsStoreException {
+        UUID uuid = parseUuid(uuidOrName);
+        String sql = "SELECT uuid, name, hidden FROM player WHERE "
+                + (uuid != null ? "uuid = ?" : "name = ? COLLATE NOCASE")
+                + " ORDER BY last_seen_at IS NULL DESC, last_seen_at DESC LIMIT 1";
+        try (PreparedStatement ps = connection.prepareStatement(sql)) {
+            ps.setString(1, uuid != null ? uuid.toString() : uuidOrName);
+            try (ResultSet rs = ps.executeQuery()) {
+                return rs.next()
+                        ? java.util.Optional.of(new KnownPlayer(UUID.fromString(rs.getString(1)), rs.getString(2),
+                                rs.getInt(3) != 0))
+                        : java.util.Optional.empty();
+            }
+        } catch (SQLException e) {
+            throw new StatsStoreException("failed to look up a player", e);
+        }
+    }
+
+    /** Sets the {@code hidden} flag of a known player. */
+    public synchronized void setHidden(UUID uuid, boolean hidden) throws StatsStoreException {
+        inTransaction(() -> {
+            try (PreparedStatement ps = connection.prepareStatement("UPDATE player SET hidden = ? WHERE uuid = ?")) {
+                ps.setInt(1, hidden ? 1 : 0);
+                ps.setString(2, uuid.toString());
+                ps.executeUpdate();
+            }
+        });
+    }
+
+    private static UUID parseUuid(String text) {
+        try {
+            return text.length() == 36 ? UUID.fromString(text) : null;
+        } catch (IllegalArgumentException e) {
+            return null;
+        }
+    }
+
     /** Work against the store's connection; used by {@link EventLog}. */
     @FunctionalInterface
     interface SqlQuery<T> {

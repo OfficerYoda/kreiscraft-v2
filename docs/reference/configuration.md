@@ -243,7 +243,7 @@ YAML-only and are read once when the module enables, so a change needs a full se
 | `refresh-seconds` | int | `60` | How often every online player is re-read, so their values move between joins and quits. |
 | `batch-size` | int | `5` | Players read per server tick during a sweep, so the main thread never stalls. Players who never played count towards the batch. |
 | `sweep-hours` | int | `24` | How often every known player (`getOfflinePlayers`, filtered to those who have played) is re-read. A sweep also runs at startup; every `/stats/*` endpoint answers `503` until that first sweep has finished. On a large roster this takes `players / batch-size` ticks. |
-| `exclude` | List\<UUID\> | `[]` | Players left out of every stat, rank and event. They are still stored, but never served. |
+| `exclude` | List\<UUID\> | `[]` | Players left out of every stat, rank and event. They are still stored, but never served. Banned players and players hidden with `/stats hide` are left out the same way. |
 | `passive-animals` | List\<String\> | the 27 breedable animals | Entity type keys counted as `animalKills` on the player profile (a bare key such as `trader_llama` means `minecraft:trader_llama`). |
 
 Non-positive numbers fall back to their default. The statistics live in `stats.db` in the plugin
