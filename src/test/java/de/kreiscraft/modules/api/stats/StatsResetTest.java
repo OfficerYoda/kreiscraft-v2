@@ -229,6 +229,18 @@ class StatsResetTest {
     }
 
     @Test
+    void twoResetsInTheSameSecondKeepBothBackups() {
+        reset.start(reports::add);
+        finishReset();
+        reset.start(reports::add);
+        finishReset();
+
+        assertThat(reports).hasSize(2).allSatisfy(report -> assertThat(report.error()).isNull());
+        assertThat(reports.get(1).backup()).isNotEqualTo(reports.get(0).backup()).exists();
+        assertThat(reports.get(0).backup()).exists();
+    }
+
+    @Test
     void theEndpointsAnswer503AndJoinsAreBlockedUntilTheResetIsDone() {
         reset.start(reports::add);
 

@@ -259,7 +259,8 @@ every player's statistics with `/stats reset`, which only shows what will happen
 `/stats reset confirm` from the same sender within 30 seconds. The reset
 
 1. blocks joins with a short "stats reset in progress" kick, answers `503` on `/stats/*`, pauses the
-   online refresh and the sweeps, and writes `stats-backup-<yyyyMMdd-HHmmss>.db` (UTC) in the plugin
+   online refresh and the sweeps, and writes `stats-backup-<yyyyMMdd-HHmmss>.db` (UTC; a `-2`, `-3`, ... suffix
+   is added if a backup of the same second exists) in the plugin
    data folder; if that backup cannot be written nothing is changed;
 2. sets every vanilla statistic of each online player to 0 on the main thread, `batch-size` players
    per tick;

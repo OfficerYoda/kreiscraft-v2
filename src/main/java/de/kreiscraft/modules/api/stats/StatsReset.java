@@ -1,6 +1,7 @@
 package de.kreiscraft.modules.api.stats;
 
 import de.kreiscraft.core.scheduler.Scheduler;
+import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Clock;
 import java.time.ZoneOffset;
@@ -143,7 +144,7 @@ final class StatsReset {
             service.suspendPublishing();
             refresher.pause();
             collector.pause();
-            Path target = dataFolder.resolve("stats-backup-" + STAMP.format(clock.instant()) + ".db");
+            Path target = backupFile();
             service.backupTo(target).whenComplete((ignored, error) -> scheduler.runOnMain(() -> {
                 if (error != null) {
                     logger.log(Level.SEVERE, "stats reset: backup failed, nothing was reset", error);
@@ -154,6 +155,16 @@ final class StatsReset {
                 logger.info("stats reset: wrote backup " + target.getFileName());
                 wipeOnline();
             }));
+        }
+
+        /** {@code stats-backup-<stamp>.db}, with a {@code -2}, {@code -3}... suffix if that file exists. */
+        private Path backupFile() {
+            String base = "stats-backup-" + STAMP.format(clock.instant());
+            Path file = dataFolder.resolve(base + ".db");
+            for (int n = 2; Files.exists(file); n++) {
+                file = dataFolder.resolve(base + "-" + n + ".db");
+            }
+            return file;
         }
 
         private void wipeOnline() {
