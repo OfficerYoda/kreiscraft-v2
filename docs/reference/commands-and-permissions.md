@@ -30,6 +30,8 @@ Complete reference for all Kreiscraft commands and permission nodes.
 | `/kreiscrafthelp` | `?`, `kchelp` | `admin` | Show configured website/Discord/YouTube help links. | `kreiscraft.admin.help` | true |
 | `/hackerlogs <target> [cheats\|xray]` | — | `anti-cheat` | View stored hack-log entries for a player selector (`@a` shows every selected player). | `kreiscraft.anticheat.view` | op |
 | `/whitelist-requests` | — | `api` | Open the paginated whitelist-request review menu. | `kreiscraft.api.whitelist-review` | op |
+| `/stats reset` | — | `api` | Show what a statistics reset wipes (all vanilla statistics, cached stats and `bred` counts; events and advancements are kept) and arm the confirmation. Works from the console. | `kreiscraft.api.stats.reset` | op |
+| `/stats reset confirm` | — | `api` | Run the reset within 30 seconds of `/stats reset` from the same sender. Writes a `stats-backup-<timestamp>.db` backup, blocks joins while it runs, then runs a fresh sweep (endpoints answer 503 until it ends). A second reset while one runs is refused; the count and failed players are reported and logged. | `kreiscraft.api.stats.reset` | op |
 | `/whitelist-requests approve\|deny <name> <submissionId>` | — | `api` | Approve or deny a specific whitelist request by name and submission id. | `kreiscraft.api.whitelist-review` | op |
 | `/bedrocklist add <name>` | — | `bedrock` | Register a Pending Bedrock Authorization by name for pre-login access. | `kreiscraft.bedrock.admin` | op |
 | `/bedrocklist remove <name>` | — | `bedrock` | Explicitly remove a Bedrock authorization and revoke a bound whitelist entry. | `kreiscraft.bedrock.admin` | op |
@@ -116,6 +118,7 @@ Nodes are listed exactly as declared in `plugin.yml`, grouped by module. The **D
 
 - `kreiscraft.api.link` — **(true)** — Link a browser session to a Bukkit account via `/link-player`.
 - `kreiscraft.api.whitelist-review` — **(op)** — Receive and approve or deny whitelist requests in-game.
+- `kreiscraft.api.stats.reset` — **(op)** — Reset every player's statistics with `/stats reset` and `/stats reset confirm`.
 
 ### `bedrock` module
 

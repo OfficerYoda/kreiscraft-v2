@@ -1,9 +1,11 @@
 package de.kreiscraft.modules.api.stats;
 
+import java.nio.file.Path;
 import java.time.Clock;
 import java.util.List;
 import java.util.Set;
 import java.util.UUID;
+import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.Executor;
 import java.util.function.Consumer;
@@ -108,6 +110,40 @@ public final class StatsService {
             store.incrementTally(uuid, Tallies.BRED, entityId, StatsMapper.displayName(entityId));
             rebuildSnapshot();
         });
+    }
+
+    /**
+     * Takes the snapshot away so the endpoints answer 503 until the next {@link #sweepFinished()}.
+     * Completes once the writer has done so.
+     */
+    public CompletableFuture<Void> suspendPublishing() {
+        return call(() -> {
+            ready = false;
+            holder.clear();
+        });
+    }
+
+    /** Writes a copy of the database to {@code target}. Completes after every earlier write. */
+    public CompletableFuture<Void> backupTo(Path target) {
+        return call(() -> store.backupTo(target));
+    }
+
+    /** Empties the cached statistics ({@link StatsStore#clearStats()}). Completes when done. */
+    public CompletableFuture<Void> clearStats() {
+        return call(store::clearStats);
+    }
+
+    private CompletableFuture<Void> call(StoreWork work) {
+        CompletableFuture<Void> done = new CompletableFuture<>();
+        writer.execute(() -> {
+            try {
+                work.run();
+                done.complete(null);
+            } catch (StatsStoreException | RuntimeException e) {
+                done.completeExceptionally(e);
+            }
+        });
+        return done;
     }
 
     /** The stored activity feed (read side). Call off the main thread. */

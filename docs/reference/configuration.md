@@ -254,6 +254,25 @@ by a newer plugin version, or a migration that fails, is logged, left untouched,
 statistics (`503`) while the rest of the plugin keeps running. Delete nothing to "fix" a mismatch:
 restore the backup or run the newer plugin version.
 
+**Resetting statistics.** An operator with `kreiscraft.api.stats.reset` (or the console) can wipe
+every player's statistics with `/stats reset`, which only shows what will happen, followed by
+`/stats reset confirm` from the same sender within 30 seconds. The reset
+
+1. blocks joins with a short "stats reset in progress" kick, answers `503` on `/stats/*`, pauses the
+   online refresh and the sweeps, and writes `stats-backup-<yyyyMMdd-HHmmss>.db` (UTC) in the plugin
+   data folder; if that backup cannot be written nothing is changed;
+2. sets every vanilla statistic of each online player to 0 on the main thread, `batch-size` players
+   per tick;
+3. rewrites the vanilla statistics file of every other player (`<world>/players/stats/<uuid>.json`
+   on Minecraft 26.1 and later, `<world>/stats` before) to an empty statistics document, keeping its
+   `DataVersion`;
+4. empties `stat`, `distance_mode` and `tally` (including the plugin-tracked `bred` counts); players
+   and stored events stay, and advancements are never touched;
+5. allows joins again and runs a fresh full sweep, so every value and rank is zero when the
+   endpoints answer again. A second reset is refused until that sweep has ended.
+
+The sender gets the number of players reset and the names of any that failed; both are also logged.
+
 ---
 
 ### `ai-chat`

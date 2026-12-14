@@ -35,8 +35,10 @@ final class StatsRefresher {
     private final Logger logger;
     private final List<Scheduler.Task> timers = new ArrayList<>();
     private Scheduler.Task sweepTask;
-    private boolean firstSweepDone;
+    private boolean sweepReported;
+    private boolean paused;
     private boolean stopped;
+    private Runnable freshSweepDone;
 
     StatsRefresher(Scheduler scheduler, Server server, StatsCollector collector, StatsService service,
             StatsConfig config, Logger logger) {
@@ -67,8 +69,41 @@ final class StatsRefresher {
         }
     }
 
+    /**
+     * Stops the online refresh and the sweeps, abandoning a sweep in progress, until
+     * {@link #resume()}. Used while a stats reset rewrites the data underneath.
+     */
+    void pause() {
+        paused = true;
+        if (sweepTask != null) {
+            sweepTask.cancel();
+            sweepTask = null;
+        }
+    }
+
+    void resume() {
+        paused = false;
+    }
+
+    /**
+     * Resumes and re-reads every known player from scratch. Like the startup sweep, the endpoints
+     * stay unavailable until it ends.
+     *
+     * @param onFinished runs on the main thread when the sweep has ended
+     */
+    void startFreshSweep(Runnable onFinished) {
+        paused = false;
+        if (sweepTask != null) {
+            sweepTask.cancel();
+            sweepTask = null;
+        }
+        sweepReported = false;
+        freshSweepDone = onFinished;
+        startSweep();
+    }
+
     private void startSweep() {
-        if (stopped || sweepTask != null) {
+        if (stopped || paused || sweepTask != null) {
             return;
         }
         Iterator<OfflinePlayer> roster;
@@ -99,13 +134,21 @@ final class StatsRefresher {
     }
 
     private void finishSweep() {
-        if (!firstSweepDone) {
-            firstSweepDone = true;
+        if (!sweepReported) {
+            sweepReported = true;
             service.sweepFinished();
+        }
+        Runnable done = freshSweepDone;
+        freshSweepDone = null;
+        if (done != null) {
+            done.run();
         }
     }
 
     private void refreshOnline() {
+        if (stopped || paused) {
+            return;
+        }
         List<PlayerRefresh> batch = new ArrayList<>();
         for (Player player : server.getOnlinePlayers()) {
             PlayerRefresh refresh = readQuietly(player);

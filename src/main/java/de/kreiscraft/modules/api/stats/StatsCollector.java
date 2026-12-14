@@ -1,6 +1,7 @@
 package de.kreiscraft.modules.api.stats;
 
 import java.time.Clock;
+import java.util.Map;
 import org.bukkit.OfflinePlayer;
 import org.bukkit.Server;
 import org.bukkit.entity.Player;
@@ -20,6 +21,7 @@ public final class StatsCollector implements Listener {
     private final StatsService service;
     private final Clock clock;
     private final BukkitStatReader reader;
+    private volatile boolean paused;
 
     public StatsCollector(StatsService service, Clock clock, StatsConfig config, Server server) {
         this.service = service;
@@ -35,7 +37,20 @@ public final class StatsCollector implements Listener {
     @EventHandler(priority = EventPriority.MONITOR)
     public void onQuit(PlayerQuitEvent event) {
         Player player = event.getPlayer();
-        service.playerQuit(player.getUniqueId(), player.getName(), firstJoinedAt(player), read(player));
+        StatsReading reading = paused ? StatsReading.of(Map.of()) : read(player);
+        service.playerQuit(player.getUniqueId(), player.getName(), firstJoinedAt(player), reading);
+    }
+
+    /**
+     * While paused (a stats reset is running) quits store no statistics and breeding is not
+     * counted, so nothing stale is written behind the reset.
+     */
+    public void pause() {
+        paused = true;
+    }
+
+    public void resume() {
+        paused = false;
     }
 
     /** Records a player who is online now (join, or already online when the feature starts). */
@@ -50,7 +65,7 @@ public final class StatsCollector implements Listener {
 
     @EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true)
     public void onBreed(EntityBreedEvent event) {
-        if (event.getBreeder() instanceof Player breeder) {
+        if (!paused && event.getBreeder() instanceof Player breeder) {
             service.animalBred(breeder.getUniqueId(), event.getEntityType().getKey().toString());
         }
     }

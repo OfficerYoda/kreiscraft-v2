@@ -4,7 +4,9 @@ import de.kreiscraft.core.event.EventBus;
 import de.kreiscraft.core.scheduler.Scheduler;
 import java.nio.file.Path;
 import java.time.Clock;
+import java.util.ArrayList;
 import java.util.HashSet;
+import java.util.List;
 import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.ExecutorService;
@@ -35,6 +37,7 @@ public final class StatsFeature {
     private EventRecorder recorder;
     private StatsRefresher refresher;
     private ExecutorService writer;
+    private final List<Runnable> stopHooks = new ArrayList<>();
 
     private StatsFeature(Logger logger) {
         this.logger = logger;
@@ -110,6 +113,11 @@ public final class StatsFeature {
         return collector;
     }
 
+    /** The background refresh, or {@code null} while the feature is unavailable. */
+    StatsRefresher refresher() {
+        return refresher;
+    }
+
     /**
      * The activity feed, or {@code null} while the feature is unavailable. To follow new events
      * live, subscribe with {@link StatsService#addEventListener}.
@@ -119,8 +127,15 @@ public final class StatsFeature {
         return current == null ? null : current.events();
     }
 
+    /** Runs {@code hook} first when the feature stops, so dependent work can wind down. */
+    void onStop(Runnable hook) {
+        stopHooks.add(hook);
+    }
+
     /** Stops the listeners, finishes pending writes and closes the database. Idempotent. */
     public void stop() {
+        stopHooks.forEach(Runnable::run);
+        stopHooks.clear();
         if (refresher != null) {
             refresher.stop();
             refresher = null;

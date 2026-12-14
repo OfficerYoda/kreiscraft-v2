@@ -258,6 +258,20 @@ api:
   link-prompt-decline: "<red>Decline"
   chat-format-from-web: "<gray>[<green>WEB</green>]</gray> <content>"
   unlinked: "<prefix> <yellow>Your website link has been removed."
+  stats-reset-preview: |-
+    <prefix> <red>This resets the statistics of every player, online and offline:
+    <gray>- all vanilla statistics
+    <gray>- the cached stats and the animals-bred counts
+    <gray>Events and advancements are kept. A backup of stats.db is written first, joining is blocked while it runs, and the stats endpoints answer 503 until a fresh sweep has finished.
+    <yellow>Run <gold>/stats reset confirm</gold> within <seconds> seconds to continue.
+  stats-reset-not-confirmed: "<prefix> <red>Nothing to confirm. Run /stats reset first and confirm within 30 seconds from the same sender."
+  stats-reset-started: "<prefix> <yellow>Stats reset started. Joining is blocked until the data is wiped."
+  stats-reset-running: "<prefix> <red>A stats reset is already running."
+  stats-reset-unavailable: "<prefix> <red>Stats are not available (disabled or the database could not be opened)."
+  stats-reset-done: "<prefix> <green>Reset the statistics of <count> players. Backup: <backup>. A fresh sweep is rebuilding the stats."
+  stats-reset-failures: "<prefix> <red>Could not reset: <players>. See the server log."
+  stats-reset-error: "<prefix> <red>Stats reset problem: <error>. See the server log."
+  stats-reset-kick: "<red>The statistics are being reset. Please try again in a moment."
 ai-chat:
     stats:
       player: "<prefix> <gray>AI usage for <gold><player></gold><gray>: <aqua><requests></aqua> successful, <aqua><failed></aqua> failed, <aqua><tokens></aqua> tokens (<aqua><prompt-tokens></aqua> prompt, <aqua><completion-tokens></aqua> completion), <green>$<cost></green>."

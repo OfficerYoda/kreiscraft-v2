@@ -172,6 +172,29 @@ public final class StatsStore implements AutoCloseable {
         });
     }
 
+    /**
+     * Empties the caches of vanilla data: {@code stat}, {@code distance_mode} and {@code tally}
+     * (the plugin-tracked {@code bred} counts included). Players and events are kept.
+     */
+    public synchronized void clearStats() throws StatsStoreException {
+        inTransaction(() -> {
+            try (Statement s = connection.createStatement()) {
+                s.executeUpdate("DELETE FROM stat");
+                s.executeUpdate("DELETE FROM distance_mode");
+                s.executeUpdate("DELETE FROM tally");
+            }
+        });
+    }
+
+    /** Writes a consistent copy of the whole database to {@code target}, which must not exist yet. */
+    public synchronized void backupTo(Path target) throws StatsStoreException {
+        try (Statement s = connection.createStatement()) {
+            s.execute("VACUUM INTO '" + target.toAbsolutePath().toString().replace("'", "''") + "'");
+        } catch (SQLException e) {
+            throw new StatsStoreException("failed to back up the stats database to " + target.getFileName(), e);
+        }
+    }
+
     /** Every player row, hidden ones included, with its stored statistics. */
     public synchronized List<StoredPlayer> loadPlayers() throws StatsStoreException {
         try {

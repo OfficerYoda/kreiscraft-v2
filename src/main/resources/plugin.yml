@@ -59,6 +59,9 @@ permissions:
   kreiscraft.api.whitelist-review:
     description: Receive and approve or deny whitelist requests in-game
     default: op
+  kreiscraft.api.stats.reset:
+    description: Reset every player's statistics with /stats reset
+    default: op
   kreiscraft.bedrock.admin:
     description: Manage the bedrock whitelist
     default: op
