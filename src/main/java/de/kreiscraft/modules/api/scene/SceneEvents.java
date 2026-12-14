@@ -2,6 +2,8 @@ package de.kreiscraft.modules.api.scene;
 
 import de.kreiscraft.core.scheduler.Scheduler;
 import de.kreiscraft.modules.api.dto.PlayerState;
+import de.kreiscraft.modules.api.stats.ActivityEvent;
+import de.kreiscraft.modules.api.stats.StatsService;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.HashMap;
@@ -67,6 +69,28 @@ public final class SceneEvents implements Listener {
             snapshotTask.cancel();
         }
         states.clear();
+    }
+
+    /**
+     * Streams every stored activity event as an {@code activity} message. The listener is called on
+     * the stats writer thread; delivery hops onto the main thread like the other scene messages.
+     */
+    public void followActivity(StatsService stats, Scheduler mainThread) {
+        stats.addEventListener(event -> mainThread.runOnMain(() -> activity(event)));
+    }
+
+    /** Main thread only. Sends a stored event, unless one of its players is currently vanished. */
+    void activity(ActivityEvent event) {
+        if (sink == null || vanished(event.playerId())
+                || event.victim() != null && vanished(event.victim().playerId())) {
+            return;
+        }
+        sink.accept(new Message(1, "activity", event.at(), event));
+    }
+
+    private boolean vanished(String playerId) {
+        Player player = server.getPlayer(UUID.fromString(playerId));
+        return player != null && PlayerState.snapshot(player).isInvisible();
     }
 
     public Message snapshot() {

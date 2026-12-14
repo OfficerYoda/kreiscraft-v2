@@ -773,6 +773,42 @@ website can retain state, but must not render or involve them in interactions.
 | `food_eaten`              | `{ player, kind }`                  | Completed consumption. `kind` is `food` for non-golden food or `golden_apple` for normal or enchanted golden apples.                                         |
 | `potion_drank`            | `{ player }`                        | Completed potion drinking.                                                                                                                                   |
 | `level_milestone_reached` | `{ player, level }`                 | The player crossed upward over a positive multiple of 10.                                                                                                    |
+| `activity`                | `ActivityEvent`                     | A stored activity-feed event (see below), sent right after it was stored. Not sent for invisible players.                                                    |
+
+### `activity` messages
+
+Every event the activity feed stores (`death`, `pvp_kill` and announced
+`advancement`, see `GET /stats/events`) is also pushed as an `activity`
+message, so the website can prepend it to the feed without polling:
+
+```json
+{
+  "version": 1,
+  "type": "activity",
+  "occurredAt": "2026-12-14T10:00:00Z",
+  "data": {
+    "id": "412",
+    "type": "advancement",
+    "playerId": "xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx",
+    "playerName": "PlayerName",
+    "at": "2026-12-14T10:00:00Z",
+    "text": "has made the advancement Diamonds!",
+    "advancement": { "key": "story/mine_diamond", "title": "Diamonds!", "frame": "task" }
+  }
+}
+```
+
+- `data` is exactly the `ActivityEvent` that `GET /stats/events` returns for the
+  same event, including `id`. Use `id` to drop duplicates against a page that
+  was loaded around the same time. `occurredAt` equals `data.at`.
+- The message is sent after the event row was stored, so the event is already
+  visible on `GET /stats/events`.
+- No `activity` message is sent when the subject or, for `pvp_kill`, the victim
+  is an invisible (vanished) player.
+- The `death` message above is unchanged and still drives the death animation;
+  a death produces both messages.
+- Unlike the other messages, `activity` events are not ephemeral: they are
+  persisted, so a client that reconnects can catch up with `GET /stats/events`.
 
 All gameplay events are emitted only after the final, uncancelled Minecraft
 outcome is known. The plugin owns semantic qualification; the website owns
