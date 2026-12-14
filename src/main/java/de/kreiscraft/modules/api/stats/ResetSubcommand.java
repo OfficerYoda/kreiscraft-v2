@@ -62,7 +62,7 @@ final class ResetSubcommand {
         if (current == null) {
             messages.send(sender, "api.stats-reset-unavailable");
         } else if (!confirmations.confirm(key(sender))) {
-            messages.send(sender, "api.stats-reset-not-confirmed");
+            messages.send(sender, "api.stats-reset-not-confirmed", "seconds", WINDOW_SECONDS);
         } else if (current.start(report -> report(sender, report))) {
             messages.send(sender, "api.stats-reset-started");
         } else {

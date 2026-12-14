@@ -89,6 +89,7 @@ class StatsResetCommandTest {
         dispatcher.execute("stats reset confirm", player("Admin", true));
 
         assertThat(messages.sentKeys).containsExactly("api.stats-reset-not-confirmed");
+        assertThat(messages.sent).containsExactly("api.stats-reset-not-confirmed 30");
         verify(reset, never()).start(any());
     }
 
