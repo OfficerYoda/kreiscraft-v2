@@ -102,6 +102,22 @@ public final class StatsStore implements AutoCloseable {
         inTransaction(() -> writeReading(uuid, reading));
     }
 
+    /** Adds one to a favourite entry of a known player, creating it at one. */
+    public synchronized void incrementTally(UUID uuid, String list, String id, String name)
+            throws StatsStoreException {
+        inTransaction(() -> {
+            try (PreparedStatement ps = connection.prepareStatement(
+                    "INSERT INTO tally (uuid, list, id, name, count) VALUES (?, ?, ?, ?, 1) "
+                            + "ON CONFLICT(uuid, list, id) DO UPDATE SET count = count + 1")) {
+                ps.setString(1, uuid.toString());
+                ps.setString(2, list);
+                ps.setString(3, id);
+                ps.setString(4, name);
+                ps.executeUpdate();
+            }
+        });
+    }
+
     /**
      * Gives every player still marked online who is not in {@code reallyOnline} a last-seen time,
      * so a crash or restart does not leave them online forever.

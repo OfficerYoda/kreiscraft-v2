@@ -68,7 +68,7 @@ public final class StatsFeature {
         });
         Set<UUID> excluded = new HashSet<>(config.exclude());
         feature.service = new StatsService(feature.store, feature.snapshots, excluded, feature.writer, clock, logger);
-        feature.collector = new StatsCollector(feature.service, clock);
+        feature.collector = new StatsCollector(feature.service, clock, config, server);
 
         Set<UUID> online = new HashSet<>();
         for (Player player : server.getOnlinePlayers()) {

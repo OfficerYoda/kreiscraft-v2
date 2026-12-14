@@ -124,4 +124,37 @@ class StatsServiceTest {
 
         assertThat(holder.current().summaries()).extracting(PlayerSummary::name).containsExactly("Alice");
     }
+
+    private java.util.List<Tally> bred(UUID uuid) {
+        return PlayerStats.of(holder.current().lookup().find(uuid.toString()).orElseThrow(),
+                holder.current().rankings()).favorites().get("bred");
+    }
+
+    @Test
+    void breedingIncrementsTheBredFavouritePerSpecies() {
+        StatsService service = service(Set.of());
+        service.initialize(Set.of());
+        service.playerJoined(ALICE, "Alice", 1_000L);
+
+        service.animalBred(ALICE, "minecraft:cow");
+        service.animalBred(ALICE, "minecraft:cow");
+        service.animalBred(ALICE, "minecraft:pig");
+
+        assertThat(bred(ALICE)).containsExactly(new Tally("minecraft:cow", "Cow", 2),
+                new Tally("minecraft:pig", "Pig", 1));
+    }
+
+    @Test
+    void bredFavouritesSurviveARefreshOfTheVanillaStatistics() {
+        StatsService service = service(Set.of());
+        service.initialize(Set.of());
+        service.playerJoined(ALICE, "Alice", 1_000L);
+        service.animalBred(ALICE, "minecraft:cow");
+
+        service.statsRefreshed(ALICE, new StatsMapper(new MaterialCatalog(Set.of(), Set.of(), Set.of(), Set.of()),
+                Set.of(), Set.of()).map(RawStats.builder().count(VanillaStat.ANIMALS_BRED, 9).build()));
+        service.playerQuit(ALICE, "Alice", 1_000L, StatsReading.of(Map.of(StatKeys.DEATHS, 1.0)));
+
+        assertThat(bred(ALICE)).containsExactly(new Tally("minecraft:cow", "Cow", 1));
+    }
 }

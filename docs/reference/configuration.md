@@ -244,7 +244,7 @@ YAML-only and are read once when the module enables, so a change needs a full se
 | `batch-size` | int | `5` | Players read per tick during a full sweep. Reserved for the background sweep. |
 | `sweep-hours` | int | `24` | How often every known player is re-read. Reserved for the background sweep. |
 | `exclude` | List\<UUID\> | `[]` | Players left out of every stat, rank and event. They are still stored, but never served. |
-| `passive-animals` | List\<String\> | the 27 breedable animals | Entity type keys counted as `animalKills`. Reserved for the player profile. |
+| `passive-animals` | List\<String\> | the 27 breedable animals | Entity type keys counted as `animalKills` on the player profile (a bare key such as `trader_llama` means `minecraft:trader_llama`). |
 
 Non-positive numbers fall back to their default. The statistics live in `stats.db` in the plugin
 data folder (SQLite, using the driver Paper bundles). Its schema is versioned with

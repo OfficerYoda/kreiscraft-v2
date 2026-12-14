@@ -241,6 +241,77 @@ the migration and backup behaviour.
 
 ---
 
+### `GET /stats/players/{player}`
+
+**Description:** Returns one player's full statistics document: every stat, its
+rank among all ranked players, distance by mode and favourites. Served from the
+same in-memory snapshot as `GET /stats/players`, so ranks always agree with the
+player list; the handler never calls the Bukkit API. The schema is `PlayerStats`
+in the [OpenAPI document](/reference/openapi.yaml).
+
+**Auth required:** No. The configured `cors-origins` allowlist applies.
+
+**Path parameter:**
+
+| Parameter | Description                                                                                                           |
+| --------- | --------------------------------------------------------------------------------------------------------------------- |
+| `player`  | A player UUID (dashed) or an exact Minecraft username (1–16 letters, digits or `_`), case-insensitive. A UUID can never be a valid username. |
+
+**Response:**
+
+- `200 OK` — JSON object, with `Cache-Control: public, max-age=30`:
+
+```json
+{
+  "uuid": "xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx",
+  "name": "PlayerName",
+  "online": false,
+  "lastSeenAt": "2026-12-14T10:00:00Z",
+  "playtimeSeconds": 86400,
+  "deaths": 3,
+  "firstJoinedAt": "2026-01-02T18:30:00Z",
+  "stats": { "playtimeSeconds": 86400, "deaths": 3, "blocksMined": 5120, "...": 0 },
+  "ranks": { "playtimeSeconds": 2, "deaths": 7, "blocksMined": 1, "...": 1 },
+  "playerCount": 24,
+  "distanceByMode": { "walk": 12034.5, "sprint": 801.25, "...": 0 },
+  "favorites": {
+    "mined": [{ "id": "minecraft:deepslate", "name": "Deepslate", "count": 2210 }],
+    "placed": [],
+    "killed": [],
+    "bred": []
+  }
+}
+```
+
+`stats` and `ranks` contain all 31 keys of the `StatValues` and `StatRanks`
+schemas, `distanceByMode` all 17 modes.
+
+| Field            | Description                                                                                                                                                  |
+| ---------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `uuid` … `deaths` | The same summary fields as [`GET /stats/players`](#get-statsplayers).                                                                                       |
+| `firstJoinedAt`  | ISO-8601 UTC timestamp of the first join.                                                                                                                    |
+| `stats`          | Every statistic in API units: seconds (ticks / 20), blocks (cm / 100) and health points (stored damage / 10; 2 points = 1 heart).                            |
+| `ranks`          | 1-based rank per stat key, higher value first. Ties share a rank (1, 2, 2, 4) and are listed alphabetically by name. Zero values are ranked too.            |
+| `playerCount`    | Number of ranked players (denominator for "rank 3 of 24").                                                                                                   |
+| `distanceByMode` | Blocks per way of moving: `walk`, `sprint`, `crouch`, `swim`, `walkOnWater`, `walkUnderWater`, `climb`, `fall`, `fly`, `elytra`, `boat`, `minecart`, `horse`, `pig`, `strider`, `happyGhast`, `nautilus`. `stats.distanceBlocks` is their sum. |
+| `favorites`      | Top five (most first) per list: `mined` (blocks mined), `placed` (blocks placed), `killed` (hostile mobs killed) and `bred` (animals bred per species). `id` is a Minecraft id, `name` its title-cased key. `bred` is counted by the plugin from the moment stats were installed, so it starts at zero. |
+
+How each stat is derived (for example `mobKills` counts only hostile types, not
+vanilla `mob_kills`, and `blocksPlaced` sums item use over block items) is
+described in the descriptions of the `StatValues` schema. The hostile list is read
+from the criteria of the `adventure/kill_a_mob` advancement at runtime, with the
+42 "Monster Hunter" monsters of 26.x as fallback; the animals counted as
+`animalKills` come from `modules.api.stats.passive-animals`.
+
+- `400 Bad Request` — `{"error":"invalid_name"}` when `player` is neither a UUID
+  nor a valid username.
+- `404 Not Found` — `{"error":"unknown_player"}` when the server has never seen
+  the player, or the player is hidden or in `modules.api.stats.exclude`.
+- `503 Service Unavailable` — `{"error":"stats_unavailable"}`, as for
+  `GET /stats/players`.
+
+---
+
 ### `GET /initialize`
 
 **Description:** Initialises or resumes a browser session. Checks for an

@@ -71,6 +71,14 @@ public final class StatsService {
         });
     }
 
+    /** Counts one animal of {@code entityId} ({@code minecraft:cow}) bred by the player. */
+    public void animalBred(UUID uuid, String entityId) {
+        run("count a bred animal for " + uuid, () -> {
+            store.incrementTally(uuid, Tallies.BRED, entityId, StatsMapper.displayName(entityId));
+            rebuildSnapshot();
+        });
+    }
+
     /** Reloads every player from the store and swaps in a new snapshot. Runs on the writer. */
     void rebuildSnapshot() throws StatsStoreException {
         holder.publish(StatsSnapshot.build(store.loadPlayers(), excluded));

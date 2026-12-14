@@ -29,6 +29,7 @@ import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
+import org.mockbukkit.mockbukkit.MockBukkit;
 import org.mockito.ArgumentCaptor;
 
 class StatsFeatureTest {
@@ -44,6 +45,7 @@ class StatsFeatureTest {
 
     @BeforeEach
     void setUp() {
+        MockBukkit.mock();
         server = mock(Server.class);
         when(server.getOnlinePlayers()).thenReturn(List.of());
         events = mock(EventBus.class);
@@ -54,6 +56,7 @@ class StatsFeatureTest {
         if (feature != null) {
             feature.stop();
         }
+        MockBukkit.unmock();
     }
 
     private StatsFeature start(StatsConfig config) {

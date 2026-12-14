@@ -12,8 +12,11 @@ import java.util.UUID;
  *
  * @param players eligible players (not hidden, not excluded), sorted by name
  * @param summaries one {@code PlayerSummary} per eligible player, sorted by name
+ * @param rankings rank of every eligible player for every stat key
+ * @param lookup finds an eligible player by uuid or username
  */
-public record StatsSnapshot(List<StoredPlayer> players, List<PlayerSummary> summaries) {
+public record StatsSnapshot(List<StoredPlayer> players, List<PlayerSummary> summaries, StatRankings rankings,
+        PlayerLookup lookup) {
 
     public static final Comparator<StoredPlayer> BY_NAME = Comparator
             .comparing((StoredPlayer p) -> p.name().toLowerCase(java.util.Locale.ROOT))
@@ -30,6 +33,7 @@ public record StatsSnapshot(List<StoredPlayer> players, List<PlayerSummary> summ
                 .filter(p -> !p.hidden() && !excluded.contains(p.uuid()))
                 .sorted(BY_NAME)
                 .toList();
-        return new StatsSnapshot(eligible, eligible.stream().map(PlayerSummary::of).toList());
+        return new StatsSnapshot(eligible, eligible.stream().map(PlayerSummary::of).toList(),
+                StatRankings.of(eligible), PlayerLookup.of(eligible));
     }
 }

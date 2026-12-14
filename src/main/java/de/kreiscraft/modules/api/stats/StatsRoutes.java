@@ -1,6 +1,7 @@
 package de.kreiscraft.modules.api.stats;
 
 import io.javalin.Javalin;
+import io.javalin.http.Context;
 import io.javalin.http.Handler;
 import java.util.Map;
 
@@ -15,7 +16,8 @@ public final class StatsRoutes {
     private StatsRoutes() {}
 
     public static void register(Javalin app, StatsSnapshotHolder snapshots) {
-        app.get("/stats/players", snapshotHandler(snapshots, snapshot -> snapshot.summaries()));
+        app.get("/stats/players", snapshotHandler(snapshots, (snapshot, ctx) -> snapshot.summaries()));
+        app.get("/stats/players/{player}", snapshotHandler(snapshots, StatsRoutes::playerStats));
     }
 
     /** Wraps a handler so it answers {@code 503 stats_unavailable} while there is no snapshot. */
@@ -26,13 +28,31 @@ public final class StatsRoutes {
                 ctx.status(503).json(Map.of("error", "stats_unavailable"));
                 return;
             }
+            Object body = response.body(snapshot, ctx);
+            if (body instanceof Failure failure) {
+                ctx.status(failure.status()).json(Map.of("error", failure.code()));
+                return;
+            }
             ctx.header("Cache-Control", CACHE_CONTROL);
-            ctx.json(response.body(snapshot));
+            ctx.json(body);
         };
+    }
+
+    private static Object playerStats(StatsSnapshot snapshot, Context ctx) {
+        String segment = ctx.pathParam("player");
+        if (!PlayerLookup.isValidSegment(segment)) {
+            return new Failure(400, "invalid_name");
+        }
+        return snapshot.lookup().find(segment).<Object>map(player -> PlayerStats.of(player, snapshot.rankings()))
+                .orElseGet(() -> new Failure(404, "unknown_player"));
+    }
+
+    /** Returned by a {@link SnapshotResponse} to answer {@code {"error": code}} without caching. */
+    record Failure(int status, String code) {
     }
 
     @FunctionalInterface
     interface SnapshotResponse {
-        Object body(StatsSnapshot snapshot);
+        Object body(StatsSnapshot snapshot, Context ctx);
     }
 }
