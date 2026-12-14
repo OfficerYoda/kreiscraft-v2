@@ -82,7 +82,7 @@ class StatsResetTest {
         holder = new StatsSnapshotHolder();
         service = new StatsService(store, holder, Set.of(), Runnable::run, CLOCK, Logger.getLogger("test"));
         service.initialize(Set.of(ONLINE_ID));
-        StatsConfig config = new StatsConfig(true, 60, batchSize, 24, null, null);
+        StatsConfig config = new StatsConfig(true, 100_000, batchSize, 24, null, null);
         collector = new StatsCollector(service, CLOCK, config, server);
         refresher = new StatsRefresher(scheduler, server, collector, service, config, Logger.getLogger("test"));
         refresher.start();
