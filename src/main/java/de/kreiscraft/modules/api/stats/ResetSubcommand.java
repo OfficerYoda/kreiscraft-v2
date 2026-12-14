@@ -13,7 +13,7 @@ import org.bukkit.entity.Player;
  * {@code /stats reset} shows what would be wiped; {@code /stats reset confirm} from the same
  * sender within the window runs it.
  */
-final class ResetSubcommand implements StatsSubcommand {
+final class ResetSubcommand {
 
     static final String PERMISSION = "kreiscraft.api.stats.reset";
     static final long WINDOW_SECONDS = 30;
@@ -32,13 +32,7 @@ final class ResetSubcommand implements StatsSubcommand {
         this.messages = messages;
     }
 
-    @Override
-    public String permission() {
-        return PERMISSION;
-    }
-
-    @Override
-    public LiteralArgumentBuilder<CommandSourceStack> node() {
+    LiteralArgumentBuilder<CommandSourceStack> node() {
         return Commands.literal("reset")
                 .requires(source -> source.getSender().hasPermission(PERMISSION))
                 .executes(ctx -> {

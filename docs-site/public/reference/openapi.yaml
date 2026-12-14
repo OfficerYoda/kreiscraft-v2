@@ -351,7 +351,8 @@ paths:
         Stored deaths, PvP kills and advancements, newest first. Pass
         `nextCursor` from a page as `before` to get the following page. With
         `playerId`, only events that involve that player are returned (as the
-        subject, or as the victim of a PvP kill).
+        subject, or as the victim of a PvP kill). Events of hidden, banned and
+        excluded players are left out, as subject or victim.
       security: []
       parameters:
         - name: limit
@@ -1670,6 +1671,27 @@ components:
           properties:
             player:
               $ref: "#/components/schemas/PlayerState"
+    ActivityMessage:
+      type: object
+      description: |
+        A stored activity event, pushed live right after it was stored. `data`
+        is exactly the `ActivityEvent` that `GET /stats/events` returns for the
+        same event, so `data.id` can be used to drop duplicates against an
+        already loaded page. `occurredAt` equals `data.at`. Not sent for
+        vanished (invisible), hidden, banned or excluded players.
+      required: [version, type, occurredAt, data]
+      properties:
+        version:
+          type: integer
+          const: 1
+        type:
+          type: string
+          const: activity
+        occurredAt:
+          type: string
+          format: date-time
+        data:
+          $ref: "#/components/schemas/ActivityEvent"
     SceneMessage:
       oneOf:
         - $ref: "#/components/schemas/SceneSnapshotMessage"
@@ -1682,3 +1704,4 @@ components:
         - $ref: "#/components/schemas/FoodEatenMessage"
         - $ref: "#/components/schemas/LevelMilestoneReachedMessage"
         - $ref: "#/components/schemas/PlayerEventMessage"
+        - $ref: "#/components/schemas/ActivityMessage"

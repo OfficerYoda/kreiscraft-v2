@@ -1,6 +1,8 @@
 package de.kreiscraft.modules.api.stats;
 
+import com.mojang.brigadier.builder.LiteralArgumentBuilder;
 import de.kreiscraft.core.module.ModuleContext;
+import io.papermc.paper.command.brigadier.CommandSourceStack;
 import java.nio.file.Path;
 import java.time.Clock;
 import java.time.Duration;
@@ -10,38 +12,32 @@ import org.bukkit.Bukkit;
 import org.bukkit.Server;
 import org.bukkit.World;
 
-/** Registers {@code /stats} with the subcommands the stats feature offers. */
+/** Wires the Bukkit-facing pieces of {@code /stats reset}. */
 public final class StatsCommands {
 
     private StatsCommands() {}
 
     /**
-     * Registers {@code /stats} and the listener that blocks joins during a reset. The command works
-     * even while the feature is unavailable; its subcommands then say so.
+     * Builds the {@code reset} literal for {@code /stats} and registers the listener that blocks
+     * joins while a reset wipes data. The literal works even while the feature is unavailable; it
+     * then says so.
      */
-    public static void register(ModuleContext ctx, StatsFeature feature, StatsConfig config, Clock clock) {
+    public static LiteralArgumentBuilder<CommandSourceStack> reset(ModuleContext ctx, StatsFeature feature,
+            StatsConfig config, Clock clock) {
         Server server = ctx.plugin().getServer();
         StatsReset reset = null;
         if (feature.service() != null) {
             reset = new StatsReset(server, ctx.scheduler(), feature.service(), feature.refresher(),
                     feature.collector(), new OnlineStatWiper()::wipe, () -> statsDirectory(server),
-                    StatsCommands::dataVersion,
-                    ctx.plugin().getDataFolder().toPath(), clock, config.batchSize(), ctx.plugin().getLogger());
+                    StatsCommands::dataVersion, ctx.plugin().getDataFolder().toPath(), clock, config.batchSize(),
+                    ctx.plugin().getLogger());
             ctx.events().register(new StatsResetJoinGuard(reset::joinsBlocked, ctx.messages()));
             feature.onStop(reset::cancel);
         }
         StatsReset available = reset;
-        ctx.commands().register(StatsCommand.build(subcommands(ctx, () -> available, clock)),
-                "Manage the player statistics");
-    }
-
-    /** Every subcommand of {@code /stats}. Add one line per new subcommand. */
-    static List<StatsSubcommand> subcommands(ModuleContext ctx, java.util.function.Supplier<StatsReset> reset,
-            Clock clock) {
-        List<StatsSubcommand> subcommands = new ArrayList<>();
-        subcommands.add(new ResetSubcommand(reset, new ResetConfirmations(clock,
-                Duration.ofSeconds(ResetSubcommand.WINDOW_SECONDS)), ctx.messages()));
-        return subcommands;
+        return new ResetSubcommand(() -> available,
+                new ResetConfirmations(clock, Duration.ofSeconds(ResetSubcommand.WINDOW_SECONDS)),
+                ctx.messages()).node();
     }
 
     private static Path statsDirectory(Server server) {

@@ -121,6 +121,10 @@ Listens on a plugin-messaging channel (default `kreiscraft:mod_checker`) for rep
 
 Starts a Javalin HTTP and WebSocket server. Exposes REST routes for player data, whitelist management, browser↔player account linking, and real-time metrics. WebSocket endpoints relay in-game chat and publish a read-only scene event stream to connected browser clients. Configuration parameters that affect Javalin internals (host, port, CORS origins, session cookie, heartbeat interval, HTTP async timeout) restart the server on reload; metrics refresh and verification timeouts require a full plugin restart.
 
+`/stats hide <player>` and `/stats unhide <player>` (`kreiscraft.api.stats.hide`,
+default: op) take a player out of, or back into, the website statistics. Banned players and
+`modules.api.stats.exclude` are left out as well.
+
 Whitelist requests submitted by the website are reviewed in-game with
 `/whitelist-requests` and `kreiscraft.api.whitelist-review` (default: op).
 Reviewers receive approve/deny chat buttons for new submissions and a pending count

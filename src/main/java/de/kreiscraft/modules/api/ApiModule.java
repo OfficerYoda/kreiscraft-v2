@@ -13,6 +13,7 @@ import de.kreiscraft.modules.api.verification.VerificationService;
 import de.kreiscraft.modules.api.verification.WhitelistRequests;
 import de.kreiscraft.modules.api.verification.WhitelistReview;
 import de.kreiscraft.modules.api.scene.SceneEvents;
+import de.kreiscraft.modules.api.stats.StatsCommand;
 import de.kreiscraft.modules.api.stats.StatsCommands;
 import de.kreiscraft.modules.api.stats.StatsFeature;
 import de.kreiscraft.shared.chat.ChatBridge;
@@ -96,7 +97,11 @@ public final class ApiModule implements Module {
 
         this.stats = StatsFeature.start(config.stats(), ctx.plugin().getDataFolder().toPath(), bukkitServer,
                 scheduler, ctx.events(), logger, Clock.systemUTC());
-        StatsCommands.register(ctx, stats, config.stats(), Clock.systemUTC());
+        if (stats.service() != null) {
+            scene.followActivity(stats.service(), scheduler);
+        }
+        ctx.commands().register(StatsCommand.build(() -> stats.service(), messages, scheduler, bukkitServer,
+                StatsCommands.reset(ctx, stats, config.stats(), Clock.systemUTC())), "Manage the player statistics");
 
         this.server = buildServer(config);
         this.server.start();

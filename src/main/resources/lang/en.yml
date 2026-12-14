@@ -258,6 +258,12 @@ api:
   link-prompt-decline: "<red>Decline"
   chat-format-from-web: "<gray>[<green>WEB</green>]</gray> <content>"
   unlinked: "<prefix> <yellow>Your website link has been removed."
+  stats-hidden: "<prefix> <green><player> is now hidden from the stats."
+  stats-unhidden: "<prefix> <green><player> is visible in the stats again."
+  stats-already-hidden: "<prefix> <yellow><player> is already hidden from the stats."
+  stats-not-hidden: "<prefix> <yellow><player> is not hidden."
+  stats-unknown-player: "<prefix> <red>The stats do not know a player called <player>."
+  stats-unavailable: "<prefix> <red>The stats are not running. Check the server log."
   stats-reset-preview: |-
     <prefix> <red>This resets the statistics of every player, online and offline:
     <gray>- all vanilla statistics

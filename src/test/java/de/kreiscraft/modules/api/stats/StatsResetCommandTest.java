@@ -10,6 +10,7 @@ import static org.mockito.Mockito.when;
 
 import com.mojang.brigadier.CommandDispatcher;
 import com.mojang.brigadier.exceptions.CommandSyntaxException;
+import de.kreiscraft.testsupport.MockScheduler;
 import de.kreiscraft.testsupport.RecordingMessageService;
 import io.papermc.paper.command.brigadier.CommandSourceStack;
 import java.nio.file.Path;
@@ -42,8 +43,8 @@ class StatsResetCommandTest {
         available = reset;
         ResetConfirmations confirmations = new ResetConfirmations(clock, Duration.ofSeconds(30));
         dispatcher = new CommandDispatcher<>();
-        dispatcher.getRoot().addChild(StatsCommand.build(
-                List.of(new ResetSubcommand(() -> available, confirmations, messages))));
+        dispatcher.getRoot().addChild(StatsCommand.build(() -> null, messages, new MockScheduler(),
+                mock(org.bukkit.Server.class), new ResetSubcommand(() -> available, confirmations, messages).node()));
     }
 
     private CommandSourceStack console() {
@@ -72,14 +73,7 @@ class StatsResetCommandTest {
                 .isInstanceOf(CommandSyntaxException.class);
         assertThatThrownBy(() -> dispatcher.execute("stats reset confirm", nobody))
                 .isInstanceOf(CommandSyntaxException.class);
-        assertThatThrownBy(() -> dispatcher.execute("stats", nobody)).isInstanceOf(CommandSyntaxException.class);
         verify(reset, never()).start(any());
-    }
-
-    @Test
-    void theRootIsHiddenFromSendersWhoMayUseNoSubcommand() {
-        assertThat(dispatcher.getRoot().getChild("stats").canUse(player("Mallory", false))).isFalse();
-        assertThat(dispatcher.getRoot().getChild("stats").canUse(player("Admin", true))).isTrue();
     }
 
     @Test

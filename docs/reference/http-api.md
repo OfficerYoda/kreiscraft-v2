@@ -193,6 +193,68 @@ panel and the scene describe a player identically.
 
 ---
 
+### `GET /stats/overview`
+
+**Description:** Returns the server-wide totals and the leaderboards of the
+twelve headline statistics. Served from the same in-memory snapshot as
+`GET /stats/players` and `GET /stats/players/{player}`, so a player's rank on a
+leaderboard is always the rank on their profile. The handler never calls the
+Bukkit API: `onlinePlayerCount` is read from the server metrics collector, which
+the main thread refreshes (`metrics-refresh-interval`). Hidden players (see
+[`/stats hide`](commands-and-permissions.md)), banned players and players in
+`modules.api.stats.exclude` are left out of every number; `onlinePlayerCount`
+is the live server count and does not apply this rule. Ranks close up: the
+remaining players are ranked as if the others did not exist. The schema
+is `StatsOverview` in the [OpenAPI document](/reference/openapi.yaml).
+
+**Auth required:** No. The configured `cors-origins` allowlist applies.
+
+**Response:**
+
+- `200 OK` — with `Cache-Control: public, max-age=30`:
+
+```json
+{
+  "playerCount": 42,
+  "onlinePlayerCount": 3,
+  "totals": {
+    "playtimeSeconds": 3628800,
+    "deaths": 310,
+    "blocksMined": 912345,
+    "blocksPlaced": 654321,
+    "distanceBlocks": 1234567.5,
+    "damageDealt": 45678.5,
+    "damageTaken": 40123,
+    "mobKills": 8765
+  },
+  "leaderboards": {
+    "playtimeSeconds": [
+      { "rank": 1, "playerId": "xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx", "playerName": "PlayerName", "value": 86400 }
+    ],
+    "deaths": [],
+    "...": []
+  }
+}
+```
+
+| Field               | Type    | Description                                                                                                                 |
+| ------------------- | ------- | --------------------------------------------------------------------------------------------------------------------------- |
+| `playerCount`       | integer | Number of ranked players (the length of `GET /stats/players`).                                                              |
+| `onlinePlayerCount` | integer | Players online now.                                                                                                         |
+| `totals`            | object  | Sums over ranked players of `playtimeSeconds`, `deaths`, `blocksMined`, `blocksPlaced`, `distanceBlocks`, `damageDealt`, `damageTaken` and `mobKills`, in the units of `StatValues`. |
+| `leaderboards`      | object  | One array per headline statistic: `playtimeSeconds`, `deaths`, `blocksMined`, `mobKills`, `distanceBlocks`, `totemsUsed`, `damageDealt`, `mealsEaten`, `playerKills`, `blocksPlaced`, `treesChopped`, `sneakSeconds`. |
+
+Each leaderboard holds at most the first ten players, best first. Players with
+equal values share a rank (1, 2, 2, 4) and are listed alphabetically by name
+(case-insensitive). Zero values are ranked too, so a board with fewer than ten
+non-zero values is padded with zero-value players, up to the number of ranked
+players. Each entry is `{ "rank", "playerId", "playerName", "value" }`.
+
+- `503 Service Unavailable` — `{"error":"stats_unavailable"}`, as for
+  [`GET /stats/players`](#get-statsplayers).
+
+---
+
 ### `GET /stats/players`
 
 **Description:** Returns one summary per player who has ever joined, online or
@@ -203,8 +265,10 @@ or quits and after every refresh batch (online players every
 and every `sweep-hours`); the handler never calls the Bukkit API. The first
 snapshot is published when the startup sweep has finished, so every `/stats/*`
 endpoint answers `503` until then, including for players who have not joined
-since the plugin was installed. Hidden players and players in
-`modules.api.stats.exclude` are left out. The schema is `PlayerSummary` in the
+since the plugin was installed. Hidden players, banned players and players in
+`modules.api.stats.exclude` are left out. A ban or unban is picked up within
+`modules.api.stats.refresh-seconds`; `/stats hide` and `/stats unhide` take
+effect at once. The schema is `PlayerSummary` in the
 [OpenAPI document](/reference/openapi.yaml).
 
 **Auth required:** No. The configured `cors-origins` allowlist applies.
@@ -311,7 +375,7 @@ from the criteria of the `adventure/kill_a_mob` advancement at runtime, with the
 - `400 Bad Request` — `{"error":"invalid_name"}` when `player` is neither a UUID
   nor a valid username.
 - `404 Not Found` — `{"error":"unknown_player"}` when the server has never seen
-  the player, or the player is hidden or in `modules.api.stats.exclude`.
+  the player, or the player is hidden, banned or in `modules.api.stats.exclude`.
 - `503 Service Unavailable` — `{"error":"stats_unavailable"}`, as for
   `GET /stats/players`.
 
@@ -325,8 +389,11 @@ kills, totems, raids and milestones are not recorded. Events are written by
 Bukkit listeners at `MONITOR` priority (cancelled events are ignored) and
 inserted into `stats.db` off the main thread; they are append-only and never
 trimmed. The handler reads SQLite with a keyset query, never `OFFSET`, and
-never calls the Bukkit API. Events of hidden players and players in
-`modules.api.stats.exclude` are never returned, including old rows. The schema
+never calls the Bukkit API. Events of hidden players, banned players and
+players in `modules.api.stats.exclude` are never returned, as subject or as
+victim and including rows stored before the player was hidden or banned (they
+return when the player is unhidden or unbanned). Such players also produce no
+new events while they are ineligible. The schema
 is `ActivityEventPage` in the [OpenAPI document](/reference/openapi.yaml).
 
 **Auth required:** No. The configured `cors-origins` allowlist applies.
@@ -844,6 +911,43 @@ website can retain state, but must not render or involve them in interactions.
 | `food_eaten`              | `{ player, kind }`                  | Completed consumption. `kind` is `food` for non-golden food or `golden_apple` for normal or enchanted golden apples.                                         |
 | `potion_drank`            | `{ player }`                        | Completed potion drinking.                                                                                                                                   |
 | `level_milestone_reached` | `{ player, level }`                 | The player crossed upward over a positive multiple of 10.                                                                                                    |
+| `activity`                | `ActivityEvent`                     | A stored activity-feed event (see below), sent right after it was stored. Not sent for invisible players.                                                    |
+
+### `activity` messages
+
+Every event the activity feed stores (`death`, `pvp_kill` and announced
+`advancement`, see `GET /stats/events`) is also pushed as an `activity`
+message, so the website can prepend it to the feed without polling:
+
+```json
+{
+  "version": 1,
+  "type": "activity",
+  "occurredAt": "2026-12-14T10:00:00Z",
+  "data": {
+    "id": "412",
+    "type": "advancement",
+    "playerId": "xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx",
+    "playerName": "PlayerName",
+    "at": "2026-12-14T10:00:00Z",
+    "text": "has made the advancement Diamonds!",
+    "advancement": { "key": "story/mine_diamond", "title": "Diamonds!", "frame": "task" }
+  }
+}
+```
+
+- `data` is exactly the `ActivityEvent` that `GET /stats/events` returns for the
+  same event, including `id`. Use `id` to drop duplicates against a page that
+  was loaded around the same time. `occurredAt` equals `data.at`.
+- The message is sent after the event row was stored, so the event is already
+  visible on `GET /stats/events`.
+- No `activity` message is sent when the subject or, for `pvp_kill`, the victim
+  is an invisible (vanished) player, or is hidden, banned or in
+  `modules.api.stats.exclude`.
+- The `death` message above is unchanged and still drives the death animation;
+  a death produces both messages.
+- Unlike the other messages, `activity` events are not ephemeral: they are
+  persisted, so a client that reconnects can catch up with `GET /stats/events`.
 
 All gameplay events are emitted only after the final, uncancelled Minecraft
 outcome is known. The plugin owns semantic qualification; the website owns

@@ -20,7 +20,8 @@ import org.bukkit.entity.Player;
  *   <li>A <b>sweep</b> re-reads every known player at startup and every {@code sweep-hours}, at most
  *       {@code batch-size} roster entries per tick. The endpoints stay unavailable until the first
  *       sweep ends.
- *   <li>Every {@code refresh-seconds} every online player is re-read.
+ *   <li>Every {@code refresh-seconds} every online player is re-read and the ban list is checked,
+ *       because banned players leave the stats. The ban list is also read when each sweep ends.
  * </ul>
  */
 final class StatsRefresher {
@@ -134,6 +135,7 @@ final class StatsRefresher {
     }
 
     private void finishSweep() {
+        refreshBans();
         if (!sweepReported) {
             sweepReported = true;
             service.sweepFinished();
@@ -149,6 +151,7 @@ final class StatsRefresher {
         if (stopped || paused) {
             return;
         }
+        refreshBans();
         List<PlayerRefresh> batch = new ArrayList<>();
         for (Player player : server.getOnlinePlayers()) {
             PlayerRefresh refresh = readQuietly(player);
@@ -157,6 +160,14 @@ final class StatsRefresher {
             }
         }
         service.playersRefreshed(batch);
+    }
+
+    private void refreshBans() {
+        try {
+            service.bannedPlayers(BukkitBanList.read(server));
+        } catch (RuntimeException e) {
+            logger.log(Level.WARNING, "stats: could not read the ban list", e);
+        }
     }
 
     private PlayerRefresh readQuietly(OfflinePlayer player) {
