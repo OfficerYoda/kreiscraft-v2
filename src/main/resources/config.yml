@@ -33,6 +33,40 @@ modules:
     metrics-refresh-interval: 1s
     verification-timeout: 2m
     admin-api-key: ""
+    stats:
+      enabled: true
+      refresh-seconds: 60
+      batch-size: 5
+      sweep-hours: 24
+      exclude: []
+      passive-animals:
+        - armadillo
+        - axolotl
+        - bee
+        - camel
+        - cat
+        - chicken
+        - cow
+        - donkey
+        - fox
+        - frog
+        - goat
+        - hoglin
+        - horse
+        - llama
+        - mooshroom
+        - mule
+        - nautilus
+        - ocelot
+        - panda
+        - pig
+        - rabbit
+        - sheep
+        - sniffer
+        - strider
+        - trader_llama
+        - turtle
+        - wolf
   ai-chat:
     enabled: true
     api-key: ""

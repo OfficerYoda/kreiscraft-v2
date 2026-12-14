@@ -1,0 +1,351 @@
+package de.kreiscraft.modules.api.stats;
+
+import java.io.IOException;
+import java.nio.file.DirectoryStream;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.nio.file.StandardCopyOption;
+import java.sql.Connection;
+import java.sql.DriverManager;
+import java.sql.PreparedStatement;
+import java.sql.ResultSet;
+import java.sql.SQLException;
+import java.sql.Statement;
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+import java.util.UUID;
+
+/**
+ * SQLite stats database. Uses the {@code org.sqlite.JDBC} driver Paper bundles, so there is no
+ * compile-time dependency on it.
+ *
+ * <p>All methods are thread-safe and may block on disk; call them off the main thread.
+ */
+public final class StatsStore implements AutoCloseable {
+
+    private static final String BACKUP_PREFIX = ".v";
+    private static final String BACKUP_SUFFIX = ".bak";
+
+    private final Connection connection;
+    private final int userVersion;
+
+    private StatsStore(Connection connection, int userVersion) {
+        this.connection = connection;
+        this.userVersion = userVersion;
+    }
+
+    /**
+     * Opens {@code file}, applying pending migrations first. Nothing else touches the file before
+     * the migrations finish. An existing file is copied to {@code <file>.v<old>.bak} before it is
+     * migrated; only the latest backup is kept.
+     *
+     * @throws StatsStoreException if the file is newer than the code or a migration fails; the
+     *     file is left at its last good version (or untouched).
+     */
+    public static StatsStore open(Path file, MigrationSet migrations) throws StatsStoreException {
+        int current = readUserVersion(file);
+        if (current > migrations.latestVersion()) {
+            throw new StatsStoreException("stats database " + file.getFileName() + " has schema version " + current
+                    + " but this plugin only knows version " + migrations.latestVersion()
+                    + "; leaving it untouched");
+        }
+        if (current > 0 && current < migrations.latestVersion()) {
+            backup(file, current);
+        }
+        Connection connection = null;
+        try {
+            connection = connect(file);
+            for (Migration migration : migrations.after(current)) {
+                apply(connection, migration);
+            }
+            return new StatsStore(connection, migrations.latestVersion());
+        } catch (SQLException e) {
+            closeQuietly(connection);
+            throw new StatsStoreException("failed to open stats database " + file.getFileName(), e);
+        } catch (StatsStoreException e) {
+            closeQuietly(connection);
+            throw e;
+        }
+    }
+
+    /** The schema version this store runs at. */
+    public int userVersion() {
+        return userVersion;
+    }
+
+    /**
+     * Upserts the player with the latest name and marks them online ({@code last_seen_at} NULL).
+     * The earliest known first-join time wins.
+     */
+    public synchronized void recordJoin(UUID uuid, String name, long firstJoinedAt) throws StatsStoreException {
+        inTransaction(() -> upsertPlayer(uuid, name, firstJoinedAt, null));
+    }
+
+    /** Stores a session's final statistics and marks the player last seen at {@code seenAt}. */
+    public synchronized void recordQuit(UUID uuid, String name, long firstJoinedAt, StatsReading reading,
+            long seenAt) throws StatsStoreException {
+        inTransaction(() -> {
+            upsertPlayer(uuid, name, firstJoinedAt, seenAt);
+            writeReading(uuid, reading);
+        });
+    }
+
+    /**
+     * Replaces the player's stats and distance rows and the tally lists present in {@code reading}.
+     * The player must already exist.
+     */
+    public synchronized void replaceStats(UUID uuid, StatsReading reading) throws StatsStoreException {
+        inTransaction(() -> writeReading(uuid, reading));
+    }
+
+    /**
+     * Gives every player still marked online who is not in {@code reallyOnline} a last-seen time,
+     * so a crash or restart does not leave them online forever.
+     */
+    public synchronized void closeStaleSessions(Set<UUID> reallyOnline, long seenAt) throws StatsStoreException {
+        inTransaction(() -> {
+            List<String> stale = new ArrayList<>();
+            try (Statement s = connection.createStatement();
+                    ResultSet rs = s.executeQuery("SELECT uuid FROM player WHERE last_seen_at IS NULL")) {
+                while (rs.next()) {
+                    stale.add(rs.getString(1));
+                }
+            }
+            try (PreparedStatement ps = connection.prepareStatement(
+                    "UPDATE player SET last_seen_at = ? WHERE uuid = ?")) {
+                for (String uuid : stale) {
+                    if (!reallyOnline.contains(UUID.fromString(uuid))) {
+                        ps.setLong(1, seenAt);
+                        ps.setString(2, uuid);
+                        ps.executeUpdate();
+                    }
+                }
+            }
+        });
+    }
+
+    /** Every player row, hidden ones included, with its stored statistics. */
+    public synchronized List<StoredPlayer> loadPlayers() throws StatsStoreException {
+        try {
+            Map<String, Map<String, Double>> stats = loadPairs("SELECT uuid, key, value FROM stat");
+            Map<String, Map<String, Double>> distances = loadPairs("SELECT uuid, mode, blocks FROM distance_mode");
+            Map<String, Map<String, List<Tally>>> tallies = loadTallies();
+            List<StoredPlayer> players = new ArrayList<>();
+            try (Statement s = connection.createStatement();
+                    ResultSet rs = s.executeQuery(
+                            "SELECT uuid, name, first_joined_at, last_seen_at, hidden FROM player")) {
+                while (rs.next()) {
+                    String uuid = rs.getString("uuid");
+                    long lastSeen = rs.getLong("last_seen_at");
+                    boolean online = rs.wasNull();
+                    players.add(new StoredPlayer(UUID.fromString(uuid), rs.getString("name"),
+                            rs.getLong("first_joined_at"), online ? null : lastSeen,
+                            rs.getInt("hidden") != 0, stats.getOrDefault(uuid, Map.of()),
+                            distances.getOrDefault(uuid, Map.of()), tallies.getOrDefault(uuid, Map.of())));
+                }
+            }
+            return players;
+        } catch (SQLException e) {
+            throw new StatsStoreException("failed to read players", e);
+        }
+    }
+
+    @Override
+    public synchronized void close() {
+        closeQuietly(connection);
+    }
+
+    @FunctionalInterface
+    private interface SqlWork {
+        void run() throws SQLException;
+    }
+
+    private void inTransaction(SqlWork work) throws StatsStoreException {
+        try {
+            connection.setAutoCommit(false);
+            try {
+                work.run();
+                connection.commit();
+            } catch (SQLException e) {
+                connection.rollback();
+                throw e;
+            } finally {
+                connection.setAutoCommit(true);
+            }
+        } catch (SQLException e) {
+            throw new StatsStoreException("stats database write failed", e);
+        }
+    }
+
+    private void upsertPlayer(UUID uuid, String name, long firstJoinedAt, Long lastSeenAt) throws SQLException {
+        try (PreparedStatement ps = connection.prepareStatement(
+                "INSERT INTO player (uuid, name, first_joined_at, last_seen_at) VALUES (?, ?, ?, ?) "
+                        + "ON CONFLICT(uuid) DO UPDATE SET name = excluded.name, "
+                        + "first_joined_at = MIN(first_joined_at, excluded.first_joined_at), "
+                        + "last_seen_at = excluded.last_seen_at")) {
+            ps.setString(1, uuid.toString());
+            ps.setString(2, name);
+            ps.setLong(3, firstJoinedAt);
+            if (lastSeenAt == null) {
+                ps.setNull(4, java.sql.Types.INTEGER);
+            } else {
+                ps.setLong(4, lastSeenAt);
+            }
+            ps.executeUpdate();
+        }
+    }
+
+    private void writeReading(UUID uuid, StatsReading reading) throws SQLException {
+        String id = uuid.toString();
+        deleteRows("DELETE FROM stat WHERE uuid = ?", id);
+        deleteRows("DELETE FROM distance_mode WHERE uuid = ?", id);
+        try (PreparedStatement ps = connection.prepareStatement(
+                "INSERT INTO stat (uuid, key, value) VALUES (?, ?, ?)")) {
+            for (Map.Entry<String, Double> e : reading.stats().entrySet()) {
+                ps.setString(1, id);
+                ps.setString(2, e.getKey());
+                ps.setDouble(3, e.getValue());
+                ps.executeUpdate();
+            }
+        }
+        try (PreparedStatement ps = connection.prepareStatement(
+                "INSERT INTO distance_mode (uuid, mode, blocks) VALUES (?, ?, ?)")) {
+            for (Map.Entry<String, Double> e : reading.distanceByMode().entrySet()) {
+                ps.setString(1, id);
+                ps.setString(2, e.getKey());
+                ps.setDouble(3, e.getValue());
+                ps.executeUpdate();
+            }
+        }
+        for (Map.Entry<String, List<Tally>> list : reading.tallies().entrySet()) {
+            try (PreparedStatement delete = connection.prepareStatement(
+                    "DELETE FROM tally WHERE uuid = ? AND list = ?")) {
+                delete.setString(1, id);
+                delete.setString(2, list.getKey());
+                delete.executeUpdate();
+            }
+            try (PreparedStatement ps = connection.prepareStatement(
+                    "INSERT INTO tally (uuid, list, id, name, count) VALUES (?, ?, ?, ?, ?)")) {
+                for (Tally tally : list.getValue()) {
+                    ps.setString(1, id);
+                    ps.setString(2, list.getKey());
+                    ps.setString(3, tally.id());
+                    ps.setString(4, tally.name());
+                    ps.setLong(5, tally.count());
+                    ps.executeUpdate();
+                }
+            }
+        }
+    }
+
+    private void deleteRows(String sql, String uuid) throws SQLException {
+        try (PreparedStatement ps = connection.prepareStatement(sql)) {
+            ps.setString(1, uuid);
+            ps.executeUpdate();
+        }
+    }
+
+    private Map<String, Map<String, Double>> loadPairs(String sql) throws SQLException {
+        Map<String, Map<String, Double>> out = new HashMap<>();
+        try (Statement s = connection.createStatement(); ResultSet rs = s.executeQuery(sql)) {
+            while (rs.next()) {
+                out.computeIfAbsent(rs.getString(1), k -> new LinkedHashMap<>()).put(rs.getString(2),
+                        rs.getDouble(3));
+            }
+        }
+        return out;
+    }
+
+    private Map<String, Map<String, List<Tally>>> loadTallies() throws SQLException {
+        Map<String, Map<String, List<Tally>>> out = new HashMap<>();
+        try (Statement s = connection.createStatement();
+                ResultSet rs = s.executeQuery(
+                        "SELECT uuid, list, id, name, count FROM tally ORDER BY count DESC, id")) {
+            while (rs.next()) {
+                out.computeIfAbsent(rs.getString("uuid"), k -> new LinkedHashMap<>())
+                        .computeIfAbsent(rs.getString("list"), k -> new ArrayList<>())
+                        .add(new Tally(rs.getString("id"), rs.getString("name"), rs.getLong("count")));
+            }
+        }
+        return out;
+    }
+
+    private static int readUserVersion(Path file) throws StatsStoreException {
+        if (!Files.exists(file)) {
+            return 0;
+        }
+        try (Connection c = connect(file);
+                Statement s = c.createStatement();
+                ResultSet rs = s.executeQuery("PRAGMA user_version")) {
+            return rs.getInt(1);
+        } catch (SQLException e) {
+            throw new StatsStoreException("failed to read stats database " + file.getFileName(), e);
+        }
+    }
+
+    private static void backup(Path file, int version) throws StatsStoreException {
+        Path directory = file.toAbsolutePath().getParent();
+        String base = file.getFileName().toString();
+        try {
+            try (DirectoryStream<Path> old = Files.newDirectoryStream(directory,
+                    base + BACKUP_PREFIX + "*" + BACKUP_SUFFIX)) {
+                for (Path path : old) {
+                    Files.deleteIfExists(path);
+                }
+            }
+            Files.copy(file, directory.resolve(base + BACKUP_PREFIX + version + BACKUP_SUFFIX),
+                    StandardCopyOption.REPLACE_EXISTING);
+        } catch (IOException e) {
+            throw new StatsStoreException("failed to back up stats database before migrating", e);
+        }
+    }
+
+    private static Connection connect(Path file) throws SQLException {
+        Connection connection = DriverManager.getConnection("jdbc:sqlite:" + file.toAbsolutePath());
+        try (Statement s = connection.createStatement()) {
+            s.execute("PRAGMA busy_timeout = 5000");
+        }
+        return connection;
+    }
+
+    private static void apply(Connection connection, Migration migration) throws StatsStoreException {
+        try {
+            connection.setAutoCommit(false);
+            try (Statement s = connection.createStatement()) {
+                for (String statement : migration.statements()) {
+                    s.execute(statement);
+                }
+                s.execute("PRAGMA user_version = " + migration.version());
+            }
+            connection.commit();
+        } catch (SQLException e) {
+            try {
+                connection.rollback();
+            } catch (SQLException rollbackFailure) {
+                e.addSuppressed(rollbackFailure);
+            }
+            throw new StatsStoreException("stats migration " + migration.fileName() + " failed", e);
+        } finally {
+            try {
+                connection.setAutoCommit(true);
+            } catch (SQLException ignored) {
+                // The connection is discarded after a failed migration.
+            }
+        }
+    }
+
+    private static void closeQuietly(Connection connection) {
+        if (connection == null) {
+            return;
+        }
+        try {
+            connection.close();
+        } catch (SQLException ignored) {
+            // Nothing left to do.
+        }
+    }
+}

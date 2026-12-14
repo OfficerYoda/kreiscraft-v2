@@ -48,6 +48,9 @@ dependencies {
     testImplementation(libs.mockito.junit.jupiter)
     testImplementation(libs.mockbukkit)
     testImplementation(libs.assertj.core)
+    testImplementation(libs.json.schema.validator)
+    // Paper bundles this driver at runtime; tests run without the paperweight classpath.
+    testRuntimeOnly(libs.sqlite.jdbc)
     testRuntimeOnly(libs.junit.platform.launcher)
 }
 

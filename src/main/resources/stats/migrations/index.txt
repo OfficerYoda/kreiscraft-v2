@@ -1,0 +1,2 @@
+# One migration file per line, in version order. Add a line when adding a numbered .sql file.
+001-init.sql

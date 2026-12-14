@@ -12,6 +12,8 @@ import de.kreiscraft.modules.api.routes.WhitelistRoutes;
 import de.kreiscraft.modules.api.routes.WhitelistRequestRoutes;
 import de.kreiscraft.modules.api.routes.EventsWebSocketRoutes;
 import de.kreiscraft.modules.api.scene.SceneEvents;
+import de.kreiscraft.modules.api.stats.StatsFeature;
+import de.kreiscraft.modules.api.stats.StatsRoutes;
 import de.kreiscraft.modules.api.verification.WhitelistRequests;
 import de.kreiscraft.modules.api.verification.LinkGuiPrompt;
 import de.kreiscraft.modules.api.verification.VerificationService;
@@ -46,6 +48,7 @@ public final class ApiServer {
     private final Logger logger;
     private final SceneEvents scene;
     private final WhitelistRequests whitelistRequests;
+    private final StatsFeature stats;
 
     private Javalin app;
     private ChatWebSocketRoutes chatRoutes;
@@ -64,7 +67,8 @@ public final class ApiServer {
             com.fasterxml.jackson.databind.ObjectMapper mapper,
             Logger logger,
             SceneEvents scene,
-            WhitelistRequests whitelistRequests) {
+            WhitelistRequests whitelistRequests,
+            StatsFeature stats) {
         this.config = config;
         this.metrics = metrics;
         this.verification = verification;
@@ -78,6 +82,7 @@ public final class ApiServer {
         this.logger = logger;
         this.scene = scene;
         this.whitelistRequests = whitelistRequests;
+        this.stats = stats;
     }
 
     /**
@@ -109,6 +114,7 @@ public final class ApiServer {
                 app, config, verification, linkPrompt, metrics, scheduler, bukkitServer, messages);
         WhitelistRoutes.register(app, config, whitelist, scheduler);
         WhitelistRequestRoutes.register(app, whitelistRequests, whitelist, scheduler);
+        StatsRoutes.register(app, stats.snapshots());
 
         // Javalin's HTTP CORS plugin does not authorize WebSocket upgrades.
         app.wsBeforeUpgrade(ctx -> {

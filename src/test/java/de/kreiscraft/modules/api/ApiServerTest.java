@@ -96,7 +96,8 @@ class ApiServerTest {
                         new ObjectMapper(),
                         Logger.getLogger("test"),
                         new SceneEvents(mockBukkitServer, scheduler),
-                        new WhitelistRequests(dataDirectory, new ObjectMapper(), Clock.systemUTC()));
+                        new WhitelistRequests(dataDirectory, new ObjectMapper(), Clock.systemUTC()),
+                        de.kreiscraft.modules.api.stats.StatsFeature.unavailable());
 
         apiServer.start();
     }

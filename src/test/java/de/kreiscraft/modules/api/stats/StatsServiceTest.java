@@ -1,0 +1,127 @@
+package de.kreiscraft.modules.api.stats;
+
+import static org.assertj.core.api.Assertions.assertThat;
+
+import java.nio.file.Path;
+import java.time.Clock;
+import java.time.Instant;
+import java.time.ZoneOffset;
+import java.util.Map;
+import java.util.Set;
+import java.util.UUID;
+import java.util.logging.Logger;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
+
+class StatsServiceTest {
+
+    private static final UUID ALICE = new UUID(0, 1);
+    private static final UUID BOB = new UUID(0, 2);
+    private static final Instant NOW = Instant.parse("2026-12-14T10:00:00Z");
+
+    @TempDir
+    Path dir;
+
+    private StatsStore store;
+    private StatsSnapshotHolder holder;
+
+    @BeforeEach
+    void setUp() throws Exception {
+        store = StatsStore.open(dir.resolve("stats.db"), MigrationSet.bundled());
+        holder = new StatsSnapshotHolder();
+    }
+
+    @AfterEach
+    void tearDown() {
+        store.close();
+    }
+
+    private StatsService service(Set<UUID> excluded) {
+        return new StatsService(store, holder, excluded, Runnable::run, Clock.fixed(NOW, ZoneOffset.UTC),
+                Logger.getLogger("test"));
+    }
+
+    @Test
+    void notReadyUntilInitialized() {
+        service(Set.of());
+
+        assertThat(holder.current()).isNull();
+    }
+
+    @Test
+    void initializePublishesAnEmptySnapshotForAFreshDatabase() {
+        service(Set.of()).initialize(Set.of());
+
+        assertThat(holder.current()).isNotNull();
+        assertThat(holder.current().summaries()).isEmpty();
+    }
+
+    @Test
+    void joinedPlayerIsOnline() {
+        StatsService service = service(Set.of());
+        service.initialize(Set.of());
+
+        service.playerJoined(ALICE, "Alice", 1_000L);
+
+        PlayerSummary alice = holder.current().summaries().getFirst();
+        assertThat(alice.name()).isEqualTo("Alice");
+        assertThat(alice.online()).isTrue();
+        assertThat(alice.lastSeenAt()).isNull();
+    }
+
+    @Test
+    void quitStoresStatsAndLastSeenFromTheClock() {
+        StatsService service = service(Set.of());
+        service.initialize(Set.of());
+        service.playerJoined(ALICE, "Alice", 1_000L);
+
+        service.playerQuit(ALICE, "Alice", 1_000L,
+                StatsReading.of(Map.of(StatKeys.PLAYTIME_SECONDS, 90.0, StatKeys.DEATHS, 2.0)));
+
+        PlayerSummary alice = holder.current().summaries().getFirst();
+        assertThat(alice.online()).isFalse();
+        assertThat(alice.lastSeenAt()).isEqualTo(NOW.toString());
+        assertThat(alice.playtimeSeconds()).isEqualTo(90L);
+        assertThat(alice.deaths()).isEqualTo(2);
+    }
+
+    @Test
+    void excludedPlayersAreLeftOutOfTheSnapshotButStillStored() throws Exception {
+        StatsService service = service(Set.of(BOB));
+        service.initialize(Set.of());
+
+        service.playerJoined(ALICE, "Alice", 1_000L);
+        service.playerJoined(BOB, "Bob", 1_000L);
+
+        assertThat(holder.current().summaries()).extracting(PlayerSummary::name).containsExactly("Alice");
+        assertThat(store.loadPlayers()).hasSize(2);
+    }
+
+    @Test
+    void initializeClosesSessionsLeftOpenByACrash() throws Exception {
+        store.recordJoin(ALICE, "Alice", 1_000L);
+        store.recordJoin(BOB, "Bob", 1_000L);
+
+        service(Set.of()).initialize(Set.of(BOB));
+
+        Map<String, PlayerSummary> byName = new java.util.HashMap<>();
+        holder.current().summaries().forEach(s -> byName.put(s.name(), s));
+        assertThat(byName.get("Alice").online()).isFalse();
+        assertThat(byName.get("Alice").lastSeenAt()).isEqualTo(NOW.toString());
+        assertThat(byName.get("Bob").online()).isTrue();
+    }
+
+    @Test
+    void aFailingStoreKeepsTheLastSnapshotAndDoesNotThrow() {
+        StatsService service = service(Set.of());
+        service.initialize(Set.of());
+        service.playerJoined(ALICE, "Alice", 1_000L);
+        store.close();
+
+        service.playerJoined(BOB, "Bob", 1_000L);
+
+        assertThat(holder.current().summaries()).extracting(PlayerSummary::name).containsExactly("Alice");
+    }
+}
