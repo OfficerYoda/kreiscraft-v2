@@ -260,7 +260,7 @@ api:
   link-prompt-info: "<yellow>Website wants to link with your account"
   link-prompt-accept: "<green>Accept"
   link-prompt-decline: "<red>Decline"
-  chat-format-from-web: "<gray>[<green>WEB</green>]</gray> <content>"
+  chat-format-from-web: "<gray>[<gold>WEB</gold>]</gray> <content>"
   unlinked: "<prefix> <yellow>Your website link has been removed."
   stats-hidden: "<prefix> <green><player> is now hidden from the stats."
   stats-unhidden: "<prefix> <green><player> is visible in the stats again."
