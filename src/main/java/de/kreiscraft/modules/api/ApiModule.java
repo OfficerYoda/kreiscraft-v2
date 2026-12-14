@@ -94,7 +94,7 @@ public final class ApiModule implements Module {
         ctx.commands().register(whitelistReview.command(), "Review whitelist requests in-game");
 
         this.stats = StatsFeature.start(config.stats(), ctx.plugin().getDataFolder().toPath(), bukkitServer,
-                ctx.events(), logger, Clock.systemUTC());
+                scheduler, ctx.events(), logger, Clock.systemUTC());
 
         this.server = buildServer(config);
         this.server.start();

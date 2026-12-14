@@ -6,6 +6,7 @@ import java.nio.file.Path;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.ZoneOffset;
+import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
@@ -51,8 +52,56 @@ class StatsServiceTest {
     }
 
     @Test
+    void initializeAloneDoesNotMakeTheStatsReady() {
+        StatsService service = service(Set.of());
+        service.initialize(Set.of());
+        service.playerJoined(ALICE, "Alice", 1_000L);
+
+        assertThat(holder.current()).isNull();
+    }
+
+    @Test
+    void refreshesBeforeTheSweepFinishesAreStoredButNotPublished() throws Exception {
+        StatsService service = service(Set.of());
+        service.initialize(Set.of());
+
+        service.playersRefreshed(List.of(new PlayerRefresh(BOB, "Bob", 1_000L, 2_000L,
+                StatsReading.of(Map.of(StatKeys.DEATHS, 5.0)))));
+
+        assertThat(holder.current()).isNull();
+        assertThat(store.loadPlayers()).extracting(StoredPlayer::name).containsExactly("Bob");
+    }
+
+    @Test
+    void finishingTheSweepPublishesEverythingRefreshedSoFar() {
+        StatsService service = service(Set.of());
+        service.initialize(Set.of());
+        service.playersRefreshed(List.of(new PlayerRefresh(BOB, "Bob", 1_000L, 2_000L,
+                StatsReading.of(Map.of(StatKeys.DEATHS, 5.0)))));
+
+        service.sweepFinished();
+
+        assertThat(holder.current().summaries()).extracting(PlayerSummary::name).containsExactly("Bob");
+        assertThat(holder.current().summaries().getFirst().deaths()).isEqualTo(5);
+    }
+
+    @Test
+    void afterTheFirstSweepEveryRefreshRepublishes() {
+        StatsService service = service(Set.of());
+        service.initialize(Set.of());
+        service.sweepFinished();
+
+        service.playersRefreshed(List.of(new PlayerRefresh(BOB, "Bob", 1_000L, 2_000L,
+                StatsReading.of(Map.of(StatKeys.DEATHS, 6.0)))));
+
+        assertThat(holder.current().summaries()).extracting(PlayerSummary::deaths).containsExactly(6);
+    }
+
+    @Test
     void initializePublishesAnEmptySnapshotForAFreshDatabase() {
-        service(Set.of()).initialize(Set.of());
+        StatsService service = service(Set.of());
+        service.initialize(Set.of());
+        service.sweepFinished();
 
         assertThat(holder.current()).isNotNull();
         assertThat(holder.current().summaries()).isEmpty();
@@ -62,6 +111,7 @@ class StatsServiceTest {
     void joinedPlayerIsOnline() {
         StatsService service = service(Set.of());
         service.initialize(Set.of());
+        service.sweepFinished();
 
         service.playerJoined(ALICE, "Alice", 1_000L);
 
@@ -75,6 +125,7 @@ class StatsServiceTest {
     void quitStoresStatsAndLastSeenFromTheClock() {
         StatsService service = service(Set.of());
         service.initialize(Set.of());
+        service.sweepFinished();
         service.playerJoined(ALICE, "Alice", 1_000L);
 
         service.playerQuit(ALICE, "Alice", 1_000L,
@@ -91,6 +142,7 @@ class StatsServiceTest {
     void excludedPlayersAreLeftOutOfTheSnapshotButStillStored() throws Exception {
         StatsService service = service(Set.of(BOB));
         service.initialize(Set.of());
+        service.sweepFinished();
 
         service.playerJoined(ALICE, "Alice", 1_000L);
         service.playerJoined(BOB, "Bob", 1_000L);
@@ -104,7 +156,9 @@ class StatsServiceTest {
         store.recordJoin(ALICE, "Alice", 1_000L);
         store.recordJoin(BOB, "Bob", 1_000L);
 
-        service(Set.of()).initialize(Set.of(BOB));
+        StatsService service = service(Set.of());
+        service.initialize(Set.of(BOB));
+        service.sweepFinished();
 
         Map<String, PlayerSummary> byName = new java.util.HashMap<>();
         holder.current().summaries().forEach(s -> byName.put(s.name(), s));
@@ -117,6 +171,7 @@ class StatsServiceTest {
     void aFailingStoreKeepsTheLastSnapshotAndDoesNotThrow() {
         StatsService service = service(Set.of());
         service.initialize(Set.of());
+        service.sweepFinished();
         service.playerJoined(ALICE, "Alice", 1_000L);
         store.close();
 

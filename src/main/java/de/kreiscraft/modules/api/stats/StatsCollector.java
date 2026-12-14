@@ -47,10 +47,28 @@ public final class StatsCollector implements Listener {
      * Reads one player's statistics in API units. Extension point: later tickets add the remaining
      * stat keys, distance modes and favourites here.
      */
-    public StatsReading read(Player player) {
+    public StatsReading read(OfflinePlayer player) {
         return StatsReading.of(Map.of(
                 StatKeys.PLAYTIME_SECONDS, player.getStatistic(Statistic.PLAY_ONE_MINUTE) / TICKS_PER_SECOND,
                 StatKeys.DEATHS, (double) player.getStatistic(Statistic.DEATHS)));
+    }
+
+    /**
+     * Reads a known player, online or not, for a sweep or the online refresh. Returns {@code null}
+     * for someone who never played or has no name. Never returns a {@code lastSeenAt} for online
+     * players, so they are created as online.
+     */
+    PlayerRefresh refresh(OfflinePlayer player) {
+        String name = player.getName();
+        if (name == null || !player.hasPlayedBefore()) {
+            return null;
+        }
+        Long lastSeenAt = null;
+        if (!player.isOnline()) {
+            long lastSeen = player.getLastSeen();
+            lastSeenAt = lastSeen > 0 ? lastSeen : clock.millis();
+        }
+        return new PlayerRefresh(player.getUniqueId(), name, firstJoinedAt(player), lastSeenAt, read(player));
     }
 
     private long firstJoinedAt(OfflinePlayer player) {

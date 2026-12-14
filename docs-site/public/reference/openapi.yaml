@@ -485,7 +485,8 @@ components:
             $ref: "#/components/schemas/StorageUnavailableError"
     StatsUnavailable:
       description:
-        The statistics store is not ready yet or temporarily unavailable.
+        The statistics store is not ready yet (the first sweep after startup is still
+        running) or temporarily unavailable.
       content:
         application/json:
           schema:

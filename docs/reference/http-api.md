@@ -198,7 +198,12 @@ panel and the scene describe a player identically.
 **Description:** Returns one summary per player who has ever joined, online or
 not, ordered by name (case-insensitive). Served from an in-memory snapshot that
 is rebuilt from the SQLite stats database (`stats.db`) whenever a player joins
-or quits; the handler never calls the Bukkit API. Hidden players and players in
+or quits and after every refresh batch (online players every
+`modules.api.stats.refresh-seconds`, every known player in a sweep at startup
+and every `sweep-hours`); the handler never calls the Bukkit API. The first
+snapshot is published when the startup sweep has finished, so every `/stats/*`
+endpoint answers `503` until then, including for players who have not joined
+since the plugin was installed. Hidden players and players in
 `modules.api.stats.exclude` are left out. The schema is `PlayerSummary` in the
 [OpenAPI document](/reference/openapi.yaml).
 
@@ -227,11 +232,11 @@ or quits; the handler never calls the Bukkit API. Hidden players and players in
 | `name`            | String  | Latest known name.                                                                                           |
 | `online`          | boolean | `true` between join and quit.                                                                                |
 | `lastSeenAt`      | String  | ISO-8601 UTC timestamp of the end of the last session; `null` while the player is online.                    |
-| `playtimeSeconds` | long    | Playtime in seconds (`Statistic.PLAY_ONE_MINUTE / 20`), read when the player quits.                          |
-| `deaths`          | int     | Lifetime death count (`Statistic.DEATHS`), read when the player quits.                                       |
+| `playtimeSeconds` | long    | Playtime in seconds (`Statistic.PLAY_ONE_MINUTE / 20`), read on every refresh.                       |
+| `deaths`          | int     | Lifetime death count (`Statistic.DEATHS`), read on every refresh.                                    |
 
-- `503 Service Unavailable` — `{"error":"stats_unavailable"}` while the stats
-  are starting up, when `modules.api.stats.enabled` is `false`, or when the
+- `503 Service Unavailable` — `{"error":"stats_unavailable"}` until the first
+  sweep after startup has finished (see `batch-size`), when `modules.api.stats.enabled` is `false`, or when the
   database was written by a newer plugin version or failed to migrate. The rest
   of the API keeps working.
 

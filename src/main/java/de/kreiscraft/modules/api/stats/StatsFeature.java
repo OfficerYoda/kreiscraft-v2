@@ -1,6 +1,7 @@
 package de.kreiscraft.modules.api.stats;
 
 import de.kreiscraft.core.event.EventBus;
+import de.kreiscraft.core.scheduler.Scheduler;
 import java.nio.file.Path;
 import java.time.Clock;
 import java.util.HashSet;
@@ -17,7 +18,7 @@ import org.bukkit.event.HandlerList;
 
 /**
  * Lifecycle and wiring of the stats feature: opens the database (migrating it first), starts the
- * collector and publishes snapshots. If the feature is disabled or the database cannot be used,
+ * collector and the background refresh, and publishes snapshots once the first sweep has finished. If the feature is disabled or the database cannot be used,
  * nothing runs and {@link #snapshots()} stays empty, so the endpoints answer
  * {@code 503 stats_unavailable} while the rest of the plugin keeps working.
  *
@@ -31,6 +32,7 @@ public final class StatsFeature {
     private StatsStore store;
     private StatsService service;
     private StatsCollector collector;
+    private StatsRefresher refresher;
     private ExecutorService writer;
 
     private StatsFeature(Logger logger) {
@@ -47,8 +49,8 @@ public final class StatsFeature {
      * listener is registered. A database that is too new or fails to migrate is logged and
      * leaves the feature unavailable instead of throwing.
      */
-    public static StatsFeature start(StatsConfig config, Path dataFolder, Server server, EventBus events,
-            Logger logger, Clock clock) {
+    public static StatsFeature start(StatsConfig config, Path dataFolder, Server server, Scheduler scheduler,
+            EventBus events, Logger logger, Clock clock) {
         StatsFeature feature = new StatsFeature(logger);
         if (!config.enabled()) {
             logger.info("Stats are disabled (modules.api.stats.enabled: false)");
@@ -79,6 +81,9 @@ public final class StatsFeature {
             feature.collector.playerOnline(player);
         }
         events.register(feature.collector);
+        feature.refresher = new StatsRefresher(scheduler, server, feature.collector, feature.service, config,
+                logger);
+        feature.refresher.start();
         return feature;
     }
 
@@ -104,6 +109,10 @@ public final class StatsFeature {
 
     /** Stops the listeners, finishes pending writes and closes the database. Idempotent. */
     public void stop() {
+        if (refresher != null) {
+            refresher.stop();
+            refresher = null;
+        }
         if (collector != null) {
             HandlerList.unregisterAll(collector);
             collector = null;
