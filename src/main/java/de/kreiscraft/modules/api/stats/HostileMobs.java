@@ -3,6 +3,7 @@ package de.kreiscraft.modules.api.stats;
 import java.util.Collection;
 import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Locale;
 import java.util.Set;
 
 /**
@@ -30,7 +31,7 @@ public final class HostileMobs {
 
     /** Namespaces a key: {@code trader_llama} becomes {@code minecraft:trader_llama}. */
     public static String id(String key) {
-        String lower = key.strip().toLowerCase(java.util.Locale.ROOT);
+        String lower = key.strip().toLowerCase(Locale.ROOT);
         return lower.contains(":") ? lower : "minecraft:" + lower;
     }
 

@@ -11,11 +11,14 @@ import java.sql.PreparedStatement;
 import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.sql.Statement;
+import java.sql.Types;
 import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.atomic.AtomicReference;
@@ -83,14 +86,14 @@ public final class StatsStore implements AutoCloseable {
      * The earliest known first-join time wins.
      */
     public synchronized void recordJoin(UUID uuid, String name, long firstJoinedAt) throws StatsStoreException {
-        inTransaction(() -> upsertPlayer(uuid, name, firstJoinedAt, null));
+        inTransaction(() -> upsertPlayer(uuid, name, firstJoinedAt, null, true));
     }
 
     /** Stores a session's final statistics and marks the player last seen at {@code seenAt}. */
     public synchronized void recordQuit(UUID uuid, String name, long firstJoinedAt, StatsReading reading,
             long seenAt) throws StatsStoreException {
         inTransaction(() -> {
-            upsertPlayer(uuid, name, firstJoinedAt, seenAt);
+            upsertPlayer(uuid, name, firstJoinedAt, seenAt, true);
             writeReading(uuid, reading);
         });
     }
@@ -127,20 +130,7 @@ public final class StatsStore implements AutoCloseable {
     public synchronized void recordRefreshes(List<PlayerRefresh> refreshes) throws StatsStoreException {
         inTransaction(() -> {
             for (PlayerRefresh refresh : refreshes) {
-                try (PreparedStatement ps = connection.prepareStatement(
-                        "INSERT INTO player (uuid, name, first_joined_at, last_seen_at) VALUES (?, ?, ?, ?) "
-                                + "ON CONFLICT(uuid) DO UPDATE SET name = excluded.name, "
-                                + "first_joined_at = MIN(first_joined_at, excluded.first_joined_at)")) {
-                    ps.setString(1, refresh.uuid().toString());
-                    ps.setString(2, refresh.name());
-                    ps.setLong(3, refresh.firstJoinedAt());
-                    if (refresh.lastSeenAt() == null) {
-                        ps.setNull(4, java.sql.Types.INTEGER);
-                    } else {
-                        ps.setLong(4, refresh.lastSeenAt());
-                    }
-                    ps.executeUpdate();
-                }
+                upsertPlayer(refresh.uuid(), refresh.name(), refresh.firstJoinedAt(), refresh.lastSeenAt(), false);
                 writeReading(refresh.uuid(), refresh.reading());
             }
         });
@@ -223,7 +213,7 @@ public final class StatsStore implements AutoCloseable {
 
     /** Uuids of every hidden player. */
     public synchronized Set<UUID> hiddenPlayers() throws StatsStoreException {
-        Set<UUID> hidden = new java.util.HashSet<>();
+        Set<UUID> hidden = new HashSet<>();
         try (Statement s = connection.createStatement();
                 ResultSet rs = s.executeQuery("SELECT uuid FROM player WHERE hidden <> 0")) {
             while (rs.next()) {
@@ -239,7 +229,7 @@ public final class StatsStore implements AutoCloseable {
      * Finds a stored player by uuid or by exact name (case-insensitive). When several players share
      * a name, the one online now wins, then the one seen last.
      */
-    synchronized java.util.Optional<KnownPlayer> findPlayer(String uuidOrName) throws StatsStoreException {
+    synchronized Optional<KnownPlayer> findPlayer(String uuidOrName) throws StatsStoreException {
         UUID uuid = parseUuid(uuidOrName);
         String sql = "SELECT uuid, name, hidden FROM player WHERE "
                 + (uuid != null ? "uuid = ?" : "name = ? COLLATE NOCASE")
@@ -248,9 +238,9 @@ public final class StatsStore implements AutoCloseable {
             ps.setString(1, uuid != null ? uuid.toString() : uuidOrName);
             try (ResultSet rs = ps.executeQuery()) {
                 return rs.next()
-                        ? java.util.Optional.of(new KnownPlayer(UUID.fromString(rs.getString(1)), rs.getString(2),
+                        ? Optional.of(new KnownPlayer(UUID.fromString(rs.getString(1)), rs.getString(2),
                                 rs.getInt(3) != 0))
-                        : java.util.Optional.empty();
+                        : Optional.empty();
             }
         } catch (SQLException e) {
             throw new StatsStoreException("failed to look up a player", e);
@@ -325,17 +315,22 @@ public final class StatsStore implements AutoCloseable {
         }
     }
 
-    private void upsertPlayer(UUID uuid, String name, long firstJoinedAt, Long lastSeenAt) throws SQLException {
-        try (PreparedStatement ps = connection.prepareStatement(
-                "INSERT INTO player (uuid, name, first_joined_at, last_seen_at) VALUES (?, ?, ?, ?) "
-                        + "ON CONFLICT(uuid) DO UPDATE SET name = excluded.name, "
-                        + "first_joined_at = MIN(first_joined_at, excluded.first_joined_at), "
-                        + "last_seen_at = excluded.last_seen_at")) {
+    /**
+     * Inserts the player or updates the latest name and earliest first join. {@code lastSeenAt} is
+     * written to an existing row only when {@code overwriteLastSeen} is set; a new row always gets it.
+     */
+    private void upsertPlayer(UUID uuid, String name, long firstJoinedAt, Long lastSeenAt,
+            boolean overwriteLastSeen) throws SQLException {
+        String sql = "INSERT INTO player (uuid, name, first_joined_at, last_seen_at) VALUES (?, ?, ?, ?) "
+                + "ON CONFLICT(uuid) DO UPDATE SET name = excluded.name, "
+                + "first_joined_at = MIN(first_joined_at, excluded.first_joined_at)"
+                + (overwriteLastSeen ? ", last_seen_at = excluded.last_seen_at" : "");
+        try (PreparedStatement ps = connection.prepareStatement(sql)) {
             ps.setString(1, uuid.toString());
             ps.setString(2, name);
             ps.setLong(3, firstJoinedAt);
             if (lastSeenAt == null) {
-                ps.setNull(4, java.sql.Types.INTEGER);
+                ps.setNull(4, Types.INTEGER);
             } else {
                 ps.setLong(4, lastSeenAt);
             }

@@ -20,12 +20,10 @@ import org.bukkit.event.HandlerList;
 
 /**
  * Lifecycle and wiring of the stats feature: opens the database (migrating it first), starts the
- * collector and the background refresh, and publishes snapshots once the first sweep has finished. If the feature is disabled or the database cannot be used,
- * nothing runs and {@link #snapshots()} stays empty, so the endpoints answer
- * {@code 503 stats_unavailable} while the rest of the plugin keeps working.
- *
- * <p>Follow-up tickets get their collaborators from here: the {@link #store()}, the
- * {@link #service()} and the {@link #collector()}.
+ * collector and the background refresh, and publishes snapshots once the first sweep has finished.
+ * If the feature is disabled or the database cannot be used, nothing runs and {@link #snapshots()}
+ * stays empty, so the endpoints answer {@code 503 stats_unavailable} while the rest of the plugin
+ * keeps working.
  */
 public final class StatsFeature {
 

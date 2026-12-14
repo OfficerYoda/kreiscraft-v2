@@ -1,6 +1,7 @@
 package de.kreiscraft.modules.api.stats;
 
 import java.time.Instant;
+import java.util.Comparator;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -50,7 +51,7 @@ public record PlayerStats(String uuid, String name, boolean online, String lastS
 
     private static List<Tally> top(List<Tally> tallies) {
         return tallies.stream()
-                .sorted(java.util.Comparator.comparingLong(Tally::count).reversed().thenComparing(Tally::id))
+                .sorted(Comparator.comparingLong(Tally::count).reversed().thenComparing(Tally::id))
                 .limit(StatsMapper.FAVOURITES).toList();
     }
 }

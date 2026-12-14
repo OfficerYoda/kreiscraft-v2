@@ -2,6 +2,7 @@ package de.kreiscraft.modules.api.stats;
 
 import java.nio.file.Path;
 import java.time.Clock;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
 import java.util.UUID;
@@ -16,9 +17,6 @@ import java.util.logging.Logger;
  * Bukkit-free core of the stats feature: applies player changes to the {@link StatsStore} and
  * republishes the {@link StatsSnapshot}. Every method hands its work to the single-threaded
  * {@code writer} so the main thread never blocks on SQLite and writes stay ordered.
- *
- * <p>Other tickets extend this class: {@link #statsRefreshed} for sweeps, new store methods for
- * recorded events. After any change, call {@link #rebuildSnapshot()}.
  */
 public final class StatsService {
 
@@ -250,7 +248,7 @@ public final class StatsService {
         if (banNow.isEmpty()) {
             return excluded;
         }
-        Set<UUID> all = new java.util.HashSet<>(excluded);
+        Set<UUID> all = new HashSet<>(excluded);
         all.addAll(banNow);
         return all;
     }

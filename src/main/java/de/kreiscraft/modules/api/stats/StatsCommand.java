@@ -11,7 +11,7 @@ import org.bukkit.Server;
 
 /**
  * The {@code /stats} command tree. The root has no permission of its own; every subcommand checks
- * its own, so new ones are added with one more {@code .then(...)} line.
+ * its own.
  */
 public final class StatsCommand {
 

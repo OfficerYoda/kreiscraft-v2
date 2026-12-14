@@ -7,7 +7,7 @@ import java.util.Map;
 
 /**
  * Javalin handlers of the {@code /stats/*} endpoints. They answer from {@link StatsSnapshotHolder}
- * only and never call Bukkit. Add each new endpoint here, wrapped in {@link #snapshotHandler}.
+ * only and never call Bukkit.
  */
 public final class StatsRoutes {
 

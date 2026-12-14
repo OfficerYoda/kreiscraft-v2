@@ -2,6 +2,7 @@ package de.kreiscraft.modules.api.stats;
 
 import java.util.Comparator;
 import java.util.List;
+import java.util.Locale;
 import java.util.Set;
 import java.util.UUID;
 
@@ -19,7 +20,7 @@ public record StatsSnapshot(List<StoredPlayer> players, List<PlayerSummary> summ
         PlayerLookup lookup) {
 
     public static final Comparator<StoredPlayer> BY_NAME = Comparator
-            .comparing((StoredPlayer p) -> p.name().toLowerCase(java.util.Locale.ROOT))
+            .comparing((StoredPlayer p) -> p.name().toLowerCase(Locale.ROOT))
             .thenComparing(StoredPlayer::name).thenComparing(StoredPlayer::uuid);
 
     public StatsSnapshot {
