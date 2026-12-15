@@ -574,7 +574,8 @@ class LifecycleEncounterTest {
         for (int round = 0; round < 20; round++) {
             var living = end.getEntitiesByClass(Mob.class).stream().filter(Entity::isValid)
                     .filter(mob -> mob.getPersistentDataContainer()
-                            .has(new NamespacedKey("kreiscraft", "crown_artifact"))).toList();
+                            .has(new NamespacedKey("kreiscraft", "crown_artifact")))
+                    .toList();
             if (living.isEmpty()) {
                 break;
             }
