@@ -2270,15 +2270,14 @@ public final class EncounterController implements Listener, AutoCloseable, Encou
      */
     private void refill() {
         while (true) {
-            int free = config.maxDefenders() - living();
             Anchor next = null;
             for (Anchor anchor : anchors) {
-                if (!anchor.pending.isEmpty() && anchor.pending.peek().size() <= free
-                        && (next == null || anchor.wave.size() < next.wave.size())) {
+                if (!anchor.pending.isEmpty() && (next == null || anchor.wave.size() < next.wave.size())) {
                     next = anchor;
                 }
             }
-            if (next == null) {
+            // Wait for room rather than skipping ahead, so a three-mob tower is never starved by single mobs.
+            if (next == null || next.pending.peek().size() > config.maxDefenders() - living()) {
                 return;
             }
             next.pending.poll().spawn().run();
