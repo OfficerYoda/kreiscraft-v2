@@ -133,8 +133,7 @@ The two-module final-wave fixture uses the shared runner:
 timeout, process-exit and port-release validation. `python3 scripts/check-final-wave-runner.py`
 checks routing/staging with a fake JVM; it is not native combat evidence.
 
-Pinned executable commands,versions,hashes,counts,failed attempts and runtime measurements are
-recorded in `sc-163-evidence.md`. Registered native fixtures use genuine Paper worlds,AI,events,
+Registered native fixtures use genuine Paper worlds,AI,events,
 damage,PlayerList and DragonBattle with synthetic packet transport/ACKs. Health replenishment,
 terrain,view/simulation distance and any isolated damage conditions must remain stated.
 Outgoing packets prove server emission,not client receipt. Mock scheduler timings are not MSPT.
