@@ -195,10 +195,15 @@ class HuntEncounterTest {
 
     private void hunt() throws Exception {
         startEncounter();
-        defenders().forEach(defender -> {
-            defender.setHealth(0);
-            server.getPluginManager().callEvent(new EntityDeathEvent(defender, mock(DamageSource.class), List.of()));
-        });
+        // Each kill releases queued mobs under the shared cap; keep clearing until the queue is empty.
+        for (int round = 0; round < 20 && !defenders().isEmpty(); round++) {
+            List.copyOf(defenders()).forEach(defender -> {
+                defender.setHealth(0);
+                server.getPluginManager().callEvent(new EntityDeathEvent(defender, mock(DamageSource.class),
+                        List.of()));
+            });
+            scheduler.advance(Duration.ZERO);
+        }
         end.getEntitiesByClass(EnderCrystal.class).forEach(this::hit);
     }
 
@@ -1448,7 +1453,7 @@ class HuntEncounterTest {
         var smashes = new java.util.HashSet<java.util.UUID>();
         var prey = new java.util.HashSet<java.util.UUID>();
         int landings = 0;
-        for (int second = 0; second < 180; second++) {
+        for (int second = 0; second < 300; second++) {
             scheduler.advance(Duration.ofSeconds(1));
             for (TextDisplay display : end.getEntitiesByClass(TextDisplay.class)) {
                 String kind = display.getPersistentDataContainer().get(EncounterRecovery.ARTIFACT,

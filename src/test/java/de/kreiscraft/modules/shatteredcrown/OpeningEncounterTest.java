@@ -182,18 +182,27 @@ class OpeningEncounterTest {
         enable();
         var owned = end.getEntitiesByClass(Mob.class).stream().filter(Entity::isValid)
                 .filter(mob -> mob != dragon).toList();
-        assertThat(owned).hasSize(16);
+        assertThat(owned).hasSize(22);
         assertThat(owned).allMatch(mob -> mob.getHealth() == mob.getAttribute(Attribute.MAX_HEALTH).getDefaultValue());
+        // One tower, three mounted pairs, one camel husk jockey and two chicken jockeys.
         assertThat(owned.stream().filter(mob -> mob.getVehicle() == null && !mob.getPassengers().isEmpty()))
-                .hasSize(4);
+                .hasSize(7);
         assertThat(owned.stream().map(Entity::getType)).contains(org.bukkit.entity.EntityType.HUSK,
-                org.bukkit.entity.EntityType.DROWNED, org.bukkit.entity.EntityType.STRAY);
+                org.bukkit.entity.EntityType.DROWNED, org.bukkit.entity.EntityType.STRAY,
+                org.bukkit.entity.EntityType.PARCHED, org.bukkit.entity.EntityType.CAMEL_HUSK,
+                org.bukkit.entity.EntityType.CHICKEN);
         for (var anchor : anchors()) {
             var roots = owned.stream().filter(mob -> mob.getVehicle() == null)
                     .filter(mob -> mob.getLocation().distance(anchor.getLocation()) < 5).toList();
-            assertThat(owned.stream().filter(mob -> mob.getLocation().distance(anchor.getLocation()) < 5)).hasSize(4);
+            assertThat(owned.stream().filter(mob -> mob.getLocation().distance(anchor.getLocation()) < 5))
+                    .hasSizeBetween(5, 6);
             for (var mount : roots) {
                 if (mount.getPassengers().isEmpty()) {
+                    continue;
+                }
+                if (mount.getType() == org.bukkit.entity.EntityType.CAMEL_HUSK) {
+                    assertThat(mount.getPassengers().stream().map(Entity::getType)).containsExactly(
+                            org.bukkit.entity.EntityType.HUSK, org.bukkit.entity.EntityType.PARCHED);
                     continue;
                 }
                 assertThat(mount.getPassengers()).hasSize(1);
@@ -206,6 +215,10 @@ class OpeningEncounterTest {
                     }
                     case SPIDER -> assertThat(rider.getType()).isEqualTo(org.bukkit.entity.EntityType.SKELETON);
                     case CAVE_SPIDER -> assertThat(rider.getType()).isEqualTo(org.bukkit.entity.EntityType.BOGGED);
+                    case CHICKEN -> {
+                        assertThat(rider.getType()).isEqualTo(org.bukkit.entity.EntityType.ZOMBIE);
+                        assertThat(((org.bukkit.entity.Zombie) rider).isBaby()).isTrue();
+                    }
                     default -> {
                         int size = 1;
                         Entity current = mount;
@@ -216,7 +229,7 @@ class OpeningEncounterTest {
                         assertThat(size).isEqualTo(3);
                         assertThat(current.getType()).as("native tower crown must be able to hit players below")
                                 .isIn(org.bukkit.entity.EntityType.SKELETON, org.bukkit.entity.EntityType.STRAY,
-                                        org.bukkit.entity.EntityType.BOGGED);
+                                        org.bukkit.entity.EntityType.BOGGED, org.bukkit.entity.EntityType.PARCHED);
                     }
                 }
             }
@@ -228,7 +241,7 @@ class OpeningEncounterTest {
         enable();
         var undead = end.getEntitiesByClass(Mob.class).stream().filter(Entity::isValid)
                 .filter(mob -> mob instanceof Zombie || mob instanceof org.bukkit.entity.AbstractSkeleton).toList();
-        assertThat(undead).hasSize(13);
+        assertThat(undead).hasSize(16);
         int armored = 0;
         for (var mob : undead) {
             var armor = java.util.Arrays.stream(mob.getEquipment().getArmorContents())
@@ -241,7 +254,7 @@ class OpeningEncounterTest {
                                 || item.getType().name().startsWith("IRON_")));
             }
         }
-        assertThat(armored).isEqualTo(5);
+        assertThat(armored).isEqualTo(6);
         var missing = undead.stream().filter(mob -> !mob.getEquipment().getHelmet().getType().isAir())
                 .findFirst().orElseThrow();
         var armor = missing.getEquipment().getArmorContents();
@@ -421,7 +434,7 @@ class OpeningEncounterTest {
         enable();
         var objectives = anchors();
         assertThat(objectives).hasSize(4);
-        assertThat(defenders()).hasSize(16);
+        assertThat(defenders()).hasSize(22);
         for (var anchor : objectives) {
             assertThat(anchor.getLocation().getY()).isEqualTo(64);
             assertThat(anchor.getLocation().getBlock().getRelative(0, -1, 0).getType()).isEqualTo(Material.END_STONE);
@@ -458,7 +471,7 @@ class OpeningEncounterTest {
         german.teleport(player.getLocation());
         enable();
         assertThat(anchors()).hasSize(4);
-        assertThat(defenders()).hasSize(32);
+        assertThat(defenders()).hasSize(44);
         var objectives = anchors();
         var wave = defenders();
         wave.forEach(this::defeat);
@@ -530,7 +543,7 @@ class OpeningEncounterTest {
         enable();
         scheduler.advance(Duration.ofSeconds(11));
         assertThat(anchors()).hasSize(4);
-        assertThat(defenders()).hasSize(16);
+        assertThat(defenders()).hasSize(22);
         assertThat(dragon.getHealth()).isEqualTo(1000);
     }
 

@@ -191,7 +191,8 @@ class LifecycleEncounterTest {
                                 .isGreaterThanOrEqualTo(3 - 0.000001);
                     }
                 }
-                if (assigned.size() > 1 && !holes) {
+                // A capped, queued opening batch is not a full ring, so only complete rosters center on the crystal.
+                if (assigned.size() > 1 && !holes && !(wave == 1 && population == 20)) {
                     assertThat(assigned.stream().mapToDouble(mob -> mob.getX()).average().orElseThrow())
                             .isCloseTo(crystal.getX(), org.assertj.core.data.Offset.offset(0.000001));
                     assertThat(assigned.stream().mapToDouble(mob -> mob.getZ()).average().orElseThrow())
@@ -274,11 +275,12 @@ class LifecycleEncounterTest {
     }
 
     @org.junit.jupiter.params.ParameterizedTest
-    @org.junit.jupiter.params.provider.CsvSource({"1,2", "2,2", "3,2", "4,2", "5,3", "6,3", "7,4", "8,4",
-            "9,5", "10,5", "11,6", "12,6", "13,7", "14,8", "15,9", "16,10", "17,11", "18,11", "19,12",
-            "20,12", "21,12", "24,12", "25,12", "28,12", "29,12", "32,12", "68,12"})
-    void finalWaveDistributesUnchangedWardensAndHalfAsManyWithersAcrossAllAnchors(
-            int population, int units) throws Exception {
+    @org.junit.jupiter.params.provider.CsvSource({"1,2,2", "2,2,2", "3,2,2", "4,2,2", "5,3,2", "6,3,3",
+            "7,4,3", "8,4,4", "9,5,4", "10,5,4", "11,6,5", "12,6,5", "13,7,6", "14,7,6", "15,8,6", "16,8,7",
+            "17,9,7", "18,9,8", "19,10,8", "20,10,8", "21,10,8", "24,10,8", "25,10,8", "28,10,8", "29,10,8",
+            "32,10,8", "68,10,8"})
+    void finalWaveScalesToTenWardensAndEightWithersAcrossAllAnchors(
+            int population, int units, int withers) throws Exception {
         var encounter = new EncounterController(server, battles, config.get(ShatteredCrownConfig.class),
                 scheduler, context.messages());
         context.events().register(encounter);
@@ -293,7 +295,6 @@ class LifecycleEncounterTest {
         assertThat(encounter.wavePopulation()).isEqualTo(population);
         assertThat(encounter.rosterUnits()).isEqualTo(units);
         assertThat(end.getEntitiesByClass(org.bukkit.entity.Warden.class)).hasSize(units);
-        int withers = Math.max(2, (units + 1) / 2);
         assertThat(end.getEntitiesByClass(org.bukkit.entity.Wither.class)).hasSize(withers);
         var bosses = end.getEntitiesByClass(Mob.class).stream().filter(encounter::ownsCombatant).toList();
         assertThat(bosses).hasSize(units + withers);
@@ -545,7 +546,7 @@ class LifecycleEncounterTest {
         scheduler.advance(Duration.ZERO);
         assertThat(encounter.wavePopulation()).isEqualTo(12);
         assertThat(encounter.rosterUnits()).isEqualTo(12);
-        assertThat(defenders()).hasSize(192);
+        assertThat(defenders()).hasSize(200);
         for (var observer : others.subList(0, 4)) {
             observer.teleport(new Location(end, 250, 64, 0));
         }
@@ -556,7 +557,7 @@ class LifecycleEncounterTest {
         assertThat(encounter.waveNumber()).isEqualTo(2);
         assertThat(encounter.wavePopulation()).isEqualTo(5);
         assertThat(encounter.rosterUnits()).isEqualTo(5);
-        assertThat(defenders()).hasSize(41);
+        assertThat(defenders()).hasSize(58);
         others.getFirst().teleport(new Location(overworld, 0, 64, 0));
         assertThat(encounter.wavePopulation()).isEqualTo(5);
         clearWave();
@@ -569,13 +570,21 @@ class LifecycleEncounterTest {
     }
 
     private void clearWave() {
-        end.getEntitiesByClass(Mob.class).stream()
-                .filter(mob -> mob.getPersistentDataContainer().has(new NamespacedKey("kreiscraft", "crown_artifact")))
-                .toList().forEach(defender -> {
-                    defender.setHealth(0);
-                    server.getPluginManager().callEvent(new org.bukkit.event.entity.EntityDeathEvent(defender,
-                            mock(org.bukkit.damage.DamageSource.class), List.of()));
-                });
+        // Each kill releases queued mobs under the shared cap; keep clearing until the queue is empty.
+        for (int round = 0; round < 20; round++) {
+            var living = end.getEntitiesByClass(Mob.class).stream().filter(Entity::isValid)
+                    .filter(mob -> mob.getPersistentDataContainer()
+                            .has(new NamespacedKey("kreiscraft", "crown_artifact"))).toList();
+            if (living.isEmpty()) {
+                break;
+            }
+            living.forEach(defender -> {
+                defender.setHealth(0);
+                server.getPluginManager().callEvent(new org.bukkit.event.entity.EntityDeathEvent(defender,
+                        mock(org.bukkit.damage.DamageSource.class), List.of()));
+            });
+            scheduler.advance(Duration.ZERO);
+        }
         for (var crystal : crystals()) {
             server.getPluginManager().callEvent(new org.bukkit.event.entity.EntityDamageByEntityEvent(player, crystal,
                     org.bukkit.event.entity.EntityDamageEvent.DamageCause.ENTITY_ATTACK,
@@ -889,7 +898,7 @@ class LifecycleEncounterTest {
 
     @org.junit.jupiter.params.ParameterizedTest
     @org.junit.jupiter.params.provider.ValueSource(ints = {1, 2, 3, 4, 5, 6, 7, 8, 12, 20, 68})
-    void openingUsesSixteenMembersPerPlayerWithFewerThreeMemberTowers(int population) throws Exception {
+    void openingUsesTwentyTwoMembersPerPlayerUpToTheSharedCap(int population) throws Exception {
         for (int index = 1; index < population; index++) {
             server.addPlayer();
         }
@@ -901,18 +910,23 @@ class LifecycleEncounterTest {
         int capped = Math.min(population, 20);
         assertThat(encounter.rosterUnits()).isEqualTo(capped);
         int towers = (capped + 1) / 2;
-        assertThat(defenders()).hasSize(16 * capped);
-        var groups = defenders().stream().filter(mob -> mob.getVehicle() == null && !mob.getPassengers().isEmpty())
-                .toList();
-        assertThat(groups).hasSize(3 * capped + towers);
-        assertThat(groups.stream().filter(mob -> mob.getType() != org.bukkit.entity.EntityType.ZOMBIE_HORSE
-                && mob.getType() != org.bukkit.entity.EntityType.SPIDER
-                && mob.getType() != org.bukkit.entity.EntityType.CAVE_SPIDER)).hasSize(towers)
-                        .allSatisfy(root -> {
-                            var middle = root.getPassengers().getFirst();
-                            assertThat(middle.getPassengers()).hasSize(1);
-                            assertThat(middle.getPassengers().getFirst().getPassengers()).isEmpty();
-                        });
+        assertThat(defenders()).hasSize(Math.min(22 * capped, 200));
+        if (22 * capped <= 200) {
+            var groups = defenders().stream()
+                    .filter(mob -> mob.getVehicle() == null && !mob.getPassengers().isEmpty()).toList();
+            // Per player: three mounted pairs, one camel husk jockey and two chicken jockeys, plus the towers.
+            assertThat(groups).hasSize(6 * capped + towers);
+            assertThat(groups.stream().filter(mob -> mob.getType() != org.bukkit.entity.EntityType.ZOMBIE_HORSE
+                    && mob.getType() != org.bukkit.entity.EntityType.SPIDER
+                    && mob.getType() != org.bukkit.entity.EntityType.CAVE_SPIDER
+                    && mob.getType() != org.bukkit.entity.EntityType.CAMEL_HUSK
+                    && mob.getType() != org.bukkit.entity.EntityType.CHICKEN)).hasSize(towers)
+                            .allSatisfy(root -> {
+                                var middle = root.getPassengers().getFirst();
+                                assertThat(middle.getPassengers()).hasSize(1);
+                                assertThat(middle.getPassengers().getFirst().getPassengers()).isEmpty();
+                            });
+        }
         assertThat(defenders())
                 .allMatch(mob -> mob.getHealth() == mob.getAttribute(Attribute.MAX_HEALTH).getDefaultValue());
         var counts = new java.util.ArrayList<Integer>();
@@ -925,8 +939,75 @@ class LifecycleEncounterTest {
                     .isBetween(9 - 0.000001, 225 + 0.000001));
         }
         assertThat(java.util.Collections.max(counts) - java.util.Collections.min(counts))
-                .isZero();
+                .isLessThanOrEqualTo(3);
         encounter.close();
+    }
+
+    @Test
+    void sharedCapQueuesTheRosterAndEachKillReleasesTheNextMobUntilEveryAnchorIsCleared() throws Exception {
+        config.node("max-defenders").set(16);
+        var encounter = new EncounterController(server, battles, config.get(ShatteredCrownConfig.class),
+                scheduler, context.messages());
+        context.events().register(encounter);
+        try {
+            encounter.start();
+            scheduler.advance(Duration.ZERO);
+            encounter.debugWave(1, 1, player);
+            assertThat(defenders().size()).isBetween(13, 16);
+            assertThat(crystals()).noneMatch(Entity::isGlowing);
+            int killed = 0;
+            for (int round = 0; round < 20 && !defenders().isEmpty(); round++) {
+                var living = List.copyOf(defenders());
+                killed += living.size();
+                living.forEach(defender -> {
+                    defender.setHealth(0);
+                    server.getPluginManager().callEvent(new org.bukkit.event.entity.EntityDeathEvent(defender,
+                            mock(org.bukkit.damage.DamageSource.class), List.of()));
+                });
+                scheduler.advance(Duration.ZERO);
+                assertThat(defenders().size()).isLessThanOrEqualTo(16);
+                if (round == 0) {
+                    // Queued mobs keep every crystal shielded even though all living defenders just died.
+                    assertThat(defenders()).isNotEmpty();
+                    assertThat(crystals()).noneMatch(Entity::isGlowing);
+                }
+            }
+            assertThat(killed).isEqualTo(22);
+            assertThat(crystals()).hasSize(4).allMatch(Entity::isGlowing);
+        } finally {
+            encounter.close();
+        }
+    }
+
+    @Test
+    void anAnchorThatFinishesEarlyDonatesItsShareOfTheCapToTheOthers() throws Exception {
+        config.node("max-defenders").set(16);
+        var encounter = new EncounterController(server, battles, config.get(ShatteredCrownConfig.class),
+                scheduler, context.messages());
+        context.events().register(encounter);
+        try {
+            encounter.start();
+            scheduler.advance(Duration.ZERO);
+            encounter.debugWave(1, 2, player);
+            var finished = encounter.anchorId(defenders().getFirst());
+            for (int round = 0; round < 30; round++) {
+                var mine = defenders().stream().filter(mob -> finished.equals(encounter.anchorId(mob))).toList();
+                if (mine.isEmpty()) {
+                    break;
+                }
+                mine.forEach(defender -> {
+                    defender.setHealth(0);
+                    server.getPluginManager().callEvent(new org.bukkit.event.entity.EntityDeathEvent(defender,
+                            mock(org.bukkit.damage.DamageSource.class), List.of()));
+                });
+                scheduler.advance(Duration.ZERO);
+            }
+            assertThat(defenders()).noneMatch(mob -> finished.equals(encounter.anchorId(mob)));
+            assertThat(crystals().stream().filter(Entity::isGlowing)).hasSize(1);
+            assertThat(defenders().size()).isBetween(13, 16);
+        } finally {
+            encounter.close();
+        }
     }
 
     @Test
@@ -1073,7 +1154,7 @@ class LifecycleEncounterTest {
             assertThat(oldMembers).noneMatch(Entity::isValid).noneMatch(encounter::ownsCombatant);
             assertThat(old).noneMatch(Entity::isValid);
             assertThat(crystals()).hasSize(4).noneMatch(Entity::isGlowing);
-            assertThat(defenders()).hasSize(wave == 1 ? 81 : wave == 2 ? 42 : 6).contains(unrelated);
+            assertThat(defenders()).hasSize(wave == 1 ? 111 : wave == 2 ? 59 : 6).contains(unrelated);
             assertThat(dragon.getHealth()).isEqualTo(wave == 1 ? 1000 : wave == 2 ? 650 : 300);
             assertThat(status(encounter)).contains("wave=" + wave, "wave-population=5",
                     "roster-units=" + (wave == 3 ? 3 : 5),
@@ -1098,8 +1179,8 @@ class LifecycleEncounterTest {
     }
 
     @org.junit.jupiter.params.ParameterizedTest
-    @org.junit.jupiter.params.provider.CsvSource({"1,0,0", "2,0,0", "3,0,0", "1,1,16", "2,1,9", "3,1,4",
-            "1,20,320", "2,20,158", "3,20,18", "3,13,11", "1,100,320", "2,100,158", "3,100,18"})
+    @org.junit.jupiter.params.provider.CsvSource({"1,0,0", "2,0,0", "3,0,0", "1,1,22", "2,1,13", "3,1,4",
+            "1,20,200", "2,20,200", "3,20,18", "3,13,13", "1,100,200", "2,100,200", "3,100,18"})
     void debugWavePlayerArgumentOverridesOnlyTheSelectedRoster(int wave, int population, int members) throws Exception {
         var encounter = new EncounterController(server, battles, config.get(ShatteredCrownConfig.class),
                 scheduler, context.messages());
@@ -1124,7 +1205,7 @@ class LifecycleEncounterTest {
             assertThat(encounter.scalingPopulation()).isEqualTo(1);
             assertThat(encounter.combatPopulation()).isEqualTo(1);
             if (wave == 3) {
-                int wardens = population == 0 ? 0 : population >= 20 ? 12 : population == 13 ? 7 : 2;
+                int wardens = population == 0 ? 0 : population >= 20 ? 10 : population == 13 ? 7 : 2;
                 assertThat(defenders().stream().filter(mob -> mob.getType() == org.bukkit.entity.EntityType.WARDEN))
                         .hasSize(wardens);
                 assertThat(defenders().stream().filter(mob -> mob.getType() == org.bukkit.entity.EntityType.WITHER))
@@ -1141,7 +1222,7 @@ class LifecycleEncounterTest {
             assertThat(encounter.scalingPopulation()).isEqualTo(2);
             dispatcher.execute("dragondebug wave 2", source);
             assertThat(encounter.wavePopulation()).isEqualTo(2);
-            assertThat(defenders()).hasSize(17);
+            assertThat(defenders()).hasSize(23);
         } finally {
             encounter.close();
         }
@@ -1431,7 +1512,7 @@ class LifecycleEncounterTest {
             assertThat(encounter.waveNumber()).isEqualTo(1);
             assertThat(encounter.wavePopulation()).isEqualTo(4);
             assertThat(encounter.rosterUnits()).isEqualTo(4);
-            assertThat(defenders()).hasSize(64); // The late fifth player cannot enlarge the frozen opening roster.
+            assertThat(defenders()).hasSize(88); // The late fifth player cannot enlarge the frozen opening roster.
         } finally {
             encounter.close();
         }
@@ -1447,7 +1528,7 @@ class LifecycleEncounterTest {
         assertThat(status(encounter)).contains("grace-seconds=30.0");
         assertThat(encounter.remainingGraceSeconds()).isEqualTo(30);
         assertThat(crystals()).hasSize(4);
-        assertThat(defenders()).hasSize(16);
+        assertThat(defenders()).hasSize(22);
         assertThat(dragon.getPhase()).isEqualTo(EnderDragon.Phase.CIRCLING);
         var nativePhase = new org.bukkit.event.entity.EnderDragonChangePhaseEvent(dragon,
                 EnderDragon.Phase.CIRCLING, EnderDragon.Phase.STRAFING);
@@ -1807,14 +1888,14 @@ class LifecycleEncounterTest {
         var missing = defenders().iterator().next();
         missing.remove();
         scheduler.advance(Duration.ofSeconds(1));
-        assertThat(defenders()).hasSize(16);
+        assertThat(defenders()).hasSize(22);
         player.teleport(new Location(end, 100, 50, 0));
         scheduler.advance(Duration.ofSeconds(60));
         assertThat(dragon.getHealth()).isEqualTo(200);
         player.teleport(new Location(end, 10, 64, 0));
         scheduler.advance(Duration.ofSeconds(1));
         assertThat(dragon.getHealth()).isEqualTo(800);
-        assertThat(defenders()).hasSize(16);
+        assertThat(defenders()).hasSize(22);
         next.node("enabled").set(false);
         module.onConfigReload(next);
         assertThat(crystals()).isEmpty();
