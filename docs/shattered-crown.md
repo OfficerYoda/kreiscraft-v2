@@ -95,7 +95,7 @@ a camel husk jockey and two chicken jockeys:
 - Skeleton with a bow riding a Spider.
 - Bogged with a bow riding a Cave Spider.
 - Camel Husk steered by a Husk with an `IRON_SPEAR`, with a bow-wielding Parched behind it (three members).
-- Two Chicken jockeys per player: a baby Zombie with an `IRON_SPEAR` riding a Chicken.
+- Two Chicken jockeys per player: a baby Zombie riding a Chicken, one armed with an `IRON_SPEAR` and one with an `IRON_SWORD`.
 
 The wave also contains `ceil(p / 2)` three-member undead towers. Unmounted undead fill
 the remaining `9 * p - 3 * towers` members, rotating through Husk, Zombie, Drowned, Skeleton,

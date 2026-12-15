@@ -115,7 +115,7 @@ Later rosters must use the controller's existing attempt ownership:
   Unattributed source-less explosions cannot be distinguished safely from unrelated gameplay.
 
 Missing/unloaded defenders are replaced with their original species/tuning, not credited as defeats.
-Actual accepted death events remove lives permanently. Each Anchor allows three recovery passes;
+Actual accepted death events remove lives permanently. Each Anchor allows three **consecutive** failed recovery passes (a clean pass resets the count);
 continued disappearance aborts cleanly and retries after 30 seconds instead of leaving a locked gate.
 Reset/disable/unload cancels owned delayed work and removes descendants/effects, preserving unowned mobs.
 
