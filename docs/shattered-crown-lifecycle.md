@@ -96,8 +96,8 @@ radius-192, full-build-height combat cylinder. Moving away from an Anchor inside
 teleports a defender home. Leaving the cylinder/world or entering protected arrival does recover it
 to its original objective. Mode, arrival, world, death and quit transitions clear stale targets immediately;
 native retaliation/retargeting cannot choose nonparticipants. Targeting itself is staggered: every tick the next
-slice of defenders (cycle `TARGET_CYCLE_TICKS = 20`, about one second per defender) picks from one Combat
-Population snapshot, keeps its current target unless another player is more than `TARGET_HYSTERESIS = 3`
+slice of defenders (cycle `TARGET_CYCLE_TICKS = 20`, about one second per defender) picks from a Combat
+Population snapshot rebuilt for that tick, keeps its current target unless another player is more than `TARGET_HYSTERESIS = 3`
 blocks closer, and newly released or replaced defenders are targeted at once (#196). A defender death schedules
 only a coalesced per-tick queue release; escape, recovery and the abort-and-retry on a refused spawn
 otherwise stay on the once-per-second pass. The retired `defender-leash` setting

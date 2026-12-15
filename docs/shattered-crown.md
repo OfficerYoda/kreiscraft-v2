@@ -83,9 +83,23 @@ but are never held back by it. A capped wave therefore grows its total beyond th
 never by spawning more at once.
 
 A defender death schedules **one coalesced queue release per tick** (a mass kill in one tick causes a single
-release). It only fills free slots under the cap with the same fairness rule; escape checks, recovery and
-targeting stay on the once-per-second pass. Newly released or replaced defenders are targeted immediately
+release). It only fills free slots under the cap with the same fairness rule; escape checks and recovery
+stay on the once-per-second pass. Newly released or replaced defenders are targeted immediately
 rather than waiting for their turn.
+
+### Defender targeting cadence (#196)
+
+Targeting is staggered, not run for every defender at once. Each cycle (`TARGET_CYCLE_TICKS = 20`, about one
+second) queues the living defenders and works through them in even slices, one slice per tick, so every
+defender is re-targeted about once per second. A defender that dies mid-cycle simply drops out of the queue;
+nobody else loses their turn. The Combat Population snapshot (eligible players and their positions) is rebuilt
+on every slice tick, so each pick sees current positions and eligibility.
+
+Each pick chooses the nearest eligible player, but a defender **retains** its current target while that player
+is still eligible and no more than `TARGET_HYSTERESIS = 3` blocks farther than the nearest one. Only someone
+clearly closer pulls the defender away, which stops defenders flip-flopping between players at similar
+distances. A target that stops being eligible (mode, arrival, world, death or quit) is cleared at once and
+replaced at the next pick.
 
 Use
 `spawnCombatant(location, type, objective, initializer)` for roots. That helper
