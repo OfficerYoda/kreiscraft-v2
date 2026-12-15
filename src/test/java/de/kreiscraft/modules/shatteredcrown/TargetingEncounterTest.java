@@ -249,4 +249,16 @@ class TargetingEncounterTest {
             assertThat(mob.getTarget()).isSameAs(nearest);
         }
     }
+
+    @Test
+    void defendersDyingMidCycleDoNotMakeOthersMissTheirTurn() throws Exception {
+        begin(200, 1, 1);
+        player.setGameMode(GameMode.CREATIVE);
+        player.setGameMode(GameMode.SURVIVAL);
+        assertThat(defenders()).allMatch(mob -> mob.getTarget() == null);
+        scheduler.advance(Duration.ofMillis(250));
+        defenders().stream().filter(mob -> mob.getTarget() != null).limit(5).toList().forEach(this::kill);
+        scheduler.advance(Duration.ofMillis(750));
+        assertThat(defenders()).isNotEmpty().allMatch(mob -> mob.getTarget() == player);
+    }
 }
