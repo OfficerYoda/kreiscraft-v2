@@ -187,6 +187,7 @@ class OpeningEncounterTest {
         // One tower, three mounted pairs, one camel husk jockey and two chicken jockeys.
         assertThat(owned.stream().filter(mob -> mob.getVehicle() == null && !mob.getPassengers().isEmpty()))
                 .hasSize(7);
+        var chickenWeapons = new java.util.ArrayList<Material>();
         assertThat(owned.stream().map(Entity::getType)).contains(org.bukkit.entity.EntityType.HUSK,
                 org.bukkit.entity.EntityType.DROWNED, org.bukkit.entity.EntityType.STRAY,
                 org.bukkit.entity.EntityType.PARCHED, org.bukkit.entity.EntityType.CAMEL_HUSK,
@@ -218,6 +219,7 @@ class OpeningEncounterTest {
                     case CHICKEN -> {
                         assertThat(rider.getType()).isEqualTo(org.bukkit.entity.EntityType.ZOMBIE);
                         assertThat(((org.bukkit.entity.Zombie) rider).isBaby()).isTrue();
+                        chickenWeapons.add(((Mob) rider).getEquipment().getItemInMainHand().getType());
                     }
                     default -> {
                         int size = 1;
@@ -234,6 +236,33 @@ class OpeningEncounterTest {
                 }
             }
         }
+        // Half the chicken jockeys carry the spear, half an iron sword.
+        assertThat(chickenWeapons).containsExactlyInAnyOrder(Material.IRON_SPEAR, Material.IRON_SWORD);
+    }
+
+    @Test
+    void occasionalMissingDefendersAreReplacedWithoutEverExhaustingRecovery() throws Exception {
+        enable();
+        for (int attempt = 0; attempt < 8; attempt++) {
+            defenders().getFirst().remove();
+            scheduler.advance(Duration.ofSeconds(1)); // Replacement pass.
+            scheduler.advance(Duration.ofSeconds(1)); // Clean pass resets the failure count.
+        }
+        assertThat(anchors()).hasSize(4);
+        assertThat(defenders()).hasSize(22);
+    }
+
+    @Test
+    void defendersThatKeepVanishingInConsecutivePassesAbortTheAttemptForRetry() throws Exception {
+        enable();
+        var home = anchors().getFirst().getLocation(); // Recovery counts failures per Anchor.
+        for (int pass = 0; pass < 4; pass++) {
+            defenders().stream().filter(mob -> mob.getLocation().distance(home) < 5).findFirst().orElseThrow()
+                    .remove();
+            scheduler.advance(Duration.ofSeconds(1));
+        }
+        assertThat(anchors()).isEmpty();
+        assertThat(defenders()).isEmpty();
     }
 
     @Test

@@ -82,6 +82,8 @@ public final class EncounterController implements Listener, AutoCloseable, Encou
     private final List<Mob> defenders = new ArrayList<>();
     private final java.util.Map<UUID, Anchor> combatOwners = new java.util.HashMap<>();
     private final Set<UUID> groundedArrows = new HashSet<>();
+    private final java.util.Map<UUID, org.bukkit.event.entity.EntityRemoveEvent.Cause> removalCauses =
+            new java.util.HashMap<>();
     private final java.util.Map<UUID, java.util.function.Consumer<Mob>> defenderInitializers =
             new java.util.HashMap<>();
     private final Set<UUID> unavailableWorlds = new HashSet<>();
@@ -671,6 +673,7 @@ public final class EncounterController implements Listener, AutoCloseable, Encou
                 waveWork.close();
             }
             defenders.clear();
+            removalCauses.clear();
             anchors.clear();
             defenderInitializers.clear();
             waveWork = requireWork().child(() -> {
@@ -2171,7 +2174,7 @@ public final class EncounterController implements Listener, AutoCloseable, Encou
     private record OpeningGroup(int unit, int kind) {
     }
 
-    /** Opening group kinds: 0-2 mounted pairs, 3 tower, 4 single, 5 camel husk jockey, 6 chicken jockey. */
+    /** Opening group kinds: 0-2 mounted pairs, 3 tower, 4 single, 5 camel husk jockey, 6-7 spear/sword chicken jockey. */
     private static int openingGroupSize(int kind) {
         return switch (kind) {
             case 3, 5 -> 3;
@@ -2195,7 +2198,7 @@ public final class EncounterController implements Listener, AutoCloseable, Encou
         }
         // Per player: four mounted groups (3 members for the camel husk jockey) and two chicken jockeys.
         for (int unit = 0; unit < population; unit++) {
-            for (int kind : new int[] {0, 1, 2, 5, 6, 6}) {
+            for (int kind : new int[] {0, 1, 2, 5, 6, 7}) {
                 int index = 0;
                 for (int candidate = 1; candidate < members.length; candidate++) {
                     if (members[candidate] < members[index]) {
@@ -2369,10 +2372,11 @@ public final class EncounterController implements Listener, AutoCloseable, Encou
         Location site = defenderSite(objective);
         switch (group.kind()) {
             case 0 -> spawnOpeningPair(objective, site, EntityType.ZOMBIE_HORSE,
-                    EntityType.ZOMBIE, false);
-            case 1 -> spawnOpeningPair(objective, site, EntityType.SPIDER, EntityType.SKELETON, false);
+                    EntityType.ZOMBIE, false, org.bukkit.Material.IRON_SPEAR);
+            case 1 -> spawnOpeningPair(objective, site, EntityType.SPIDER, EntityType.SKELETON, false,
+                    org.bukkit.Material.BOW);
             case 2 -> spawnOpeningPair(objective, site, EntityType.CAVE_SPIDER,
-                    EntityType.BOGGED, false);
+                    EntityType.BOGGED, false, org.bukkit.Material.BOW);
             case 3 -> {
                 int variation = group.unit();
                 var types = OPENING_SINGLES;
@@ -2408,13 +2412,16 @@ public final class EncounterController implements Listener, AutoCloseable, Encou
                     throw new IllegalStateException("Opening camel husk jockey attachment was refused");
                 }
             }
-            case 6 -> spawnOpeningPair(objective, site, EntityType.CHICKEN, EntityType.ZOMBIE, true);
+            case 6 -> spawnOpeningPair(objective, site, EntityType.CHICKEN, EntityType.ZOMBIE, true,
+                    org.bukkit.Material.IRON_SPEAR);
+            case 7 -> spawnOpeningPair(objective, site, EntityType.CHICKEN, EntityType.ZOMBIE, true,
+                    org.bukkit.Material.IRON_SWORD);
             default -> throw new IllegalArgumentException("Unknown opening group " + group.kind());
         }
     }
 
     private void spawnOpeningPair(Anchor objective, Location site, EntityType mountType, EntityType riderType,
-            boolean baby) {
+            boolean baby, org.bukkit.Material weapon) {
         Mob mount = spawnCombatant(site, mountType, objective, openingInitializer(mountType));
         var initialize = openingInitializer(riderType);
         Mob rider = spawnCombatant(site, riderType, mount, mob -> {
@@ -2422,8 +2429,7 @@ public final class EncounterController implements Listener, AutoCloseable, Encou
             if (baby && mob instanceof org.bukkit.entity.Zombie zombie) {
                 zombie.setBaby();
             }
-            mob.getEquipment().setItemInMainHand(new org.bukkit.inventory.ItemStack(
-                    riderType == EntityType.ZOMBIE ? org.bukkit.Material.IRON_SPEAR : org.bukkit.Material.BOW));
+            mob.getEquipment().setItemInMainHand(new org.bukkit.inventory.ItemStack(weapon));
         });
         if (!mount.addPassenger(rider)) {
             throw new IllegalStateException("Opening rider attachment was refused");
@@ -2474,9 +2480,13 @@ public final class EncounterController implements Listener, AutoCloseable, Encou
     private void maintainDefenders() {
         for (Anchor anchor : anchors) {
             Location home = anchor.home;
-            if ((!anchor.crystal.isValid() || anchor.wave.stream().anyMatch(mob -> !mob.isValid()))
-                    && ++anchor.recoveryPasses > 3) {
-                throw new IllegalStateException("Anchor recovery exhausted after three replacement passes");
+            var invalid = anchor.wave.stream().filter(mob -> !mob.isValid()).toList();
+            if (anchor.crystal.isValid() && invalid.isEmpty()) {
+                anchor.recoveryPasses = 0; // Only consecutive failed passes exhaust recovery.
+            } else if (++anchor.recoveryPasses > 3) {
+                throw new IllegalStateException("Anchor recovery exhausted after three consecutive replacement passes"
+                        + "; crystal valid=" + anchor.crystal.isValid() + ", invalid defenders: "
+                        + invalid.stream().map(this::describe).toList());
             }
             if (!anchor.crystal.isValid()) {
                 waveWork.forget(anchor.crystal);
@@ -2487,6 +2497,8 @@ public final class EncounterController implements Listener, AutoCloseable, Encou
             for (int i = 0; i < anchor.wave.size(); i++) {
                 Mob defender = anchor.wave.get(i);
                 if (!defender.isValid()) {
+                    server.getLogger().info("[Shattered Crown] Replacing invalid defender " + describe(defender));
+                    removalCauses.remove(defender.getUniqueId());
                     var initialize = defenderInitializers.remove(defender.getUniqueId());
                     defenders.remove(defender);
                     combatOwners.remove(defender.getUniqueId());
@@ -2510,6 +2522,23 @@ public final class EncounterController implements Listener, AutoCloseable, Encou
             }
         }
         refill();
+    }
+
+    private String describe(Mob mob) {
+        Location at = mob.getLocation();
+        return mob.getType() + " at " + at.getBlockX() + "," + at.getBlockY() + "," + at.getBlockZ()
+                + " dead=" + mob.isDead() + " chunkLoaded="
+                + mob.getWorld().isChunkLoaded(at.getBlockX() >> 4, at.getBlockZ() >> 4)
+                + " removal=" + removalCauses.get(mob.getUniqueId());
+    }
+
+    /** Remembers why an owned defender vanished without dying, so recovery can report it. */
+    @EventHandler(priority = EventPriority.MONITOR)
+    public void onDefenderRemoved(org.bukkit.event.entity.EntityRemoveEvent event) {
+        if (event.getEntity() instanceof Mob && combatOwners.containsKey(event.getEntity().getUniqueId())
+                && event.getCause() != org.bukkit.event.entity.EntityRemoveEvent.Cause.DEATH) {
+            removalCauses.put(event.getEntity().getUniqueId(), event.getCause());
+        }
     }
 
     @EventHandler(priority = EventPriority.HIGHEST, ignoreCancelled = true)
@@ -3031,6 +3060,7 @@ public final class EncounterController implements Listener, AutoCloseable, Encou
             absence = null;
         }
         defenders.clear();
+        removalCauses.clear();
         combatOwners.clear();
         defenderInitializers.clear();
         anchors.clear();

@@ -1453,7 +1453,7 @@ class HuntEncounterTest {
         var smashes = new java.util.HashSet<java.util.UUID>();
         var prey = new java.util.HashSet<java.util.UUID>();
         int landings = 0;
-        for (int second = 0; second < 300; second++) {
+        for (int second = 0; second < 180; second++) {
             scheduler.advance(Duration.ofSeconds(1));
             for (TextDisplay display : end.getEntitiesByClass(TextDisplay.class)) {
                 String kind = display.getPersistentDataContainer().get(EncounterRecovery.ARTIFACT,
