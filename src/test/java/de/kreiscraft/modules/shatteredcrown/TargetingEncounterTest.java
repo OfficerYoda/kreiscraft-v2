@@ -92,16 +92,13 @@ class TargetingEncounterTest {
             }
 
             @Override
-            public void disableEquipmentPickup(Mob defender) {
-            }
+            public void disableEquipmentPickup(Mob defender) {}
 
             @Override
-            public void faceWarningToViewer(org.bukkit.entity.TextDisplay warning) {
-            }
+            public void faceWarningToViewer(org.bukkit.entity.TextDisplay warning) {}
 
             @Override
-            public void prepareRangedDefender(Mob defender) {
-            }
+            public void prepareRangedDefender(Mob defender) {}
 
             @Override
             public void targetDefender(Mob defender, org.bukkit.entity.Player target) {
