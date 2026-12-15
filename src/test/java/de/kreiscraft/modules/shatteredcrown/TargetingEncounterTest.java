@@ -207,7 +207,8 @@ class TargetingEncounterTest {
     @Test
     void aKillReleasesTheNextQueuedDefenderWithoutRunningTheEscapeCheck() throws Exception {
         begin(16, 1, 1);
-        var escaped = defenders().getFirst();
+        var escaped = defenders().stream().filter(mob -> mob.getVehicle() == null && mob.getPassengers().isEmpty())
+                .findFirst().orElseThrow();
         escaped.teleport(new Location(end, 300, 64, 0));
         var before = List.copyOf(defenders());
         before.stream().filter(mob -> mob != escaped).limit(8).forEach(this::kill);

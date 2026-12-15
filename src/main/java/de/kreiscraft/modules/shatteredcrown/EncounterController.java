@@ -60,6 +60,10 @@ public final class EncounterController implements Listener, AutoCloseable, Encou
     private static final NamespacedKey PROTECTED_SHOT = new NamespacedKey("kreiscraft", "crown_protected_shot");
     private static final NamespacedKey ORIGINAL_HEALTH = new NamespacedKey("kreiscraft", "crown_original_health");
     private static final int MAX_MOB_POPULATION = 20;
+    /** Every defender is re-targeted once per this many ticks (about one second); the work is spread evenly. */
+    private static final int TARGET_CYCLE_TICKS = 20;
+    /** A defender keeps its target unless another player is closer by more than this many blocks. */
+    private static final double TARGET_HYSTERESIS = 3;
     /** Highest footing below this scan height becomes the Bombardment ceiling. */
     private static final int BOMBARDMENT_CEILING = 20;
     private static final List<EntityType> SECOND_ROSTER_TYPES = List.of(EntityType.RAVAGER, EntityType.GUARDIAN,
@@ -120,6 +124,8 @@ public final class EncounterController implements Listener, AutoCloseable, Encou
     private int finalWithers;
     private int openingArmorIndex;
     private boolean refillQueued;
+    private final List<Mob> untargeted = new ArrayList<>();
+    private int sliceCursor;
     private boolean installingWave;
     private EncounterWork waveWork;
 
@@ -604,6 +610,7 @@ public final class EncounterController implements Listener, AutoCloseable, Encou
         // Extra tick prevents a hit between clock pulses expiring before a full rolling window.
         explosionBuckets = new double[(int) Math.ceil(config.explosionWindowSeconds() * 20) + 1];
         startExplosionClock();
+        clockWork.repeating(Duration.ofMillis(50), Duration.ofMillis(50), this::targetSlice);
         arena = candidateArena;
         originalMaxHealth = dragon.getAttribute(Attribute.MAX_HEALTH).getBaseValue();
         dragon.getPersistentDataContainer().set(ORIGINAL_HEALTH, PersistentDataType.DOUBLE, originalMaxHealth);
@@ -677,6 +684,7 @@ public final class EncounterController implements Listener, AutoCloseable, Encou
                 waveWork.close();
             }
             defenders.clear();
+            untargeted.clear();
             removalCauses.clear();
             anchors.clear();
             defenderInitializers.clear();
@@ -2105,6 +2113,7 @@ public final class EncounterController implements Listener, AutoCloseable, Encou
             entity.remove();
             throw new IllegalStateException("Defender spawn was refused");
         }
+        untargeted.add((Mob) entity);
         return (Mob) entity;
     }
 
@@ -2276,6 +2285,11 @@ public final class EncounterController implements Listener, AutoCloseable, Encou
      * still has a queue, so an Anchor that finishes early donates its share to the rest.
      */
     private void refill() {
+        releaseQueued();
+        targetUntargeted();
+    }
+
+    private void releaseQueued() {
         while (true) {
             Anchor next = null;
             for (Anchor anchor : anchors) {
@@ -2289,6 +2303,84 @@ public final class EncounterController implements Listener, AutoCloseable, Encou
             }
             next.pending.poll().spawn().run();
         }
+    }
+
+    /** One snapshot of the Combat Population: eligible players with their positions. */
+    private record Combatant(Player player, double x, double y, double z) {
+    }
+
+    private List<Combatant> combatSnapshot() {
+        var population = new ArrayList<Combatant>();
+        for (Player player : dragon.getWorld().getPlayers()) {
+            if (arena.participant(player)) {
+                population.add(new Combatant(player, player.getX(), player.getY(), player.getZ()));
+            }
+        }
+        return population;
+    }
+
+    private void pickTarget(Mob defender, List<Combatant> population) {
+        Combatant nearest = null;
+        Combatant held = null;
+        double best = Double.MAX_VALUE;
+        for (Combatant candidate : population) {
+            double dx = candidate.x() - defender.getX();
+            double dy = candidate.y() - defender.getY();
+            double dz = candidate.z() - defender.getZ();
+            double distance = dx * dx + dy * dy + dz * dz;
+            if (distance < best) {
+                best = distance;
+                nearest = candidate;
+            }
+        }
+        if (nearest != null && defender.getTarget() instanceof Player current) {
+            for (Combatant candidate : population) {
+                if (candidate.player().equals(current)) {
+                    held = candidate;
+                }
+            }
+        }
+        if (held != null) {
+            double dx = held.x() - defender.getX();
+            double dy = held.y() - defender.getY();
+            double dz = held.z() - defender.getZ();
+            if (Math.sqrt(dx * dx + dy * dy + dz * dz) <= Math.sqrt(best) + TARGET_HYSTERESIS) {
+                return;
+            }
+        }
+        battles.targetDefender(defender, nearest == null ? null : nearest.player());
+    }
+
+    /** Defenders spawned by a refill or replacement must not idle until their slice comes round. */
+    private void targetUntargeted() {
+        if (untargeted.isEmpty()) {
+            return;
+        }
+        var population = combatSnapshot();
+        untargeted.stream().filter(Mob::isValid).forEach(defender -> pickTarget(defender, population));
+        untargeted.clear();
+    }
+
+    /** One tick of the staggered pass: the defender list is walked in even slices, one cycle per second. */
+    private void targetSlice() {
+        if (dragon == null || arena == null) {
+            return;
+        }
+        var all = anchors.stream().flatMap(anchor -> anchor.wave.stream()).filter(Mob::isValid).toList();
+        if (all.isEmpty()) {
+            return;
+        }
+        var population = combatSnapshot();
+        int count = Math.min(all.size(), (all.size() + TARGET_CYCLE_TICKS - 1) / TARGET_CYCLE_TICKS);
+        try {
+            for (int i = 0; i < count; i++) {
+                pickTarget(all.get((sliceCursor + i) % all.size()), population);
+            }
+        } catch (RuntimeException exception) {
+            abort(exception);
+            return;
+        }
+        sliceCursor = (sliceCursor + count) % all.size();
     }
 
     private void refillSoon() {
@@ -2525,11 +2617,6 @@ public final class EncounterController implements Listener, AutoCloseable, Encou
                         || arena.protectedArrival(location)) {
                     defender.teleport(defenderSite(anchor));
                 }
-                Location targetOrigin = defender.getLocation();
-                battles.targetDefender(defender, home.getWorld().getPlayers().stream().filter(arena::participant)
-                        .min(java.util.Comparator.comparingDouble(player -> player.getLocation()
-                                .distanceSquared(targetOrigin)))
-                        .orElse(null));
             }
         }
         refill();
@@ -3071,6 +3158,7 @@ public final class EncounterController implements Listener, AutoCloseable, Encou
             absence = null;
         }
         defenders.clear();
+        untargeted.clear();
         removalCauses.clear();
         combatOwners.clear();
         defenderInitializers.clear();
