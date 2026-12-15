@@ -546,11 +546,15 @@ public final class EncounterController implements Listener, AutoCloseable, Encou
         try {
             discover();
         } catch (RuntimeException exception) {
-            cleanup(true);
-            retryDelay = 30;
-            server.getLogger().log(java.util.logging.Level.WARNING,
-                    "[Shattered Crown] Encounter aborted; retry in 30 seconds", exception);
+            abort(exception);
         }
+    }
+
+    private void abort(RuntimeException exception) {
+        cleanup(true);
+        retryDelay = 30;
+        server.getLogger().log(java.util.logging.Level.WARNING,
+                "[Shattered Crown] Encounter aborted; retry in 30 seconds", exception);
     }
 
     private void discover() {
@@ -2292,7 +2296,14 @@ public final class EncounterController implements Listener, AutoCloseable, Encou
             refillQueued = true;
             scheduler.runLater(Duration.ZERO, () -> {
                 refillQueued = false;
-                pulse();
+                if (closed || dragon == null) {
+                    return;
+                }
+                try {
+                    refill();
+                } catch (RuntimeException exception) {
+                    abort(exception);
+                }
             });
         }
     }
