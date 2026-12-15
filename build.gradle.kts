@@ -200,8 +200,17 @@ tasks.shadowJar {
     relocate("org.slf4j", "$relocateBase.slf4j")
 }
 
+val resourcePackZip = tasks.register<Zip>("resourcePackZip") {
+    from("src/main/resourcepack")
+    archiveFileName.set("resource-pack.zip")
+    destinationDirectory.set(layout.buildDirectory.dir("resource-pack"))
+    isPreserveFileTimestamps = false
+    isReproducibleFileOrder = true
+}
+
 tasks.processResources {
-    filesMatching("plugin.yml") {
+    from(resourcePackZip)
+    filesMatching("paper-plugin.yml") {
         expand("project" to mapOf("version" to project.version.toString()))
     }
 }

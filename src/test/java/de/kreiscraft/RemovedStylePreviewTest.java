@@ -100,7 +100,7 @@ class RemovedStylePreviewTest {
     @Test
     void pluginYml_hasNoStylePreviewPermission() throws IOException {
         String pluginYml =
-                Files.readString(Path.of("src/main/resources/plugin.yml"), StandardCharsets.UTF_8);
+                Files.readString(Path.of("src/main/resources/paper-plugin.yml"), StandardCharsets.UTF_8);
         assertThat(pluginYml).doesNotContain("style-preview");
     }
 

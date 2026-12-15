@@ -76,10 +76,10 @@ class RemovedObsoleteModulesTest {
     @Test
     void pluginYml_declaresNoPluginHiderPermissions() throws IOException {
         String pluginYml =
-                Files.readString(Path.of("src/main/resources/plugin.yml"), StandardCharsets.UTF_8);
+                Files.readString(Path.of("src/main/resources/paper-plugin.yml"), StandardCharsets.UTF_8);
         assertThat(pluginYml).doesNotContain("pluginhider").doesNotContain("plugin-hider");
         assertThat(pluginYml)
-                .as("plugin.yml still declares real permissions")
+                .as("paper-plugin.yml still declares real permissions")
                 .contains("kreiscraft.invsee.use");
     }
 

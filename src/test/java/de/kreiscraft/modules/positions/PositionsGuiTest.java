@@ -171,7 +171,7 @@ class PositionsGuiTest {
     @Test
     void teleportPermission_defaultsToOperators() throws Exception {
         var pluginConfig = YamlConfigurationLoader.builder()
-                .url(getClass().getClassLoader().getResource("plugin.yml"))
+                .url(getClass().getClassLoader().getResource("paper-plugin.yml"))
                 .build()
                 .load();
 
