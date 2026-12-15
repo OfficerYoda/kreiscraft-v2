@@ -11,12 +11,13 @@ The [encounter guide](/shattered-crown/) lists the shipped profile and current c
 
 #151 consumes these APIs at three fixed four-Anchor boundaries (100%, 65%, 30%). It freezes
 `firstEntryPopulation()` for wave one and `scalingPopulation()` for later waves. Waves one/two give the whole wave
-16 mobs per scaling player for wave one; wave two has `5*p + 2*ceil(0.7*p) + ceil(1.5*p)` members.
+22 mobs per scaling player for wave one; wave two has about 11 members per scaling player (see the encounter guide).
+At most `max-defenders` live at once; the remainder of each roster queues and spawns as defenders die.
 All mob/boss counts use `p=min(frozen population,20)` without altering the raw snapshot or real-player eligibility.
-Opening groups remain intact: three mounted pairs per scaling player and one three-member
-tower per two players rounded up, with individual undead filling the total. Second-wave species and counts stay balanced.
-Wave three interpolates doubled four-player targets for Wardens; Withers use half as many rounded up, minimum2
-of each for positive populations (2+2 at1–4, 12+6 at20 or above). All rosters are distributed across four Anchors.
+Opening groups remain intact: three mounted pairs, a camel husk jockey and two chicken jockeys per scaling player and
+one three-member tower per two players rounded up, with individual undead filling the total. Second-wave species and counts stay balanced.
+Wave three scales to `max(2, ceil(p/2))` Wardens and `max(2, ceil(0.4*p))` Withers
+(2+2 at 1–4, 10+8 at 20 or above). All rosters are distributed across four Anchors.
 Defenders retain vanilla species health, including enhanced Withers; other Wither enhancements remain active.
 Owned opening arrows release entity and ownership references three seconds after their first accepted block collision,
 not entity hits. Duplicate hits do not extend expiry; closing/replacing the wave cancels tasks and removes arrows immediately.

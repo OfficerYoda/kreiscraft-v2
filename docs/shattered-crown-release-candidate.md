@@ -31,19 +31,19 @@ Do not install `build/paper-probe/` JARs on production.
 
 | Wave | Gate | Four-player complete roster | Population5–8 | Population20 |
 | --- | --- | --- | --- | --- |
-| One | 100% | Four Anchors,64 members: three mounted pairs per player, two three-member towers, individual undead | 80–128 members | 320 members |
-| Two | 65% | Four Anchors,32 roots: eight Brutes, six Vexes, three Ravagers/three Breezes, four each of the other three species | 41–64 roots | 158 roots |
-| Three | 30% | Four Anchors,2 Wardens+2 enhanced Withers, plus owned Wither minions | 3+2 at5–6;4+2 at7–8 | 12+6 roots |
+| One | 100% | Four Anchors, 88 members: three mounted pairs, a camel husk jockey and two chicken jockeys per player, two three-member towers, individual undead | 110–176 members | 440 members, 200 alive at once |
+| Two | 65% | Four Anchors, 45 roots: eight Brutes, six Guardians/Vindicators, three Ravagers, two Ghasts, four each of the other five species | 58–90 roots | 224 roots, 200 alive at once |
+| Three | 30% | Four Anchors, 2 Wardens+2 enhanced Withers, plus owned Wither minions | 3+2 at 5–6; 4+3 at 7–8 | 10+8 roots |
 
 All mob/boss rosters cap their scaling population at20; raw population snapshots and combat eligibility remain unchanged.
-Wave one has16 mobs per scaling player. Wave two has `5*p + 2*ceil(0.7*p) + ceil(1.5*p)` members, where `p=min(snapshot,20)`.
+Wave one has 22 mobs per scaling player. Wave two has about 11 members per scaling player, where `p=min(snapshot,20)`.
+`max-defenders` (default 200) caps living defenders across all Anchors; each kill releases the next queued mob.
 Mounted pairs/towers remain intact; opening arrows disappear three seconds after their first accepted block hit.
 Wave replacement/reset removes them immediately and cancels pending expiry tasks.
 Towers have three members, with one tower per two players rounded up. All defenders retain vanilla species health;
 encounter Withers keep other module enhancements and use a proportionally adjusted half-health threshold.
-Wave three interpolates doubled four-player targets for Wardens, minimum2:
-1–4→2, 5–6→3, 7–8→4, 12→6, 13→7, 14→8, 15→9, 16→10, 17–18→11, 19+→12.
-Withers use half the Warden count rounded up, minimum2. Final bosses are spread evenly across Anchors,
+Wave three scales linearly, minimum 2 of each: Wardens `ceil(p/2)` (1–4→2, 5–6→3, 7–8→4, 12→6, 19+→10),
+Withers `ceil(0.4*p)` (1–5→2, 8→4, 12→5, 18→8, 19+→8). Final bosses are spread evenly across Anchors,
 balancing species too; 1–4 players have one boss per crystal, and twenty players have four or five per Anchor.
 Opening freezes everyone online server-wide at first
 End entry; connected dead arrivals retain that snapshot while awaiting respawn. Later waves freeze

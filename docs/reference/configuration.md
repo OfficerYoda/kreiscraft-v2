@@ -12,14 +12,15 @@ Complete reference for every key in Kreiscraft's configuration files.
 
 The three waves contain exactly four Anchors at 100%, 65% and 30% effective maximum health.
 Population freezes once per wave; mob/boss scaling caps at20 players without capping actual combat participation.
-Wave one has16 mobs per scaling player: three mounted pairs per player,
+Wave one has 22 mobs per scaling player: three mounted pairs, a camel husk jockey and two chicken jockeys per player,
 one three-member tower per two players rounded up, and individual undead to fill the total.
-Wave two has two Piglin Brutes and one Guardian/Vindicator/Blaze per scaling player, plus
-`ceil(0.7*p)` Ravagers/Breezes each and `ceil(1.5*p)` Vexes, where `p=min(snapshot,20)`.
+Wave two has two Piglin Brutes and one Blaze/Breeze/Evoker/Witch/Silverfish per scaling player, plus
+`ceil(1.5*p)` Guardians/Vindicators, `ceil(0.7*p)` Ravagers and `ceil(0.5*p)` Ghasts, where `p=min(snapshot,20)`.
 These are whole-wave totals, rounded per species, not configuration knobs. Opening groups remain intact;
-second-wave totals/species are balanced across Anchors. Wave three interpolates doubled four-player targets,
-rounding up to Warden counts with minimum2; Withers use half as many rounded up, minimum2
-(2+2 at1–4, 3+2 at5–6, 4+2 at7–8, 12+6 at20 or above), plus owned minions.
+second-wave totals/species are balanced across Anchors. Wave three scales to `max(2, ceil(p/2))` Wardens and
+`max(2, ceil(0.4*p))` Withers (2+2 at 1–4, 10+8 at 20 or above), plus owned minions.
+At most `max-defenders` (default 200, integer 16–1000) defenders live at once across all Anchors; the rest of each
+roster queues and spawns as defenders die.
 See the [encounter guide](/shattered-crown/) for the formula.
 Bosses and species are evenly distributed across the four Anchors. Zero-population debug waves start exposed.
 Both modules must be enabled

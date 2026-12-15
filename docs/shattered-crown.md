@@ -43,7 +43,7 @@ must then be destroyed by eligible player attacks, in any order. Mob damage, exp
 crystals and protected-origin attacks cannot complete an objective.
 
 Mob and boss scaling uses `p = min(frozen population, 20)`, including debug previews.
-Wave one has **16 mobs per scaling player across the entire wave**. Mounted pairs/towers stay intact at their assigned Anchor; second-wave
+Wave one has **22 mobs per scaling player across the entire wave**. Mounted pairs/towers stay intact at their assigned Anchor; second-wave
 species and member counts are balanced across Anchors. An empty debug End still has four exposed crystals to destroy.
 Wave one freezes #150's first-End-entry server-wide population;
 waves two and three freeze everyone connected in the managed End at their starts, including creative,
@@ -52,23 +52,35 @@ spectator and outside-arena players. Later joins/leaves never resize existing de
 Prey is unlocked initially; Dive after wave one, Bombardment after wave two,
 Ground Smash after wave three. Unlocks survive later shields. The shuffled rotation includes
 [native Bombardment](/shattered-crown-rain/), which replaces the separate Fireball Rain attack. Wave one is the mounted-undead roster below.
-Wave two has **two Piglin Brutes and one each of Guardian, Vindicator and Blaze per scaling player**,
-plus **`ceil(0.7 * p)` Ravagers**, **`ceil(0.7 * p)` Breezes** and **`ceil(1.5 * p)` Vexes**.
+Wave two has **two Piglin Brutes and one each of Blaze, Breeze, Evoker, Witch and Silverfish per scaling player**,
+plus **`ceil(1.5 * p)` Guardians**, **`ceil(1.5 * p)` Vindicators**, **`ceil(0.7 * p)` Ravagers** and
+**`ceil(0.5 * p)` Ghasts**. Evokers summon their own Vexes; those inherit the Evoker's Anchor and count
+toward the living cap, but are not part of the roster.
 Round each species upward across the whole wave, never separately per Anchor:
 
-| Players | Ravagers | Breezes | Vexes | Wave-two total |
+| Players | Ravagers | Guardians / Vindicators | Ghasts | Wave-two total |
 | --- | --- | --- | --- | --- |
-| 1 | 1 | 1 | 2 | 9 |
-| 4 | 3 | 3 | 6 | 32 |
-| 10 | 7 | 7 | 15 | 79 |
-| 20+ | 14 | 14 | 30 | 158 |
+| 1 | 1 | 2 | 1 | 13 |
+| 4 | 3 | 6 | 2 | 45 |
+| 10 | 7 | 15 | 5 | 112 |
+| 20+ | 14 | 30 | 10 | 224 |
 
-There is no random pool. Wave three keeps the interpolated Warden counts up to the20-player cap
-and uses half as many Withers, rounded up with a minimum of two of each species for positive populations.
+There is no random pool. Wave three scales linearly to the 20-player cap: `max(2, ceil(p / 2))` Wardens
+(10 at 20 players) and `max(2, ceil(0.4 * p))` Withers (8 at 20 players) for positive populations.
 Bosses are distributed evenly across the four Anchors. Opening composition lives in
-`EncounterController.spawnOpeningGroup`; second-wave composition in `spawnSecondRoster`, final composition in
-`EncounterController.spawnRosterUnit(Anchor objective, int wave, int unit)`. All allocations are global, not repeated
-at each Anchor. Use
+`EncounterController.spawnOpeningGroup`; second-wave composition in `queueSecondRoster`, final composition in
+`EncounterController.queueRosterUnit(Anchor objective, int unit)`. All allocations are global, not repeated
+at each Anchor.
+
+### Shared defender cap (#183)
+
+`max-defenders` (default 200) caps living defenders across all four Anchors. Each Anchor queues its whole
+roster; mounted pairs, jockeys and towers are single queue entries that spawn together. After the opening
+batch, every defender death releases the next queued entry to whichever Anchor currently has the fewest living
+defenders, so shares stay even and an Anchor that finishes early donates its share to the others. An Anchor
+is only destructible once its living defenders **and** its queue are empty. Evoker Vexes count toward the cap
+but are never held back by it. A capped wave therefore grows its total beyond the cap only through the queue,
+never by spawning more at once. Use
 `spawnCombatant(location, type, objective, initializer)` for roots. That helper
 registers ownership and membership before public spawn callbacks; never add the returned Mob again.
 Use the parent overload for descendants and `inheritOwnership` in projectile/effect pre-spawn consumers.
@@ -76,23 +88,28 @@ All are owned by `waveWork`; do not scale again or equate defender deaths with c
 
 ### Wave one: mounted undead
 
-Each scaling player contributes sixteen members across the wave, including three mounted pairs:
+Each scaling player contributes twenty-two members across the wave, including three mounted pairs,
+a camel husk jockey and two chicken jockeys:
 
 - Adult Zombie with an unenchanted `IRON_SPEAR` riding a Zombie Horse.
 - Skeleton with a bow riding a Spider.
 - Bogged with a bow riding a Cave Spider.
+- Camel Husk steered by a Husk with an `IRON_SPEAR`, with a bow-wielding Parched behind it (three members).
+- Two Chicken jockeys per player: a baby Zombie with an `IRON_SPEAR` riding a Chicken.
 
 The wave also contains `ceil(p / 2)` three-member undead towers. Unmounted undead fill
-the remaining `10 * p - 3 * towers` members, rotating through Husk, Zombie, Drowned, Skeleton,
-Stray, Bogged and Wither Skeleton. Archers retain bows; Wither Skeletons have swords.
+the remaining `9 * p - 3 * towers` members, rotating through Husk, Zombie, Drowned, Skeleton,
+Stray, Bogged, Parched and Wither Skeleton. Archers retain bows; Wither Skeletons have swords.
+Each Anchor's queue is shuffled with a fixed seed so a capped first batch mixes every kind.
 
-Towers end in a Skeleton, Stray or Bogged archer. Native passengers steer the stack; a melee-only
+Towers end in a Skeleton, Stray, Bogged or Parched archer. Native passengers steer the stack; a melee-only
 crown several bodies above the ground cannot reliably hit players below. This retains native
 movement/combat without custom attack goals or a second damage engine.
 
-One online player produces16 members with one tower; four produce64 with two towers; twelve produce192 with six towers.
-Three-member towers are allocated around the ring first, then intact mounted pairs go to the least-populated Anchor.
-Individual undead fill the remaining roster and balance all four Anchors to exactly `4 * p` members each.
+One online player produces 22 members with one tower; four produce 88 with two towers; nine produce 198 with five
+towers; larger populations queue the remainder behind the `max-defenders` cap.
+Three-member towers are allocated around the ring first, then intact groups go to the least-populated Anchor.
+Individual undead fill the remaining roster and balance the Anchors' member counts.
 All three waves place independent mobs and intact passenger groups in one shared layout around each
 crystal, regardless of species. Spawn positions are equally spaced on 3-block-step concentric rings,
 with at least 3 blocks between independent roots and from crystals. Placement alternates opposite
@@ -165,8 +182,8 @@ pending gate acceptance and attacks/effects, sets 100/65/30% health, grants earl
 takes fresh scaling snapshots. The optional non-negative player count overrides only the selected wave's
 roster population, not actual players or combat eligibility. Omit it to use real population counts;
 use `0` for empty, exposed crystals. For twenty simulated players, waves one/two/three spawn
-320 mobs, 158 mobs and 12 Wardens plus 6 Withers respectively (before owned minions).
-Larger simulated populations use the same capped counts; actual player eligibility is never capped.
+440 mobs, 224 mobs and 10 Wardens plus 8 Withers respectively (before owned minions), of which at most
+`max-defenders` live at once. Larger simulated populations use the same capped counts; actual player eligibility is never capped.
 The override stays frozen for that wave and does not carry into later waves.
 It pauses automatic attacks; `/dragondebug resume` resumes the
 selected production shield/hunt phase. Opening Grace is not restarted or bypassed by phase jumps.
@@ -200,32 +217,27 @@ balance, ritual completion or native reward delivery. Those remain integrated #1
 ### Final Warden and enhanced-Wither wave (#155)
 
 The final wave contains native Wardens and enhanced Withers scaled separately across the entire wave.
-Warden scaling is unchanged; Withers use `max(2, ceil(wardens / 2))` for positive populations.
+Both scale linearly to 10 Wardens and 8 Withers at 20 players, never fewer than two of each.
 
 | End players | Wardens | Withers |
 | --- | --- | --- |
 | 1–4 | 2 | 2 |
-| 5–6 | 3 | 2 |
-| 7–8 | 4 | 2 |
-| 9–10 | 5 | 3 |
-| 11–12 | 6 | 3 |
-| 13 | 7 | 4 |
-| 14 | 8 | 4 |
-| 15 | 9 | 5 |
-| 16 | 10 | 5 |
-| 17–18 | 11 | 6 |
-| 19–20 | 12 | 6 |
-| 21+ | 12 | 6 |
+| 5–6 | 3 | 2–3 |
+| 7–8 | 4 | 3–4 |
+| 9–10 | 5 | 4 |
+| 11–12 | 6 | 5 |
+| 13–14 | 7 | 6 |
+| 15–16 | 8 | 6–7 |
+| 17–18 | 9 | 7–8 |
+| 19–20 | 10 | 8 |
+| 21+ | 10 | 8 |
 
 For a positive population, the formula is:
 
 ```text
 p = min(frozen population, 20)
-target(tier) = 2 * (tier + max(0, floor(tier / 2) - 1))
-lower = ceil(p / 4) - 1
-fraction = (p - 4 * lower) / 4
-wardens = max(2, ceil(target(lower) + (target(lower + 1) - target(lower)) * fraction))
-withers = max(2, ceil(wardens / 2))
+wardens = max(2, ceil(p / 2))
+withers = max(2, ceil(0.4 * p))
 ```
 
 Zero population in debug mode gives zero bosses, not the positive-population minimum.
@@ -421,6 +433,7 @@ single-hit damage do not dynamically resize with attendance.
 | `defender-count` | 4 | Retained compatibility key, ignored by all three approved complete rosters |
 | `defender-type` | `HUSK` | Retained compatibility key, ignored by all three approved complete rosters |
 | `opening-armor-percentage` | 35 | integer0–50; balanced armor-capable opening undead with1–2 light pieces |
+| `max-defenders` | 200 | integer 16–1000; shared cap on living defenders across all four Anchors, the rest of each roster queues |
 | `defender-health` | 40 | Deprecated compatibility field, validated 1–1000 but ignored by fixed rosters; species retain vanilla health |
 | `defender-damage` | 6 | 0–100, available native attack attributes; weapons/projectiles/beam magic remain native |
 | `bombardment-warning-seconds` | 3 | 1–15 seconds before impact |
@@ -551,8 +564,8 @@ terrain preservation is required. Spawn refusal aborts safely; discovery retries
   discovery too. Opening cadence, warning refresh and pending damage are all cancelled on the last
   Anchor, victory, reset, disable or unload. A synchronous combat event ending the attempt stops the
   remaining impact audience too. No world-wide per-tick scans.
-- Mob and boss population scaling caps at20: opening membership is64 at population4,80 at5,128 at8,192 at12,
-  320 at20 or above. Prey/Bombardment target selection and real-player participation do not use this roster cap.
+- Mob and boss population scaling caps at20: opening membership is 88 at population 4, 110 at 5, 176 at 8, then
+  200 living (264 total at 12, 440 at 20 or above) behind the `max-defenders` cap. Prey/Bombardment target selection and real-player participation do not use this roster cap.
   Actual task/entity/resource observations belong to pinned native evidence,
   not obsolete16-Husk bounds. Completed attacks do not accumulate active work. Particle audiences are capped at64,
   with 32 ring points per refresh (2,560 ring particles/second for 20 recipients while warned).
