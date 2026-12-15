@@ -104,6 +104,16 @@ class ConfigValidatorsTest {
     }
 
     @Test
+    void optionalHttpUrl_acceptsBlankAndHttpUrlsOnly() {
+        for (String url : List.of("", "https://example.com/resource-pack.zip", "http://localhost:8080/resource-pack.zip")) {
+            assertThat(ConfigValidators.optionalHttpUrl().validate(node(url))).as(url).isEmpty();
+        }
+        for (String url : List.of("example.com/pack.zip", "ftp://example.com/pack.zip", "https://", "not a url")) {
+            assertThat(ConfigValidators.optionalHttpUrl().validate(node(url))).as(url).isPresent();
+        }
+    }
+
+    @Test
     void apiValidatorsAcceptValidNetworkingValuesAndRejectUnsafeInputs() {
         for (String host : List.of("0.0.0.0", "localhost", "127.0.0.1", "::1", "[::1]")) {
             assertThat(ConfigValidators.bindAddress().validate(node(host))).as(host).isEmpty();

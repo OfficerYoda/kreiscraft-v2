@@ -155,7 +155,7 @@ class ServerConfigSchemaTest {
                 ServerConfigSchema.editableFields().stream().filter(field -> field.category().equals("api")).toList();
         assertThat(fields).extracting(field -> field.path().stream().skip(2).map(String::valueOf)
                 .collect(java.util.stream.Collectors.joining("."))).containsExactlyInAnyOrder(
-                        "host", "port", "cors-origins", "session-cookie.name", "session-cookie.max-age",
+                        "host", "port", "resource-pack-url", "cors-origins", "session-cookie.name", "session-cookie.max-age",
                         "heartbeat-interval", "async-timeout", "metrics-refresh-interval", "verification-timeout",
                         "stats.enabled", "stats.refresh-seconds", "stats.batch-size", "stats.sweep-hours");
         for (ConfigField field : fields) {

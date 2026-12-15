@@ -76,6 +76,7 @@ server-config:
     ai-chat-always-supported-players: "Immer unterstütze Spieler"
     api-host: "Bind-Adresse"
     api-port: "HTTP-Port"
+    api-resource-pack-url: "Resourcepack-URL"
     api-cors-origins: "Erlaubte Webseiten-Ursprünge"
     api-session-cookie-name: "Name des Sitzungs-Cookies"
     api-session-cookie-max-age: "Lebensdauer des Sitzungs-Cookies"

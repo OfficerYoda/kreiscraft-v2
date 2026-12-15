@@ -133,6 +133,8 @@ public final class ServerConfigSchema {
                 ConfigValidators.bindAddress(), ConfigLifecycle.HOT_RELOAD));
         fields.add(field(path("modules", "api", "port"), ConfigFieldType.INTEGER,
                 ConfigValidators.integerRange(1, 65535), ConfigLifecycle.HOT_RELOAD));
+        fields.add(field(path("modules", "api", "resource-pack-url"), ConfigFieldType.STRING,
+                ConfigValidators.optionalHttpUrl(), ConfigLifecycle.HOT_RELOAD));
         fields.add(field(path("modules", "api", "cors-origins"), ConfigFieldType.STRING_LIST,
                 ConfigValidators.httpOrigins(), ConfigLifecycle.HOT_RELOAD));
         fields.add(field(path("modules", "api", "session-cookie", "name"), ConfigFieldType.STRING,
