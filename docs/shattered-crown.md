@@ -80,7 +80,14 @@ batch, every defender death releases the next queued entry to whichever Anchor c
 defenders, so shares stay even and an Anchor that finishes early donates its share to the others. An Anchor
 is only destructible once its living defenders **and** its queue are empty. Evoker Vexes count toward the cap
 but are never held back by it. A capped wave therefore grows its total beyond the cap only through the queue,
-never by spawning more at once. Use
+never by spawning more at once.
+
+A defender death schedules **one coalesced queue release per tick** (a mass kill in one tick causes a single
+release). It only fills free slots under the cap with the same fairness rule; escape checks, recovery and
+targeting stay on the once-per-second pass. Newly released or replaced defenders are targeted immediately
+rather than waiting for their turn.
+
+Use
 `spawnCombatant(location, type, objective, initializer)` for roots. That helper
 registers ownership and membership before public spawn callbacks; never add the returned Mob again.
 Use the parent overload for descendants and `inheritOwnership` in projectile/effect pre-spawn consumers.
