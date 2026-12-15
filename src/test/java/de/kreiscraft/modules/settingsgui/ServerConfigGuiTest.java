@@ -355,7 +355,7 @@ class ServerConfigGuiTest {
                 }
             }
         }
-        assertThat(names).hasSize(62).doesNotHaveDuplicates();
+        assertThat(names).hasSize(63).doesNotHaveDuplicates();
         pages.setPage(0);
         click(gui, 52);
         assertThat(pages.getPage()).isEqualTo(1);
