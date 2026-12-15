@@ -242,6 +242,7 @@ admin:
   target-not-found: "<prefix> <red>Spieler <gold><player></gold><red> nicht gefunden."
   usage: "<prefix> <red>Verwendung: <usage>"
 api:
+  resource-pack-prompt: "<yellow>Das Kreiscraft-Resourcepack wird benötigt, um eigene Gemälde zu sehen."
   whitelist-title: "Whitelist-Anfragen"
   whitelist-new: "<prefix> <yellow>Neue Whitelist-Anfrage von <player>."
   whitelist-approve: "<green>[Annehmen]"

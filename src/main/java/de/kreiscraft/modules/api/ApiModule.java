@@ -47,6 +47,7 @@ public final class ApiModule implements Module {
     private WhitelistRequests whitelistRequests;
     private WhitelistReview whitelistReview;
     private StatsFeature stats = StatsFeature.unavailable();
+    private ResourcePack resourcePack;
 
     // ---- stored from enable() for use in onConfigReload() ----
     private LinkGuiPrompt linkPrompt;
@@ -102,6 +103,15 @@ public final class ApiModule implements Module {
         }
         ctx.commands().register(StatsCommand.build(() -> stats.service(), messages, scheduler, bukkitServer,
                 StatsCommands.reset(ctx, stats, config.stats(), Clock.systemUTC())), "Manage the player statistics");
+
+        this.resourcePack = ResourcePack.load(getClass().getClassLoader());
+        String packUrl = ctx.moduleConfig().node("resource-pack-url").getString("");
+        if (packUrl.isBlank()) {
+            logger.warning("api.resource-pack-url is not set; the resource pack is served but not sent to players");
+        } else {
+            ctx.events().register(
+                    new ResourcePackListener(resourcePack, java.net.URI.create(packUrl), messages));
+        }
 
         this.server = buildServer(config);
         this.server.start();
@@ -170,6 +180,7 @@ public final class ApiModule implements Module {
                 logger,
                 scene,
                 whitelistRequests,
-                stats);
+                stats,
+                resourcePack);
     }
 }

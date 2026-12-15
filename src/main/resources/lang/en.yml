@@ -242,6 +242,7 @@ admin:
   target-not-found: "<prefix> <red>Player <gold><player></gold><red> not found."
   usage: "<prefix> <red>Usage: <usage>"
 api:
+  resource-pack-prompt: "<yellow>The Kreiscraft resource pack is required to see custom paintings."
   whitelist-title: "Whitelist requests"
   whitelist-new: "<prefix> <yellow>New whitelist request from <player>."
   whitelist-approve: "<green>[Approve]"
