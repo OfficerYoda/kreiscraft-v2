@@ -45,8 +45,8 @@ public final class NmsCrownDefenders {
 
     public static void prepare(org.bukkit.entity.Mob entity) {
         Mob mob = ((CraftMob) entity).getHandle();
-        if (entity instanceof org.bukkit.entity.Blaze) {
-            // Enlarged acquisition range must not make native Blazes stand still shooting across the arena.
+        if (entity instanceof org.bukkit.entity.Blaze || entity instanceof org.bukkit.entity.Evoker) {
+            // Enlarged acquisition range must not make native Blazes or Evokers stand still across the arena.
             mob.getGoalSelector().addGoal(3, approach(mob, 1));
             return;
         }

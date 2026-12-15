@@ -63,7 +63,11 @@ public final class EncounterController implements Listener, AutoCloseable, Encou
     /** Highest footing below this scan height becomes the Bombardment ceiling. */
     private static final int BOMBARDMENT_CEILING = 20;
     private static final List<EntityType> SECOND_ROSTER_TYPES = List.of(EntityType.RAVAGER, EntityType.GUARDIAN,
-            EntityType.PIGLIN_BRUTE, EntityType.VINDICATOR, EntityType.BLAZE, EntityType.BREEZE, EntityType.VEX);
+            EntityType.PIGLIN_BRUTE, EntityType.VINDICATOR, EntityType.BLAZE, EntityType.BREEZE, EntityType.EVOKER,
+            EntityType.WITCH, EntityType.GHAST, EntityType.SILVERFISH);
+    private static final List<EntityType> OPENING_SINGLES = List.of(EntityType.HUSK, EntityType.ZOMBIE,
+            EntityType.DROWNED, EntityType.SKELETON, EntityType.STRAY, EntityType.BOGGED, EntityType.PARCHED,
+            EntityType.WITHER_SKELETON);
     private final Server server;
     private final DragonBattleAccess battles;
     private ShatteredCrownConfig nextConfig;
@@ -111,7 +115,9 @@ public final class EncounterController implements Listener, AutoCloseable, Encou
     private int clearedWaves;
     private int wavePopulation;
     private int rosterUnits;
+    private int finalWithers;
     private int openingArmorIndex;
+    private boolean refillQueued;
     private boolean installingWave;
     private EncounterWork waveWork;
 
@@ -463,12 +469,17 @@ public final class EncounterController implements Listener, AutoCloseable, Encou
         }
     }
 
+    /** A queued spawn; {@code size} is how many living mobs it adds, so it never straddles the cap. */
+    private record PendingSpawn(int size, Runnable spawn) {
+    }
+
     private static final class Anchor {
         private EnderCrystal crystal;
         private final UUID id;
         private final Location home;
         private final List<Mob> wave = new ArrayList<>();
         private boolean waveInstalled;
+        private final java.util.ArrayDeque<PendingSpawn> pending = new java.util.ArrayDeque<>();
         private int recoveryPasses;
         private int spawnCount;
         private int spawnIndex;
@@ -646,7 +657,8 @@ public final class EncounterController implements Listener, AutoCloseable, Encou
         finalEntered = selected == 3;
         wavePopulation = population;
         population = Math.min(population, MAX_MOB_POPULATION);
-        rosterUnits = selected == 3 ? finalRosterUnits(population) : population;
+        rosterUnits = selected == 3 ? finalWardens(population) : population;
+        finalWithers = finalWithers(population);
         installingWave = true;
         EnderDragon source = dragon;
         hunting = false;
@@ -670,6 +682,10 @@ public final class EncounterController implements Listener, AutoCloseable, Encou
                 Location ground = arena.anchorSite(openingGround.get(index));
                 openingGround.set(index, ground);
                 installAnchor(ground, selected == 1 ? openingRoster.get(index) : List.of());
+            }
+            refill();
+            for (Anchor anchor : anchors) {
+                anchor.crystal.setGlowing(cleared(anchor));
             }
             installingWave = false;
         } catch (RuntimeException exception) {
@@ -1784,6 +1800,21 @@ public final class EncounterController implements Listener, AutoCloseable, Encou
         }
     }
 
+    /** Ghast fireballs hurt players but never break terrain or light fires. */
+    @EventHandler(priority = EventPriority.HIGHEST, ignoreCancelled = true)
+    public void onDefenderFireball(org.bukkit.event.entity.EntityExplodeEvent event) {
+        if (event.getEntity() instanceof org.bukkit.entity.LargeFireball && ownsCombatant(event.getEntity())) {
+            event.blockList().clear();
+        }
+    }
+
+    @EventHandler(priority = EventPriority.HIGHEST, ignoreCancelled = true)
+    public void onDefenderFireballPrime(org.bukkit.event.entity.ExplosionPrimeEvent event) {
+        if (event.getEntity() instanceof org.bukkit.entity.LargeFireball && ownsCombatant(event.getEntity())) {
+            event.setFire(false);
+        }
+    }
+
     @EventHandler(priority = EventPriority.HIGHEST, ignoreCancelled = true)
     public void onFlightPush(io.papermc.paper.event.entity.EntityKnockbackEvent event) {
         if (event instanceof io.papermc.paper.event.entity.EntityPushedByEntityAttackEvent pushed) {
@@ -2110,17 +2141,6 @@ public final class EncounterController implements Listener, AutoCloseable, Encou
         return work;
     }
 
-    private Mob spawnDefender(Anchor anchor) {
-        return spawnCombatant(defenderSite(anchor), EntityType.valueOf(config.defenderType()), anchor,
-                defender -> {
-                    battles.preventDespawn(defender);
-                    defender.getAttribute(Attribute.MAX_HEALTH).setBaseValue(config.defenderHealth());
-                    defender.setHealth(config.defenderHealth());
-                    defender.getAttribute(Attribute.ATTACK_DAMAGE).setBaseValue(config.defenderDamage());
-                    defender.getAttribute(Attribute.SPAWN_REINFORCEMENTS).setBaseValue(0);
-                });
-    }
-
     private Location defenderSite(Anchor anchor) {
         var occupied = java.util.stream.Stream.concat(anchors.stream().map(objective -> objective.home),
                 defenders.stream().filter(mob -> mob.isValid() && !mob.isDead()).map(Mob::getLocation)).toList();
@@ -2139,22 +2159,28 @@ public final class EncounterController implements Listener, AutoCloseable, Encou
         return crystal;
     }
 
-    private static int finalRosterUnits(int population) {
-        if (population == 0) {
-            return 0;
-        }
-        int upperTier = (int) Math.ceil(population / 4.0);
-        int lowerTier = upperTier - 1;
-        int lowerPairs = 2 * (lowerTier + Math.max(0, lowerTier / 2 - 1));
-        int upperPairs = 2 * (upperTier + Math.max(0, upperTier / 2 - 1));
-        double fraction = (population - lowerTier * 4) / 4.0;
-        return Math.max(2, (int) Math.ceil(lowerPairs + (upperPairs - lowerPairs) * fraction));
+    /** Linear to the cap: 10 Wardens and 8 Withers at 20 players, never fewer than two of each. */
+    private static int finalWardens(int population) {
+        return population == 0 ? 0 : Math.max(2, (population + 1) / 2);
+    }
+
+    private static int finalWithers(int population) {
+        return population == 0 ? 0 : Math.max(2, (2 * population + 4) / 5);
     }
 
     private record OpeningGroup(int unit, int kind) {
     }
 
-    /** Place three-member towers and intact pairs first, then balance with individual undead. */
+    /** Opening group kinds: 0-2 mounted pairs, 3 tower, 4 single, 5 camel husk jockey, 6 chicken jockey. */
+    private static int openingGroupSize(int kind) {
+        return switch (kind) {
+            case 3, 5 -> 3;
+            case 4 -> 1;
+            default -> 2;
+        };
+    }
+
+    /** Place towers, jockeys and intact pairs first, then balance with individual undead. */
     private List<List<OpeningGroup>> openingRoster(int population) {
         var roster = new ArrayList<List<OpeningGroup>>();
         int[] members = new int[openingGround.size()];
@@ -2167,8 +2193,9 @@ public final class EncounterController implements Listener, AutoCloseable, Encou
             roster.get(index).add(new OpeningGroup(unit, 3));
             members[index] += 3;
         }
+        // Per player: four mounted groups (3 members for the camel husk jockey) and two chicken jockeys.
         for (int unit = 0; unit < population; unit++) {
-            for (int kind = 0; kind < 3; kind++) {
+            for (int kind : new int[] {0, 1, 2, 5, 6, 6}) {
                 int index = 0;
                 for (int candidate = 1; candidate < members.length; candidate++) {
                     if (members[candidate] < members[index]) {
@@ -2176,10 +2203,10 @@ public final class EncounterController implements Listener, AutoCloseable, Encou
                     }
                 }
                 roster.get(index).add(new OpeningGroup(unit, kind));
-                members[index] += 2;
+                members[index] += openingGroupSize(kind);
             }
         }
-        for (int member = 0; member < 10 * population - 3 * towers; member++) {
+        for (int member = 0; member < 9 * population - 3 * towers; member++) {
             int index = 0;
             for (int candidate = 1; candidate < members.length; candidate++) {
                 if (members[candidate] < members[index]) {
@@ -2189,86 +2216,152 @@ public final class EncounterController implements Listener, AutoCloseable, Encou
             roster.get(index).add(new OpeningGroup(member, 4));
             members[index]++;
         }
+        // A shared cap spawns the queue front-first; mix the kinds so the first batch is not all towers.
+        for (int index = 0; index < members.length; index++) {
+            java.util.Collections.shuffle(roster.get(index), new java.util.Random(index));
+        }
         return roster;
     }
 
     private void installAnchor(Location ground, List<OpeningGroup> openingGroups) {
         var objective = new Anchor(spawnAnchor(ground), ground);
         anchors.add(objective);
-        int total = waveNumber == 2 ? SECOND_ROSTER_TYPES.stream().mapToInt(this::secondRosterCount).sum()
-                : rosterUnits + Math.min(rosterUnits, Math.max(2, (rosterUnits + 1) / 2));
-        objective.spawnCount = waveNumber == 1 ? openingGroups.size()
-                : (total + openingGround.size() - 1 - anchors.indexOf(objective)) / openingGround.size();
         if (waveNumber == 1) {
             for (var group : openingGroups) {
-                spawnOpeningGroup(objective, group);
+                queue(objective, openingGroupSize(group.kind()), () -> spawnOpeningGroup(objective, group));
             }
         } else if (waveNumber == 2) {
-            spawnSecondRoster(objective);
+            queueSecondRoster(objective);
         } else {
             for (int unit = 0; unit < rosterUnits; unit++) {
-                spawnRosterUnit(objective, waveNumber, unit);
+                queueRosterUnit(objective, unit);
             }
         }
+        // Slots cover exactly the first batch this Anchor's share of the cap allows, so it spawns as a full ring.
+        int share = (config.maxDefenders() + openingGround.size() - 1) / openingGround.size();
+        int used = 0;
+        int slots = 0;
+        for (var spawn : objective.pending) {
+            if (used + spawn.size() > share) {
+                break;
+            }
+            used += spawn.size();
+            slots++;
+        }
+        objective.spawnCount = Math.max(1, slots);
         objective.waveInstalled = true;
-        objective.crystal.setGlowing(objective.wave.isEmpty());
+    }
+
+    private void queue(Anchor objective, int size, Runnable spawn) {
+        objective.pending.add(new PendingSpawn(size, spawn));
+    }
+
+    private static boolean cleared(Anchor anchor) {
+        return anchor.wave.isEmpty() && anchor.pending.isEmpty();
+    }
+
+    private int living() {
+        return anchors.stream().mapToInt(anchor -> anchor.wave.size()).sum();
+    }
+
+    /**
+     * One global cap of living defenders. Free slots go to whichever Anchor has the fewest living defenders and
+     * still has a queue, so an Anchor that finishes early donates its share to the rest.
+     */
+    private void refill() {
+        while (true) {
+            int free = config.maxDefenders() - living();
+            Anchor next = null;
+            for (Anchor anchor : anchors) {
+                if (!anchor.pending.isEmpty() && anchor.pending.peek().size() <= free
+                        && (next == null || anchor.wave.size() < next.wave.size())) {
+                    next = anchor;
+                }
+            }
+            if (next == null) {
+                return;
+            }
+            next.pending.poll().spawn().run();
+        }
+    }
+
+    private void refillSoon() {
+        if (!closed && dragon != null && !refillQueued) {
+            refillQueued = true;
+            scheduler.runLater(Duration.ZERO, () -> {
+                refillQueued = false;
+                pulse();
+            });
+        }
     }
 
     /** Final units count Wardens with fewer Withers. */
-    private void spawnRosterUnit(Anchor objective, int wave, int unit) {
-        if (wave == 3) {
-            int anchorIndex = anchors.indexOf(objective);
-            int anchorCount = openingGround.size();
-            if (unit % anchorCount == anchorIndex) {
-                spawnCombatant(defenderSite(objective), EntityType.WARDEN, objective,
-                        battles::preventDespawn);
-            }
-            int withers = Math.max(2, (rosterUnits + 1) / 2);
-            // Continue around the ring after the Wardens to balance both species and total counts.
-            if (unit < withers && (unit + rosterUnits) % anchorCount == anchorIndex) {
-                // WitherListener's NORMAL spawn handler intentionally supplies its configured enhancements.
-                spawnCombatant(defenderSite(objective), EntityType.WITHER, objective,
-                        mob -> ((org.bukkit.entity.Wither) mob).setInvulnerableTicks(220));
-            }
-            return;
+    private void queueRosterUnit(Anchor objective, int unit) {
+        int anchorIndex = anchors.indexOf(objective);
+        int anchorCount = openingGround.size();
+        if (unit % anchorCount == anchorIndex) {
+            queue(objective, 1, () -> spawnCombatant(defenderSite(objective), EntityType.WARDEN, objective,
+                    battles::preventDespawn));
         }
-        for (int index = 0; index < config.defenderCount(); index++) {
-            spawnDefender(objective);
+        // Continue around the ring after the Wardens to balance both species and total counts.
+        if (unit < finalWithers && (unit + rosterUnits) % anchorCount == anchorIndex) {
+            // WitherListener's NORMAL spawn handler intentionally supplies its configured enhancements.
+            queue(objective, 1, () -> spawnCombatant(defenderSite(objective), EntityType.WITHER, objective,
+                    mob -> ((org.bukkit.entity.Wither) mob).setInvulnerableTicks(220)));
         }
     }
 
-    private void spawnSecondRoster(Anchor objective) {
+    private void queueSecondRoster(Anchor objective) {
+        var species = new ArrayList<java.util.ArrayDeque<EntityType>>();
         int offset = 0;
-        for (EntityType species : SECOND_ROSTER_TYPES) {
-            int count = secondRosterCount(species);
+        for (EntityType type : SECOND_ROSTER_TYPES) {
+            int count = secondRosterCount(type);
+            var mine = new java.util.ArrayDeque<EntityType>();
             for (int member = 0; member < count; member++) {
-                if ((offset + member) % openingGround.size() != anchors.indexOf(objective)) {
-                    continue;
+                if ((offset + member) % openingGround.size() == anchors.indexOf(objective)) {
+                    mine.add(type);
                 }
-                spawnCombatant(defenderSite(objective), species, objective, defender -> {
-                    battles.preventDespawn(defender);
-                    var damage = defender.getAttribute(Attribute.ATTACK_DAMAGE);
-                    if (damage != null) {
-                        damage.setBaseValue(config.defenderDamage());
-                    }
-                    if (defender instanceof org.bukkit.entity.PiglinBrute brute) {
-                        brute.setImmuneToZombification(true);
-                    }
-                    if (defender instanceof org.bukkit.entity.Guardian || defender instanceof org.bukkit.entity.Blaze) {
-                        battles.prepareRangedDefender(defender);
-                    }
-                });
             }
+            species.add(mine);
             // Each species occupies consecutive ring slots: both species and total counts differ by at most one.
             offset += count;
         }
+        // Interleave species so a capped first batch still contains every kind.
+        for (boolean added = true; added;) {
+            added = false;
+            for (var mine : species) {
+                EntityType type = mine.poll();
+                if (type != null) {
+                    queue(objective, 1, () -> spawnSecondMember(objective, type));
+                    added = true;
+                }
+            }
+        }
+    }
+
+    private void spawnSecondMember(Anchor objective, EntityType species) {
+        spawnCombatant(defenderSite(objective), species, objective, defender -> {
+            battles.preventDespawn(defender);
+            var damage = defender.getAttribute(Attribute.ATTACK_DAMAGE);
+            if (damage != null) {
+                damage.setBaseValue(config.defenderDamage());
+            }
+            if (defender instanceof org.bukkit.entity.PiglinBrute brute) {
+                brute.setImmuneToZombification(true);
+            }
+            if (defender instanceof org.bukkit.entity.Guardian || defender instanceof org.bukkit.entity.Blaze
+                    || defender instanceof org.bukkit.entity.Evoker) {
+                battles.prepareRangedDefender(defender);
+            }
+        });
     }
 
     private int secondRosterCount(EntityType species) {
         return switch (species) {
-            case RAVAGER, BREEZE -> (7 * rosterUnits + 9) / 10;
-            case VEX -> (3 * rosterUnits + 1) / 2;
+            case RAVAGER -> (7 * rosterUnits + 9) / 10;
+            case GUARDIAN, VINDICATOR -> (3 * rosterUnits + 1) / 2;
             case PIGLIN_BRUTE -> 2 * rosterUnits;
+            case GHAST -> (rosterUnits + 1) / 2;
             default -> rosterUnits;
         };
     }
@@ -2277,15 +2370,14 @@ public final class EncounterController implements Listener, AutoCloseable, Encou
         Location site = defenderSite(objective);
         switch (group.kind()) {
             case 0 -> spawnOpeningPair(objective, site, EntityType.ZOMBIE_HORSE,
-                    EntityType.ZOMBIE);
-            case 1 -> spawnOpeningPair(objective, site, EntityType.SPIDER, EntityType.SKELETON);
+                    EntityType.ZOMBIE, false);
+            case 1 -> spawnOpeningPair(objective, site, EntityType.SPIDER, EntityType.SKELETON, false);
             case 2 -> spawnOpeningPair(objective, site, EntityType.CAVE_SPIDER,
-                    EntityType.BOGGED);
+                    EntityType.BOGGED, false);
             case 3 -> {
                 int variation = group.unit();
-                var types = List.of(EntityType.HUSK, EntityType.ZOMBIE, EntityType.DROWNED, EntityType.SKELETON,
-                        EntityType.STRAY, EntityType.BOGGED, EntityType.WITHER_SKELETON);
-                var crowns = List.of(EntityType.SKELETON, EntityType.STRAY, EntityType.BOGGED);
+                var types = OPENING_SINGLES;
+                var crowns = List.of(EntityType.SKELETON, EntityType.STRAY, EntityType.BOGGED, EntityType.PARCHED);
                 Mob previous = null;
                 for (int member = 0; member < 3; member++) {
                     // Native passengers control the stack; a melee crown cannot reach players several mobs below.
@@ -2300,20 +2392,37 @@ public final class EncounterController implements Listener, AutoCloseable, Encou
                 }
             }
             case 4 -> {
-                var types = List.of(EntityType.HUSK, EntityType.ZOMBIE, EntityType.DROWNED, EntityType.SKELETON,
-                        EntityType.STRAY, EntityType.BOGGED, EntityType.WITHER_SKELETON);
-                EntityType type = types.get(group.unit() % types.size());
+                EntityType type = OPENING_SINGLES.get(group.unit() % OPENING_SINGLES.size());
                 spawnCombatant(site, type, objective, openingInitializer(type));
             }
+            case 5 -> {
+                // Native jockey: the front Husk steers the Camel Husk, the Parched shoots from behind.
+                Mob camel = spawnCombatant(site, EntityType.CAMEL_HUSK, objective,
+                        openingInitializer(EntityType.CAMEL_HUSK).andThen(mob -> mob.getEquipment().setItem(
+                                org.bukkit.inventory.EquipmentSlot.SADDLE,
+                                new org.bukkit.inventory.ItemStack(org.bukkit.Material.SADDLE))));
+                Mob husk = spawnCombatant(site, EntityType.HUSK, camel, openingInitializer(EntityType.HUSK).andThen(
+                        mob -> mob.getEquipment().setItemInMainHand(
+                                new org.bukkit.inventory.ItemStack(org.bukkit.Material.IRON_SPEAR))));
+                Mob parched = spawnCombatant(site, EntityType.PARCHED, camel, openingInitializer(EntityType.PARCHED));
+                if (!camel.addPassenger(husk) || !camel.addPassenger(parched)) {
+                    throw new IllegalStateException("Opening camel husk jockey attachment was refused");
+                }
+            }
+            case 6 -> spawnOpeningPair(objective, site, EntityType.CHICKEN, EntityType.ZOMBIE, true);
             default -> throw new IllegalArgumentException("Unknown opening group " + group.kind());
         }
     }
 
-    private void spawnOpeningPair(Anchor objective, Location site, EntityType mountType, EntityType riderType) {
+    private void spawnOpeningPair(Anchor objective, Location site, EntityType mountType, EntityType riderType,
+            boolean baby) {
         Mob mount = spawnCombatant(site, mountType, objective, openingInitializer(mountType));
         var initialize = openingInitializer(riderType);
         Mob rider = spawnCombatant(site, riderType, mount, mob -> {
             initialize.accept(mob);
+            if (baby && mob instanceof org.bukkit.entity.Zombie zombie) {
+                zombie.setBaby();
+            }
             mob.getEquipment().setItemInMainHand(new org.bukkit.inventory.ItemStack(
                     riderType == EntityType.ZOMBIE ? org.bukkit.Material.IRON_SPEAR : org.bukkit.Material.BOW));
         });
@@ -2323,8 +2432,8 @@ public final class EncounterController implements Listener, AutoCloseable, Encou
     }
 
     private java.util.function.Consumer<Mob> openingInitializer(EntityType type) {
-        boolean armored =
-                type != EntityType.ZOMBIE_HORSE && type != EntityType.SPIDER && type != EntityType.CAVE_SPIDER;
+        boolean armored = type != EntityType.ZOMBIE_HORSE && type != EntityType.SPIDER
+                && type != EntityType.CAVE_SPIDER && type != EntityType.CHICKEN && type != EntityType.CAMEL_HUSK;
         int ordinal = armored ? openingArmorIndex++ : -1;
         return mob -> {
             initializeOpeningMob(mob);
@@ -2374,7 +2483,7 @@ public final class EncounterController implements Listener, AutoCloseable, Encou
                 waveWork.forget(anchor.crystal);
                 anchor.crystal.remove();
                 anchor.crystal = spawnAnchor(home);
-                anchor.crystal.setGlowing(anchor.wave.isEmpty());
+                anchor.crystal.setGlowing(cleared(anchor));
             }
             for (int i = 0; i < anchor.wave.size(); i++) {
                 Mob defender = anchor.wave.get(i);
@@ -2401,6 +2510,7 @@ public final class EncounterController implements Listener, AutoCloseable, Encou
                         .orElse(null));
             }
         }
+        refill();
     }
 
     @EventHandler(priority = EventPriority.HIGHEST, ignoreCancelled = true)
@@ -2515,7 +2625,7 @@ public final class EncounterController implements Listener, AutoCloseable, Encou
         }
         if (objective != null) {
             event.setCancelled(true); // Remove the objective without a terrain-damaging crystal explosion.
-            if (objective.waveInstalled && objective.wave.isEmpty() && source instanceof Player player
+            if (objective.waveInstalled && cleared(objective) && source instanceof Player player
                     && isParticipant(player) && !explosive(event) && !installingWave) {
                 objective.crystal.remove();
                 anchors.remove(objective);
@@ -2667,6 +2777,8 @@ public final class EncounterController implements Listener, AutoCloseable, Encou
         } else if (entity instanceof org.bukkit.entity.AreaEffectCloud cloud
                 && cloud.getSource() instanceof Entity source) {
             inheritOwnership(entity, source);
+        } else if (entity instanceof org.bukkit.entity.Vex vex && vex.getOwner() != null) {
+            inheritOwnership(entity, vex.getOwner());
         }
     }
 
@@ -2754,10 +2866,11 @@ public final class EncounterController implements Listener, AutoCloseable, Encou
         if (defenders.remove(event.getEntity())) {
             defenderInitializers.remove(event.getEntity().getUniqueId());
             for (Anchor anchor : anchors) {
-                if (anchor.wave.remove(event.getEntity()) && anchor.waveInstalled && anchor.wave.isEmpty()) {
+                if (anchor.wave.remove(event.getEntity()) && anchor.waveInstalled && cleared(anchor)) {
                     anchor.crystal.setGlowing(true);
                 }
             }
+            refillSoon();
         }
         if (event.getEntity().equals(dragon)) {
             completed = dragon.getUniqueId();
