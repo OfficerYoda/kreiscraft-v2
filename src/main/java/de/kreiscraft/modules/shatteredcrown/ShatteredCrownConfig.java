@@ -27,7 +27,7 @@ public record ShatteredCrownConfig(String worldKey, Double maxHealth, Integer de
         Double explosionWindowSeconds, Double explosionWindowBudget, Boolean movementAttacks,
         Double openingGraceSeconds, Double divePassSeconds, Double diveClimbSeconds,
         Double attackGapMinSeconds, Double attackGapMaxSeconds,
-        Integer openingArmorPercentage,
+        Integer openingArmorPercentage, Integer maxDefenders,
         Double smashCraterRadius, Integer smashCraterDepth, Double debrisLifetimeSeconds,
         Double smashShockwaveRadius, Double smashShockwaveSeconds, Double smashShockwaveDamagePercentage,
         Double smashShockwaveKnockback, Double diveVerticalKnockback, Double smashVerticalKnockback) {
@@ -85,6 +85,8 @@ public record ShatteredCrownConfig(String worldKey, Double maxHealth, Integer de
     public ShatteredCrownConfig {
         openingArmorPercentage = openingArmorPercentage == null ? 35 : openingArmorPercentage;
         bounded("opening-armor-percentage", openingArmorPercentage, 0, 50);
+        maxDefenders = maxDefenders == null ? 200 : maxDefenders;
+        bounded("max-defenders", maxDefenders, 16, 1000);
         movementAttacks = movementAttacks == null ? true : movementAttacks;
         attackGapMinSeconds = attackGapMinSeconds == null ? 2.0 : attackGapMinSeconds;
         attackGapMaxSeconds = attackGapMaxSeconds == null ? 4.0 : attackGapMaxSeconds;

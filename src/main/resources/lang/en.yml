@@ -138,6 +138,7 @@ server-config:
     shattered-crown-arena-radius: "Arena radius"
     shattered-crown-opening-grace-seconds: "Opening grace (seconds)"
     shattered-crown-opening-armor-percentage: "Opening armor (%)"
+    shattered-crown-max-defenders: "Max living defenders (all Anchors)"
     shattered-crown-arrival-x: "Arrival X offset"
     shattered-crown-arrival-y: "Arrival Y"
     shattered-crown-arrival-z: "Arrival Z offset"

@@ -435,6 +435,8 @@ public final class ServerConfigSchema {
         fields.add(crownNumber("opening-grace-seconds", 0, 120));
         fields.add(field(path("modules", "shattered-crown", "opening-armor-percentage"), ConfigFieldType.INTEGER,
                 ConfigValidators.integerRange(0, 50), ConfigLifecycle.HOT_RELOAD));
+        fields.add(field(path("modules", "shattered-crown", "max-defenders"), ConfigFieldType.INTEGER,
+                ConfigValidators.integerRange(16, 1000), ConfigLifecycle.HOT_RELOAD));
         for (String key : List.of("ground-max-y", "arrival-y")) {
             fields.add(crownNumber(key, -64, 320));
         }
