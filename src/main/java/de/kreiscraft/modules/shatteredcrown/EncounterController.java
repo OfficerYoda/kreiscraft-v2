@@ -3011,6 +3011,14 @@ public final class EncounterController implements Listener, AutoCloseable, Encou
         }
     }
 
+    /** Defenders and their mounts drop no items or equipment; vanilla experience is kept. */
+    @EventHandler(priority = EventPriority.HIGHEST)
+    public void onDefenderDrops(EntityDeathEvent event) {
+        if (!event.getDrops().isEmpty() && combatOwners.containsKey(event.getEntity().getUniqueId())) {
+            event.getDrops().clear();
+        }
+    }
+
     @EventHandler(priority = EventPriority.HIGHEST, ignoreCancelled = true)
     public void onPrematureDeath(EntityDeathEvent event) {
         if (event.getEntity().equals(dragon) && (clearedWaves < 3 || shielded())) {

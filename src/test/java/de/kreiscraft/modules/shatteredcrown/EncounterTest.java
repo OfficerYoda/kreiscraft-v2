@@ -166,6 +166,19 @@ class EncounterTest {
     }
 
     @Test
+    void defenderDeathsDropNoItemsButKeepExperience() throws Exception {
+        enable();
+        scheduler.advance(Duration.ofSeconds(1));
+        var defender = defenders().getFirst();
+        var drops = new java.util.ArrayList<>(List.of(new org.bukkit.inventory.ItemStack(org.bukkit.Material.BOW)));
+        defender.setHealth(0);
+        var death = new EntityDeathEvent(defender, mock(DamageSource.class), drops, 7);
+        server.getPluginManager().callEvent(death);
+        assertThat(death.getDrops()).isEmpty();
+        assertThat(death.getDroppedExp()).isEqualTo(7);
+    }
+
+    @Test
     void ownedPotionEffectsCannotReachArrivalsAndCombatProtectionDoesNotProtectTerrain() throws Exception {
         enable();
         scheduler.advance(Duration.ZERO);
