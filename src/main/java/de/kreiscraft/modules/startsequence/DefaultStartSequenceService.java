@@ -2,9 +2,11 @@ package de.kreiscraft.modules.startsequence;
 
 import de.kreiscraft.core.config.ConfigService;
 import de.kreiscraft.core.config.ServerConfigSchema;
+import de.kreiscraft.core.event.PriorityListener;
 import de.kreiscraft.core.message.MessageService;
 import de.kreiscraft.core.scheduler.Scheduler;
 import de.kreiscraft.platform.PaperPlatform;
+import io.papermc.paper.event.world.border.WorldBorderBoundsChangeFinishEvent;
 import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
@@ -15,11 +17,13 @@ import net.kyori.adventure.text.Component;
 import net.kyori.adventure.title.Title;
 import org.bukkit.World;
 import org.bukkit.entity.Player;
+import org.bukkit.event.EventHandler;
 
-public final class DefaultStartSequenceService implements StartSequenceService {
+public final class DefaultStartSequenceService implements StartSequenceService, PriorityListener {
 
     private static final String MODULE = "start-sequence";
     private static final String HAS_STARTED = "has-started";
+    private static final double SIZE_EPSILON = 1e-6;
 
     private final Scheduler scheduler;
     private final ConfigService configService;
@@ -126,11 +130,29 @@ public final class DefaultStartSequenceService implements StartSequenceService {
     }
 
     private void startBorderTransition(World world) {
-        world.getWorldBorder()
-                .changeSize(config.get().targetBorderSize(), toTicks(config.get().borderDuration()));
+        StartSequenceConfig cfg = config.get();
+        double current = world.getWorldBorder().getSize();
+        double distance = cfg.phase1Distance();
+        if (current >= distance || distance >= cfg.targetBorderSize()) {
+            world.getWorldBorder().setSize(cfg.targetBorderSize());
+            return;
+        }
+        Duration duration = Duration.ofMillis(Math.round((distance - current) / cfg.phase1Speed() * 1000.0));
+        world.getWorldBorder().changeSize(distance, toTicks(duration));
+    }
+
+    /** Phase 2: once the slow expansion reaches the phase 1 distance, jump straight to the target. */
+    @EventHandler
+    public void onBorderFinished(WorldBorderBoundsChangeFinishEvent event) {
+        StartSequenceConfig cfg = config.get();
+        if (!hasStarted()
+                || Math.abs(event.getNewSize() - cfg.phase1Distance()) > SIZE_EPSILON) {
+            return;
+        }
+        event.getWorld().getWorldBorder().setSize(cfg.targetBorderSize());
     }
 
     private static long toTicks(Duration duration) {
-        return duration.toMillis() / 50L;
+        return Math.max(1L, duration.toMillis() / 50L);
     }
 }

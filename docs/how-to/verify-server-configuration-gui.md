@@ -36,8 +36,8 @@ For each control, make one change and confirm the displayed value updates immedi
 
 - **Boolean** — toggle a field such as `wither → Spawn explosion fire`; the icon and value flip.
 - **Whole number** — step `effects → Effect count` up and down.
-- **Decimal number** — step `effects → Effect offset X` up and down.
-- **Duration** — cycle `combat → Combat tag duration` and `start-sequence → Border duration`; each
+- **Decimal number** — step `effects → Effect offset X` and `start-sequence → Phase 1 speed` up and down.
+- **Duration** — cycle `combat → Combat tag duration` and `start-sequence → Start countdown`; each
   offers durations scaled to that field.
 - **Enum** — cycle `combat → Combat display`; search and select `effects → Default particle`.
 - **Location** — stand somewhere distinctive and click `spawn → Spawn location` or `jail → Jail

@@ -79,7 +79,7 @@ src/main/java/de/kreiscraft/
 | `sign-color` | Legacy colours, placeholders and safe MiniMessage in sign text and anvil renames |
 | `sit` | `/sit` — toggle sitting; also available via the cushion in `/settings` |
 | `spawn` | `/setspawn`, `/spawn`, spawn glide zone, swap-hand boost, sneak glide boost |
-| `start-sequence` | Season-start animation: countdown titles + one continuous world-border expansion; `/start` command |
+| `start-sequence` | Season-start animation: countdown titles + two-phase world-border expansion; `/start` command |
 | `status` | Per-player prefix/suffix managed with `/status`; fires `StatusChangedEvent` consumed by `chat-format` and `tablist` |
 | `tablist` | Original Kreiscraft tab-list banner, playtime, clock, ping and TPS with MiniMessage templates and `%placeholder%` tokens |
 | `update-mode` | `/updatemode` — maintenance mode that kicks non-bypass players on activation and login |

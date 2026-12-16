@@ -16,6 +16,7 @@ import de.kreiscraft.core.message.MessageService;
 import de.kreiscraft.platform.PaperPlatform;
 import de.kreiscraft.testsupport.MockScheduler;
 import io.papermc.paper.event.world.border.WorldBorderBoundsChangeEvent;
+import io.papermc.paper.event.world.border.WorldBorderBoundsChangeFinishEvent;
 import java.io.IOException;
 import java.nio.file.Path;
 import java.time.Duration;
@@ -54,6 +55,7 @@ class DefaultStartSequenceServiceTest {
     Path tempDir;
 
     private ServerMock server;
+    private Plugin plugin;
     private WorldMock world;
     private Player player;
     private MockScheduler scheduler;
@@ -67,8 +69,9 @@ class DefaultStartSequenceServiceTest {
     void setUp() throws Exception {
         server = MockBukkit.mock();
         world = server.addSimpleWorld("world");
+        world.getWorldBorder().setSize(50.0);
 
-        Plugin plugin = MockBukkit.createMockPlugin();
+        plugin = MockBukkit.createMockPlugin();
         server.getPluginManager()
                 .registerEvents(
                         new Listener() {
@@ -92,7 +95,7 @@ class DefaultStartSequenceServiceTest {
 
         scheduler = new MockScheduler();
         config = new StartSequenceConfig(
-                Duration.ofSeconds(3), 50.0, 30_000_000.0, Duration.ofSeconds(30_000));
+                Duration.ofSeconds(3), 50.0, 30_000_000.0, 5_000.0, 20.0);
         messages = mock(MessageService.class, invocation -> {
             if (Component.class.equals(invocation.getMethod().getReturnType())) {
                 return Component.empty();
@@ -109,7 +112,10 @@ class DefaultStartSequenceServiceTest {
     }
 
     private DefaultStartSequenceService createService() {
-        return new DefaultStartSequenceService(scheduler, () -> config, messages, platform, configService);
+        DefaultStartSequenceService svc =
+                new DefaultStartSequenceService(scheduler, () -> config, messages, platform, configService);
+        server.getPluginManager().registerEvents(svc, plugin);
+        return svc;
     }
 
     private YamlConfigService reopenConfig() throws IOException {
@@ -151,7 +157,7 @@ class DefaultStartSequenceServiceTest {
 
     @Test
     void trigger_defaultCountdown_rendersTenThroughOneBeforeStarting() {
-        config = new StartSequenceConfig(null, null, null, null);
+        config = new StartSequenceConfig(null, null, null, null, null);
         DefaultStartSequenceService svc = createService();
 
         svc.trigger(world);
@@ -200,7 +206,7 @@ class DefaultStartSequenceServiceTest {
     }
 
     @Test
-    void trigger_whenCountdownCompletes_delegatesExactlyOneBorderTransition() {
+    void trigger_whenCountdownCompletes_startsSlowPhaseOneTowardsPhaseOneDistance() {
         DefaultStartSequenceService svc = createService();
 
         svc.trigger(world);
@@ -208,27 +214,77 @@ class DefaultStartSequenceServiceTest {
 
         assertThat(startedMoves()).hasSize(1);
         WorldBorderBoundsChangeEvent transition = startedMoves().get(0);
-        assertThat(transition.getNewSize()).isEqualTo(30_000_000.0);
-        // 30,000 seconds × 20 ticks/second, converted only at the Bukkit boundary.
-        assertThat(transition.getDurationTicks()).isEqualTo(600_000L);
-
-        // No hidden second phase or final snap: one continuous transition, ever.
-        scheduler.advance(Duration.ofSeconds(120_000));
-        assertThat(startedMoves()).hasSize(1);
+        assertThat(transition.getNewSize()).isEqualTo(5_000.0);
+        // (5000 - 50) blocks at 20 blocks/s = 247.5 s = 4950 ticks.
+        assertThat(transition.getDurationTicks()).isEqualTo(4_950L);
     }
 
     @Test
-    void trigger_convertsConfiguredDurationToTicksOnlyAtTheBoundary() {
-        config = new StartSequenceConfig(
-                Duration.ZERO, 50.0, 30_000_000.0, Duration.ofSeconds(90));
+    void trigger_usesConfiguredPhaseOneDistanceAndSpeed() {
+        config = new StartSequenceConfig(Duration.ZERO, 100.0, 30_000_000.0, 1_100.0, 10.0);
+        world.getWorldBorder().setSize(100.0);
         DefaultStartSequenceService svc = createService();
 
         svc.trigger(world);
         scheduler.advance(Duration.ZERO);
 
         assertThat(startedMoves()).hasSize(1);
-        assertThat(startedMoves().get(0).getDurationTicks()).isEqualTo(1_800L);
-        assertThat(startedMoves().get(0).getNewSize()).isEqualTo(30_000_000.0);
+        assertThat(startedMoves().get(0).getNewSize()).isEqualTo(1_100.0);
+        // 1000 blocks at 10 blocks/s = 100 s = 2000 ticks.
+        assertThat(startedMoves().get(0).getDurationTicks()).isEqualTo(2_000L);
+    }
+
+    @Test
+    void phaseOneFinished_snapsInstantlyToTargetSize() {
+        DefaultStartSequenceService svc = createService();
+        svc.trigger(world);
+        scheduler.advance(Duration.ofSeconds(3));
+
+        callFinish(5_000.0);
+
+        assertThat(world.getWorldBorder().getSize()).isEqualTo(30_000_000.0);
+        assertThat(startedMoves()).hasSize(1);
+    }
+
+    @Test
+    void finishedMoveToOtherSize_doesNotSnap() {
+        DefaultStartSequenceService svc = createService();
+        svc.trigger(world);
+        scheduler.advance(Duration.ofSeconds(3));
+
+        callFinish(1_234.0);
+
+        assertThat(world.getWorldBorder().getSize()).isNotEqualTo(30_000_000.0);
+    }
+
+    @Test
+    void phaseOneFinished_afterReset_doesNotSnap() {
+        DefaultStartSequenceService svc = createService();
+        svc.trigger(world);
+        scheduler.advance(Duration.ofSeconds(3));
+        svc.reset();
+
+        callFinish(5_000.0);
+
+        assertThat(world.getWorldBorder().getSize()).isEqualTo(50.0);
+    }
+
+    @Test
+    void trigger_whenPhaseOneDistanceNotBelowTarget_snapsStraightToTarget() {
+        config = new StartSequenceConfig(Duration.ZERO, 50.0, 4_000.0, 5_000.0, 20.0);
+        DefaultStartSequenceService svc = createService();
+
+        svc.trigger(world);
+        scheduler.advance(Duration.ZERO);
+
+        assertThat(startedMoves()).isEmpty();
+        assertThat(world.getWorldBorder().getSize()).isEqualTo(4_000.0);
+    }
+
+    private void callFinish(double size) {
+        server.getPluginManager()
+                .callEvent(new WorldBorderBoundsChangeFinishEvent(
+                        world, world.getWorldBorder(), 50.0, size, 1.0));
     }
 
     @Test

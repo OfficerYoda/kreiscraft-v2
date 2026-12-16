@@ -33,7 +33,7 @@ public final class StartSequenceModule implements Module {
             throw new ModuleException("Failed to load config for module " + id(), e);
         }
         if (this.config == null) {
-            this.config = new StartSequenceConfig(null, null, null, null);
+            this.config = new StartSequenceConfig(null, null, null, null, null);
         }
 
         PaperPlatform platform = ctx.services().get(PaperPlatform.class);
@@ -42,6 +42,7 @@ public final class StartSequenceModule implements Module {
                 ctx.services().get(ConfigService.class));
 
         ctx.services().publish(StartSequenceService.class, service);
+        ctx.events().register(service);
 
         ctx.commands().register(
                 StartCommand.build(service, ctx.messages()),

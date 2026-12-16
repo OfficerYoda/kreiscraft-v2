@@ -346,9 +346,16 @@ public final class ServerConfigSchema {
                 ConfigFieldType.DOUBLE,
                 ConfigValidators.decimalRange(1.0, 30_000_000.0),
                 ConfigLifecycle.HOT_RELOAD));
-        fields.add(duration(
-                path("modules", "start-sequence", "border-duration"),
-                List.of("600s", "3600s", "30000s")));
+        fields.add(field(
+                path("modules", "start-sequence", "phase1-distance"),
+                ConfigFieldType.DOUBLE,
+                ConfigValidators.decimalRange(1.0, 30_000_000.0),
+                ConfigLifecycle.HOT_RELOAD));
+        fields.add(field(
+                path("modules", "start-sequence", "phase1-speed"),
+                ConfigFieldType.DOUBLE,
+                ConfigValidators.decimalRange(0.1, 1_000.0),
+                ConfigLifecycle.HOT_RELOAD));
 
         // ── status ──────────────────────────────────────────────────────────
         for (String key : List.of("join-format", "leave-format")) {

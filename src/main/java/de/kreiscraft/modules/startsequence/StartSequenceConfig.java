@@ -6,17 +6,17 @@ import org.spongepowered.configurate.objectmapping.ConfigSerializable;
 /**
  * Configuration for the Start Sequence.
  *
- * <p>The border expansion is configured and documented in seconds but represented internally as a
- * {@link Duration}. It is converted to ticks only at the Bukkit {@code WorldBorder} boundary, and
- * the whole expansion is delegated to Minecraft as a single transition. No phase, timestamp, or
- * remaining-duration state is owned by the plugin.
+ * <p>The border expands in two steps: a slow transition from the initial size to
+ * {@code phase1Distance} at {@code phase1Speed} blocks per second, then an instant jump to
+ * {@code targetBorderSize}. Distances are border sizes (the full width, as in Minecraft).
  */
 @ConfigSerializable
 public record StartSequenceConfig(
         Duration countdown,
         Double initialBorderSize,
         Double targetBorderSize,
-        Duration borderDuration) {
+        Double phase1Distance,
+        Double phase1Speed) {
 
     public StartSequenceConfig {
         if (countdown == null) {
@@ -28,9 +28,11 @@ public record StartSequenceConfig(
         if (targetBorderSize == null) {
             targetBorderSize = 30_000_000.0;
         }
-        if (borderDuration == null) {
-            // Configured in seconds; converted to ticks only at the Bukkit WorldBorder boundary.
-            borderDuration = Duration.ofSeconds(30_000);
+        if (phase1Distance == null) {
+            phase1Distance = 5_000.0;
+        }
+        if (phase1Speed == null || phase1Speed <= 0.0) {
+            phase1Speed = 20.0;
         }
     }
 }

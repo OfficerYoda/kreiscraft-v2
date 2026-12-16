@@ -52,9 +52,9 @@ positions, Bedrock identities, and anti-cheat logs.
 _Avoid_: Server configuration
 
 **Start Sequence**:
-The one-time ceremony that shows a full countdown and then begins one continuous world-border
-expansion.
-_Avoid_: Border phases
+The one-time ceremony that shows a full countdown, then expands the world border slowly to a first
+distance and instantly jumps it to the final size.
+_Avoid_: Border phases (as plugin-owned state; Minecraft owns the slow expansion)
 
 **Dimension Access**:
 Whether portal travel into or out of the Nether or End is currently allowed. It is operator-owned

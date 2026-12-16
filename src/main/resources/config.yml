@@ -167,7 +167,8 @@ modules:
     countdown: 10s
     initial-border-size: 50.0
     target-border-size: 30000000.0
-    border-duration: 30000s
+    phase1-distance: 5000.0
+    phase1-speed: 20.0
   status:
     enabled: true
     join-format:

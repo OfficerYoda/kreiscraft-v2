@@ -92,14 +92,15 @@ class ServerConfigControlsTest {
 
     @Test
     void duration_usesTheFieldsOwnOptionsWhenDeclared() {
-        ConfigField border =
+        ConfigField countdown =
                 ServerConfigSchema.editableFields().stream()
-                        .filter(f -> f.path().toString().contains("border-duration"))
+                        .filter(f -> f.path().toString().contains("start-sequence")
+                                && f.path().toString().contains("countdown"))
                         .findFirst()
                         .orElseThrow();
 
-        assertThat(border.options()).containsExactly("600s", "3600s", "30000s");
-        assertThat(ServerConfigControls.next(border, "600s", sensor)).isEqualTo("3600s");
+        assertThat(countdown.options()).containsExactly("5s", "10s", "15s", "30s");
+        assertThat(ServerConfigControls.next(countdown, "5s", sensor)).isEqualTo("10s");
     }
 
     @Test

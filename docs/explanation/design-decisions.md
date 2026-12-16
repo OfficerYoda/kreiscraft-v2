@@ -498,7 +498,7 @@ can use vanilla `/gamemode` directly.
 
 ## ADR-15: Delegate the Start-Sequence Border Expansion to Minecraft
 
-**Status:** Accepted
+**Status:** Superseded by ADR-18 (phase 1 is still delegated to Minecraft, but an instant jump to the target size now follows it)
 
 **Context:**
 The old Start Sequence expanded the world border in three plugin-owned phases (two timed expansions
@@ -597,3 +597,30 @@ a write failure reports that the source was left unchanged.
 - The file protocol — staging, read-back verification, backup, abort on login/stale source, and
   atomic replace — is tested against real temporary files with a substitute codec; `testNms`
   additionally checks the real NMS format and a staged/committed file round trip (ADR-16).
+
+---
+
+## ADR-18: Two-Phase Start-Sequence Border Expansion
+
+**Status:** Accepted (supersedes ADR-15)
+
+**Context:**
+A single 30,000 s expansion from 50 to 30,000,000 blocks starts far too fast for the first hours of
+a season. Operators want a slow, visible expansion around spawn first, then the full world.
+
+**Decision:**
+The Start Sequence expands the border in two phases. Phase 1 issues one
+`WorldBorder.changeSize(phase1-distance, ticks)` from the current size, with the duration derived
+from `phase1-speed` (default 5,000 blocks at 20 blocks/s). When Paper fires
+`WorldBorderBoundsChangeFinishEvent` at `phase1-distance` while `has-started` is true, the service
+calls `setSize(target-border-size)`, an instant jump. If phase 1 would not move the border towards
+the target, it is skipped. `border-duration` is removed. The plugin still keeps no phase, timestamp,
+or remaining-duration state; `has-started` remains the only persisted value.
+
+**Consequences:**
+- Minecraft still owns the in-progress phase 1 move; after a graceful restart the resumed move fires
+  the finish event and the jump follows. This must be confirmed on a real server, since MockBukkit
+  only tests the event handler.
+- A `/start reset` clears `has-started`, so a late finish event cannot trigger the jump.
+- Phase 1 is matched by size, so changing `phase1-distance` while phase 1 runs prevents the jump.
+
