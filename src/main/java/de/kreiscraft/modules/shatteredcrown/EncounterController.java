@@ -61,6 +61,7 @@ public final class EncounterController implements Listener, AutoCloseable, Encou
     private static final NamespacedKey PROTECTED_SHOT = new NamespacedKey("kreiscraft", "crown_protected_shot");
     private static final NamespacedKey ORIGINAL_HEALTH = new NamespacedKey("kreiscraft", "crown_original_health");
     private static final int MAX_MOB_POPULATION = 20;
+    private static final int LAST_DEFENDERS_GLOW = 10;
     /** Every defender is re-targeted once per this many ticks (about one second); the work is spread evenly. */
     private static final int TARGET_CYCLE_TICKS = 20;
     /** A defender keeps its target unless another player is closer by more than this many blocks. */
@@ -69,7 +70,7 @@ public final class EncounterController implements Listener, AutoCloseable, Encou
     private static final int BOMBARDMENT_CEILING = 20;
     private static final List<EntityType> SECOND_ROSTER_TYPES = List.of(EntityType.RAVAGER, EntityType.GUARDIAN,
             EntityType.PIGLIN_BRUTE, EntityType.VINDICATOR, EntityType.BLAZE, EntityType.BREEZE, EntityType.EVOKER,
-            EntityType.WITCH, EntityType.GHAST, EntityType.SILVERFISH);
+            EntityType.WITCH, EntityType.SILVERFISH);
     private static final List<EntityType> OPENING_SINGLES = List.of(EntityType.HUSK, EntityType.ZOMBIE,
             EntityType.DROWNED, EntityType.SKELETON, EntityType.STRAY, EntityType.BOGGED, EntityType.PARCHED,
             EntityType.WITHER_SKELETON);
@@ -2287,7 +2288,27 @@ public final class EncounterController implements Listener, AutoCloseable, Encou
     /** Releases queued defenders into free slots, then targets the new ones at once. */
     private void refill() {
         releaseQueued();
+        highlightLastDefenders();
         targetUnassigned();
+    }
+
+    /** Waves one and two: once nothing is queued and at most ten defenders remain, all of them glow. */
+    private void highlightLastDefenders() {
+        if (waveNumber > 2 || anchors.isEmpty() || living() > LAST_DEFENDERS_GLOW) {
+            return;
+        }
+        for (Anchor anchor : anchors) {
+            if (!anchor.waveInstalled || !anchor.pending.isEmpty()) {
+                return;
+            }
+        }
+        for (Anchor anchor : anchors) {
+            for (Mob defender : anchor.wave) {
+                if (defender.isValid() && !defender.isGlowing()) {
+                    defender.setGlowing(true);
+                }
+            }
+        }
     }
 
     /**
@@ -2473,7 +2494,6 @@ public final class EncounterController implements Listener, AutoCloseable, Encou
             case RAVAGER -> (7 * rosterUnits + 9) / 10;
             case GUARDIAN, VINDICATOR -> (3 * rosterUnits + 1) / 2;
             case PIGLIN_BRUTE -> 2 * rosterUnits;
-            case GHAST -> (rosterUnits + 1) / 2;
             default -> rosterUnits;
         };
     }

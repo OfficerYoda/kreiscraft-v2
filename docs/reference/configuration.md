@@ -15,7 +15,7 @@ Population freezes once per wave; mob/boss scaling caps at20 players without cap
 Wave one has 22 mobs per scaling player: three mounted pairs, a camel husk jockey and two chicken jockeys per player,
 one three-member tower per two players rounded up, and individual undead to fill the total.
 Wave two has two Piglin Brutes and one Blaze/Breeze/Evoker/Witch/Silverfish per scaling player, plus
-`ceil(1.5*p)` Guardians/Vindicators, `ceil(0.7*p)` Ravagers and `ceil(0.5*p)` Ghasts, where `p=min(snapshot,20)`.
+`ceil(1.5*p)` Guardians/Vindicators and `ceil(0.7*p)` Ravagers, where `p=min(snapshot,20)`.
 These are whole-wave totals, rounded per species, not configuration knobs. Opening groups remain intact;
 second-wave totals/species are balanced across Anchors. Wave three scales to `max(2, ceil(p/2))` Wardens and
 `max(2, ceil(0.4*p))` Withers (2+2 at 1–4, 10+8 at 20 or above), plus owned minions.

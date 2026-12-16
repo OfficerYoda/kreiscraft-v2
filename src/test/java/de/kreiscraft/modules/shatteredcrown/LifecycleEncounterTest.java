@@ -557,7 +557,7 @@ class LifecycleEncounterTest {
         assertThat(encounter.waveNumber()).isEqualTo(2);
         assertThat(encounter.wavePopulation()).isEqualTo(5);
         assertThat(encounter.rosterUnits()).isEqualTo(5);
-        assertThat(defenders()).hasSize(58);
+        assertThat(defenders()).hasSize(55);
         others.getFirst().teleport(new Location(overworld, 0, 64, 0));
         assertThat(encounter.wavePopulation()).isEqualTo(5);
         clearWave();
@@ -1155,7 +1155,7 @@ class LifecycleEncounterTest {
             assertThat(oldMembers).noneMatch(Entity::isValid).noneMatch(encounter::ownsCombatant);
             assertThat(old).noneMatch(Entity::isValid);
             assertThat(crystals()).hasSize(4).noneMatch(Entity::isGlowing);
-            assertThat(defenders()).hasSize(wave == 1 ? 111 : wave == 2 ? 59 : 6).contains(unrelated);
+            assertThat(defenders()).hasSize(wave == 1 ? 111 : wave == 2 ? 56 : 6).contains(unrelated);
             assertThat(dragon.getHealth()).isEqualTo(wave == 1 ? 1000 : wave == 2 ? 650 : 300);
             assertThat(status(encounter)).contains("wave=" + wave, "wave-population=5",
                     "roster-units=" + (wave == 3 ? 3 : 5),
@@ -1180,7 +1180,7 @@ class LifecycleEncounterTest {
     }
 
     @org.junit.jupiter.params.ParameterizedTest
-    @org.junit.jupiter.params.provider.CsvSource({"1,0,0", "2,0,0", "3,0,0", "1,1,22", "2,1,13", "3,1,4",
+    @org.junit.jupiter.params.provider.CsvSource({"1,0,0", "2,0,0", "3,0,0", "1,1,22", "2,1,12", "3,1,4",
             "1,20,200", "2,20,200", "3,20,18", "3,13,13", "1,100,200", "2,100,200", "3,100,18"})
     void debugWavePlayerArgumentOverridesOnlyTheSelectedRoster(int wave, int population, int members) throws Exception {
         var encounter = new EncounterController(server, battles, config.get(ShatteredCrownConfig.class),
@@ -1223,7 +1223,7 @@ class LifecycleEncounterTest {
             assertThat(encounter.scalingPopulation()).isEqualTo(2);
             dispatcher.execute("dragondebug wave 2", source);
             assertThat(encounter.wavePopulation()).isEqualTo(2);
-            assertThat(defenders()).hasSize(23);
+            assertThat(defenders()).hasSize(22);
         } finally {
             encounter.close();
         }

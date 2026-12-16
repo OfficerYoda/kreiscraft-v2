@@ -53,17 +53,19 @@ Prey is unlocked initially; Dive after wave one, Bombardment after wave two,
 Ground Smash after wave three. Unlocks survive later shields. The shuffled rotation includes
 [native Bombardment](/shattered-crown-rain/), which replaces the separate Fireball Rain attack. Wave one is the mounted-undead roster below.
 Wave two has **two Piglin Brutes and one each of Blaze, Breeze, Evoker, Witch and Silverfish per scaling player**,
-plus **`ceil(1.5 * p)` Guardians**, **`ceil(1.5 * p)` Vindicators**, **`ceil(0.7 * p)` Ravagers** and
-**`ceil(0.5 * p)` Ghasts**. Evokers summon their own Vexes; those inherit the Evoker's Anchor and count
+plus **`ceil(1.5 * p)` Guardians**, **`ceil(1.5 * p)` Vindicators** and **`ceil(0.7 * p)` Ravagers**.
+There are no Ghasts. Evokers summon their own Vexes; those inherit the Evoker's Anchor and count
 toward the living cap, but are not part of the roster.
 Round each species upward across the whole wave, never separately per Anchor:
 
-| Players | Ravagers | Guardians / Vindicators | Ghasts | Wave-two total |
-| --- | --- | --- | --- | --- |
-| 1 | 1 | 2 | 1 | 13 |
-| 4 | 3 | 6 | 2 | 45 |
-| 10 | 7 | 15 | 5 | 112 |
-| 20+ | 14 | 30 | 10 | 224 |
+| Players | Ravagers | Guardians / Vindicators | Wave-two total |
+| --- | --- | --- | --- |
+| 1 | 1 | 2 | 12 |
+| 4 | 3 | 6 | 43 |
+| 10 | 7 | 15 | 107 |
+| 20+ | 14 | 30 | 214 |
+
+In waves one and two, once nothing is left queued and ten or fewer defenders are alive, all of them glow.
 
 There is no random pool. Wave three scales linearly to the 20-player cap: `max(2, ceil(p / 2))` Wardens
 (10 at 20 players) and `max(2, ceil(0.4 * p))` Withers (8 at 20 players) for positive populations.
@@ -203,7 +205,7 @@ pending gate acceptance and attacks/effects, sets 100/65/30% health, grants earl
 takes fresh scaling snapshots. The optional non-negative player count overrides only the selected wave's
 roster population, not actual players or combat eligibility. Omit it to use real population counts;
 use `0` for empty, exposed crystals. For twenty simulated players, waves one/two/three spawn
-440 mobs, 224 mobs and 10 Wardens plus 8 Withers respectively (before owned minions), of which at most
+440 mobs, 214 mobs and 10 Wardens plus 8 Withers respectively (before owned minions), of which at most
 `max-defenders` live at once. Larger simulated populations use the same capped counts; actual player eligibility is never capped.
 The override stays frozen for that wave and does not carry into later waves.
 It pauses automatic attacks; `/dragondebug resume` resumes the

@@ -48,7 +48,7 @@ class SecondWaveEncounterTest {
     /** One scaling player: ceil rounding of the 10.2-per-player species ratios. */
     private static final Map<EntityType, Long> UNIT = Map.of(EntityType.RAVAGER, 1L, EntityType.GUARDIAN, 2L,
             EntityType.PIGLIN_BRUTE, 2L, EntityType.VINDICATOR, 2L, EntityType.BLAZE, 1L, EntityType.BREEZE, 1L,
-            EntityType.EVOKER, 1L, EntityType.WITCH, 1L, EntityType.GHAST, 1L, EntityType.SILVERFISH, 1L);
+            EntityType.EVOKER, 1L, EntityType.WITCH, 1L, EntityType.SILVERFISH, 1L);
     @TempDir
     Path data;
     private ServerMock server;
@@ -127,7 +127,7 @@ class SecondWaveEncounterTest {
     }
 
     @Test
-    void naturalSixtyFivePercentGateInstallsThirteenMobsForOnePlayerAcrossAllAnchors() {
+    void naturalSixtyFivePercentGateInstallsTwelveMobsForOnePlayerAcrossAllAnchors() {
         for (Mob defender : defenders()) {
             defeat(defender);
         }
@@ -138,7 +138,7 @@ class SecondWaveEncounterTest {
         scheduler.advance(Duration.ZERO);
         assertThat(encounter.waveNumber()).isEqualTo(2);
         assertThat(dragon.getHealth()).isEqualTo(650);
-        assertThat(defenders()).hasSize(13);
+        assertThat(defenders()).hasSize(12);
         var groups = defenders().stream().collect(Collectors.groupingBy(encounter::anchorId));
         assertThat(groups).hasSize(4);
         assertThat(defenders().stream().collect(Collectors.groupingBy(Entity::getType, Collectors.counting())))
@@ -165,7 +165,7 @@ class SecondWaveEncounterTest {
                 EntityType.GUARDIAN, (long) Math.ceil(capped * 1.5), EntityType.PIGLIN_BRUTE, 2L * capped,
                 EntityType.VINDICATOR, (long) Math.ceil(capped * 1.5), EntityType.BLAZE, (long) capped,
                 EntityType.BREEZE, (long) capped, EntityType.EVOKER, (long) capped, EntityType.WITCH, (long) capped,
-                EntityType.GHAST, (long) Math.ceil(capped * 0.5), EntityType.SILVERFISH, (long) capped);
+                EntityType.SILVERFISH, (long) capped);
         int total = expected.values().stream().mapToInt(Long::intValue).sum();
         assertThat(encounter.rosterUnits()).isEqualTo(capped);
         if (total <= 200) {
@@ -197,7 +197,7 @@ class SecondWaveEncounterTest {
 
     @org.junit.jupiter.params.ParameterizedTest
     @org.junit.jupiter.params.provider.EnumSource(value = EntityType.class,
-            names = {"RAVAGER", "GUARDIAN", "PIGLIN_BRUTE", "VINDICATOR", "BLAZE", "BREEZE", "EVOKER", "WITCH", "GHAST",
+            names = {"RAVAGER", "GUARDIAN", "PIGLIN_BRUTE", "VINDICATOR", "BLAZE", "BREEZE", "EVOKER", "WITCH",
                     "SILVERFISH"})
     void eachSpeciesSurvivorHoldsItsOwnCrystalAndRainWaitsForAllFourCrystals(EntityType survivorType) {
         for (int index = 1; index < 8; index++) { // Eight players give even the rarest species one root per Anchor.
@@ -233,7 +233,7 @@ class SecondWaveEncounterTest {
         var expectedSpecies = missing.stream().collect(Collectors.groupingBy(Entity::getType, Collectors.counting()));
         missing.forEach(Entity::remove);
         scheduler.advance(Duration.ofSeconds(1));
-        assertThat(defenders()).hasSize(13).doesNotContainAnyElementsOf(missing);
+        assertThat(defenders()).hasSize(12).doesNotContainAnyElementsOf(missing);
         var replacements = defenders().stream().filter(mob -> encounter.anchorId(mob).equals(objective)).toList();
         assertThat(replacements.stream().collect(Collectors.groupingBy(Entity::getType, Collectors.counting())))
                 .isEqualTo(expectedSpecies);
@@ -245,7 +245,7 @@ class SecondWaveEncounterTest {
             defeat(root); // Duplicate callbacks neither expose other Anchors nor replenish accepted deaths.
         }
         scheduler.advance(Duration.ofSeconds(1));
-        assertThat(defenders()).hasSize(13 - missing.size());
+        assertThat(defenders()).hasSize(12 - missing.size());
         assertThat(crystals().stream().filter(EnderCrystal::isGlowing)).hasSize(1);
     }
 
@@ -301,7 +301,7 @@ class SecondWaveEncounterTest {
         var effects = end.getEntitiesByClass(org.bukkit.entity.Arrow.class);
         encounter.debugWave(2, server.getConsoleSender());
         assertThat(effects).noneMatch(Entity::isValid).noneMatch(encounter::ownsCombatant);
-        assertThat(defenders()).hasSize(23);
+        assertThat(defenders()).hasSize(22);
         assertThat(control.isValid()).isTrue();
         assertThat(end.getEntitiesByClass(org.bukkit.entity.PiglinBrute.class))
                 .allMatch(org.bukkit.entity.PiglinBrute::isImmuneToZombification);
@@ -328,6 +328,35 @@ class SecondWaveEncounterTest {
         assertThat(shot.isValid()).isFalse();
         assertThat(ordinary.isValid()).isTrue();
         assertThat(encounter.waveNumber()).isZero();
+    }
+
+    @Test
+    void remainingDefendersGlowOnceTenOrFewerAreAliveInWaveTwo() {
+        encounter.debugWave(2, server.getConsoleSender());
+        var all = defenders();
+        assertThat(all).hasSize(12);
+        defeat(all.get(0));
+        scheduler.advance(Duration.ZERO);
+        assertThat(defenders()).hasSize(11).noneMatch(Entity::isGlowing);
+        defeat(all.get(1));
+        scheduler.advance(Duration.ZERO);
+        assertThat(defenders()).hasSize(10).allMatch(Entity::isGlowing);
+    }
+
+    @Test
+    void remainingDefendersGlowOnceTenOrFewerAreAliveInWaveOne() {
+        encounter.debugWave(1, server.getConsoleSender());
+        var all = defenders();
+        assertThat(all.size()).isGreaterThan(11);
+        int toKill = all.size() - 11;
+        for (int index = 0; index < toKill; index++) {
+            defeat(all.get(index));
+        }
+        scheduler.advance(Duration.ZERO);
+        assertThat(defenders()).hasSize(11).noneMatch(Entity::isGlowing);
+        defeat(all.get(toKill));
+        scheduler.advance(Duration.ZERO);
+        assertThat(defenders()).hasSize(10).allMatch(Entity::isGlowing);
     }
 
     @Test
