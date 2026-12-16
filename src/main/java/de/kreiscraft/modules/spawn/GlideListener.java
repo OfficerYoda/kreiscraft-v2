@@ -24,7 +24,7 @@ import org.bukkit.event.player.PlayerToggleSneakEvent;
  * Grants elytra-glide flight to survival players inside the Glide Zone and cancels FALL /
  * FLY_INTO_WALL damage while gliding.
  *
- * <p><b>Glide initiation:</b> a survival player may only start a glide inside the three-dimensional
+ * <p><b>Glide initiation:</b> a survival player may only start a glide inside the
  * Glide Zone (centered on spawn, radius = Spawn Radius). A double-jump outside the zone is refused
  * explicitly with {@code spawn.glide-outside-zone} instead of failing silently.
  *

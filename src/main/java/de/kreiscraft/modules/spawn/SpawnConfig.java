@@ -7,7 +7,7 @@ import org.spongepowered.configurate.objectmapping.ConfigSerializable;
  *
  * <p>{@code spawnRadius} is the single <b>Spawn Radius</b> shared by spawn access and glide
  * eligibility. {@code /spawn} uses it as the horizontal radius of the Spawn Access Zone while
- * glide initiation uses it as the three-dimensional radius of the Glide Zone.
+ * glide initiation uses it as the horizontal radius of the Glide Zone.
  */
 @ConfigSerializable
 public record SpawnConfig(int spawnRadius, GlideConfig glide, GlideBoostConfig glideBoost) {

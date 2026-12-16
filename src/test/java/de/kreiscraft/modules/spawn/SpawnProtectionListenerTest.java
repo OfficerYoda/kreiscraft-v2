@@ -77,10 +77,10 @@ class SpawnProtectionListenerTest {
     }
 
     @Test
-    void damageInsideRadiusButFarBelow_isNotCancelled() {
+    void damageFarBelowSpawn_isStillCancelled() {
         PlayerMock player = server.addPlayer("underground");
         player.setLocation(new Location(world, 0, 20, 0));
 
-        assertThat(damage(player, DamageCause.FALL).isCancelled()).isFalse();
+        assertThat(damage(player, DamageCause.FALL).isCancelled()).isTrue();
     }
 }

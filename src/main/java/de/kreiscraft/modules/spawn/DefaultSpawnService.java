@@ -18,7 +18,7 @@ import org.spongepowered.configurate.serialize.SerializationException;
  * immediately.
  *
  * <p>The single Spawn Radius lives in the spawn module configuration, read live through the
- * supplied {@link Supplier} so both the Spawn Access Zone (XZ) and the Glide Zone (3D) track
+ * supplied {@link Supplier} so both the Spawn Access Zone and the Glide Zone (both horizontal XZ) track
  * reloads.
  */
 public final class DefaultSpawnService implements SpawnService {
@@ -66,11 +66,7 @@ public final class DefaultSpawnService implements SpawnService {
 
     @Override
     public boolean isInGlideZone(Player player) {
-        Location spawnLoc = spawnInPlayerWorld(player);
-        if (spawnLoc == null) {
-            return false;
-        }
-        return spawnLoc.distance(player.getLocation()) <= spawnRadius();
+        return isInSpawnAccessZone(player);
     }
 
     /**

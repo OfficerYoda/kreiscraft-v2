@@ -23,8 +23,9 @@ public interface SpawnService {
 
     /**
      * Returns {@code true} when a spawn location is set, the player is in the spawn world, and the
-     * player's full three-dimensional distance from spawn is within the Spawn Radius. This is the
-     * Glide Zone; both horizontal and vertical distance count. The boundary is inclusive.
+     * player's <em>horizontal</em> (XZ) distance from spawn is within the Spawn Radius. This is the
+     * Glide Zone, a vertical cylinder like the Spawn Access Zone; vertical position never affects
+     * the result. The boundary is inclusive.
      */
     boolean isInGlideZone(Player player);
 }

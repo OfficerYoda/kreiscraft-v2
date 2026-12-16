@@ -134,15 +134,15 @@ class GlideListenerTest {
     }
 
     @Test
-    void tickTask_usesFullThreeDimensions_forGlideZone() {
+    void tickTask_ignoresVerticalDistance_forGlideZone() {
         PlayerMock player = server.addPlayer("vera");
         player.setGameMode(GameMode.SURVIVAL);
-        // Horizontal distance 0 but vertical 40: outside the 3D Glide Zone of radius 30.
+        // Horizontal distance 0, vertical 40: inside the cylindrical Glide Zone of radius 30.
         player.setLocation(new Location(world, 0, 104, 0));
 
         scheduler.advance(Duration.ofMillis(250));
 
-        assertThat(player.getAllowFlight()).isFalse();
+        assertThat(player.getAllowFlight()).isTrue();
     }
 
     @Test
@@ -194,19 +194,18 @@ class GlideListenerTest {
     }
 
     @Test
-    void toggleFlight_outsideZoneOnlyVertically_reportsRejection() {
+    void toggleFlight_farAboveSpawn_stillStartsGlide() {
         PlayerMock player = server.addPlayer("victor");
         player.setGameMode(GameMode.SURVIVAL);
-        // Horizontal distance 0 (well inside the Spawn Access Zone) but vertical 40, so outside
-        // the 3D Glide Zone of radius 30.
+        // Horizontal distance 0, vertical 40: inside the cylindrical Glide Zone of radius 30.
         player.setLocation(new Location(world, 0, 104, 0));
+        player.setAllowFlight(true);
 
         PlayerToggleFlightEvent event = new PlayerToggleFlightEvent(player, true);
         server.getPluginManager().callEvent(event);
 
-        assertThat(event.isCancelled()).isFalse();
-        assertThat(listener.isFlying(player.getUniqueId())).isFalse();
-        verify(messages).send(player, "spawn.glide-outside-zone");
+        assertThat(event.isCancelled()).isTrue();
+        assertThat(listener.isFlying(player.getUniqueId())).isTrue();
     }
 
     @Test

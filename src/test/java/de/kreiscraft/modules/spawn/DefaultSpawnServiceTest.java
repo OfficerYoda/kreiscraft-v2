@@ -169,7 +169,7 @@ class DefaultSpawnServiceTest {
         assertThat(service.isInSpawnAccessZone(player)).isFalse(); // 30 > reloaded 20
     }
 
-    // ── Glide Zone (three-dimensional) ──────────────────────────────────────
+    // ── Glide Zone (horizontal cylinder) ────────────────────────────────────
 
     @Test
     void isInGlideZone_returnsFalse_whenNoSpawnSet() {
@@ -188,16 +188,18 @@ class DefaultSpawnServiceTest {
     }
 
     @Test
-    void isInGlideZone_countsVerticalDistance() {
+    void isInGlideZone_ignoresVerticalDistance() {
         service.setSpawn(new Location(world, 0, 64, 0));
         Player player = mock(Player.class);
 
-        // Horizontal 30, vertical 40 → 3D distance exactly 50 → inside.
-        when(player.getLocation()).thenReturn(new Location(world, 30, 104, 0));
+        when(player.getLocation()).thenReturn(new Location(world, 30, 320, 0));
         assertThat(service.isInGlideZone(player)).isTrue();
 
-        // Same horizontal 30, vertical 41 → 3D distance ~50.8 → outside.
-        when(player.getLocation()).thenReturn(new Location(world, 30, 105, 0));
+        when(player.getLocation()).thenReturn(new Location(world, 30, -60, 0));
+        assertThat(service.isInGlideZone(player)).isTrue();
+
+        // Horizontal 51 is outside regardless of height.
+        when(player.getLocation()).thenReturn(new Location(world, 51, 64, 0));
         assertThat(service.isInGlideZone(player)).isFalse();
     }
 
@@ -209,10 +211,11 @@ class DefaultSpawnServiceTest {
         when(player.getLocation()).thenReturn(new Location(world, 50, 64, 0));
         assertThat(service.isInGlideZone(player)).isTrue();
 
-        when(player.getLocation()).thenReturn(new Location(world, 0, 114, 0)); // exactly 50 up
+        // Diagonal exactly on the radius: 3-4-5 scaled to 30-40-50.
+        when(player.getLocation()).thenReturn(new Location(world, 30, 64, 40));
         assertThat(service.isInGlideZone(player)).isTrue();
 
-        when(player.getLocation()).thenReturn(new Location(world, 0, 115, 0)); // 51 up
+        when(player.getLocation()).thenReturn(new Location(world, 50.001, 64, 0));
         assertThat(service.isInGlideZone(player)).isFalse();
     }
 
