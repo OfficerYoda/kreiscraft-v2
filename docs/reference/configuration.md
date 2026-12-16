@@ -422,6 +422,8 @@ GUI as integer lists.
 | `glide-boost.enabled` | boolean | `true` | Whether glides started inside the Glide Zone receive one sneak-triggered boost opportunity. |
 | `glide-boost.boost-strength` | double | `2.0` | Multiplier applied to the player's facing unit vector when that opportunity is consumed, inside or outside the Glide Zone. |
 
+Players inside the Glide Zone are immune to all damage except `/kill`.
+
 ---
 
 ### `start-sequence`
