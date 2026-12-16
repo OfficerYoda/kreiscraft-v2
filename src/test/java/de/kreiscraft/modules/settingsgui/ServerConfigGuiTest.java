@@ -122,15 +122,13 @@ class ServerConfigGuiTest {
         assertThat(exposedPaths)
                 .as("credentials, unapproved infrastructure, and tab-list header/footer stay YAML-only")
                 .noneMatch(
-                        path -> path.contains("admin-api-key")
-                                || path.contains("channel")
+                        path -> path.contains("channel")
                                 || path.contains("header")
                                 || path.contains("footer")
                                 || path.contains("timezone")
                                 || path.contains("debug")
                                 || path.contains("active")
                                 || path.contains("has-started"));
-        assertThat(editor.schema().find(List.of("modules", "api", "admin-api-key"))).isEmpty();
     }
 
     @Test

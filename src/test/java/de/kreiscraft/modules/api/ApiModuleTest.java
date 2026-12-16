@@ -313,7 +313,6 @@ class ApiModuleTest {
                         + "async-timeout: \"10s\"\n"
                         + "metrics-refresh-interval: \"1s\"\n"
                         + "verification-timeout: \"2m\"\n"
-                        + "admin-api-key: \"\"\n"
                         + "session-cookie:\n"
                         + "  name: \"sid\"\n"
                         + "  max-age: \"30d\"\n"

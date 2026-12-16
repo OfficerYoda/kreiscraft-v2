@@ -9,7 +9,6 @@ import de.kreiscraft.modules.api.routes.PlayerRoutes;
 import de.kreiscraft.modules.api.routes.ResourcePackRoutes;
 import de.kreiscraft.modules.api.routes.SessionRoutes;
 import de.kreiscraft.modules.api.routes.StatusRoutes;
-import de.kreiscraft.modules.api.routes.WhitelistRoutes;
 import de.kreiscraft.modules.api.routes.WhitelistRequestRoutes;
 import de.kreiscraft.modules.api.routes.EventsWebSocketRoutes;
 import de.kreiscraft.modules.api.scene.SceneEvents;
@@ -140,7 +139,6 @@ public final class ApiServer {
         SessionRoutes.register(app, config);
         LinkRoutes.register(
                 app, config, verification, linkPrompt, metrics, scheduler, bukkitServer, messages);
-        WhitelistRoutes.register(app, config, whitelist, scheduler);
         WhitelistRequestRoutes.register(app, whitelistRequests, whitelist, scheduler);
         StatsRoutes.register(app, stats.snapshots());
         StatsEventRoutes.register(app, stats.snapshots(), stats::events);

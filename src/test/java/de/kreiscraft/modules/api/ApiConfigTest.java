@@ -25,7 +25,7 @@ class ApiConfigTest {
                         async-timeout: 5s
                         metrics-refresh-interval: 2s
                         verification-timeout: 3m
-                        admin-api-key: "secret"
+                        admin-api-key: "removed-but-still-in-old-configs"
                         """;
         var loader = YamlConfigurationLoader.builder()
                 .source(() -> new java.io.BufferedReader(new StringReader(yaml)))
@@ -39,7 +39,6 @@ class ApiConfigTest {
         assertThat(cfg.sessionCookie().name()).isEqualTo("sid");
         assertThat(cfg.sessionCookie().maxAge()).isEqualTo(Duration.ofDays(7));
         assertThat(cfg.heartbeatInterval()).isEqualTo(Duration.ofSeconds(30));
-        assertThat(cfg.adminApiKey()).isEqualTo("secret");
     }
 
     @Test
@@ -55,6 +54,5 @@ class ApiConfigTest {
         assertThat(cfg.sessionCookie().name()).isEqualTo("website_user_uuid");
         assertThat(cfg.sessionCookie().maxAge()).isEqualTo(Duration.ofDays(30));
         assertThat(cfg.heartbeatInterval()).isEqualTo(Duration.ofSeconds(20));
-        assertThat(cfg.adminApiKey()).isEmpty();
     }
 }

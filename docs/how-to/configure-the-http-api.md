@@ -18,7 +18,7 @@ The server must be (re)started for `enabled` to take effect. The module cannot b
 
 ## 2. Configure the server
 
-Set the bind address, port, resource pack URL, allowed browser origins, and an admin key if whitelist administration is needed:
+Set the bind address, port, resource pack URL, and allowed browser origins:
 
 ```yaml
 modules:
@@ -28,7 +28,6 @@ modules:
     resource-pack-url: "https://api.kreiscraft.de/resource-pack.zip"
     cors-origins:
       - "https://kreiscraft.de"
-    admin-api-key: ""
 ```
 
 See [Configuration](/reference/configuration/#api) for every key, default, and duration syntax.
@@ -64,7 +63,7 @@ Use [HTTP and WebSocket API Reference](/reference/http-api/) for routes, payload
 | Any other field, including every `stats` key | Config object is updated in memory but the running server is **not** restarted. Changes take effect only on the next full server start. |
 
 Only metrics and verification tuning (`metrics-refresh-interval`, `verification-timeout`) remains
-baked into longer-lived services. All API settings except `admin-api-key`, `stats.exclude` and `stats.passive-animals` are editable under
+baked into longer-lived services. All API settings except `stats.exclude` and `stats.passive-animals` are editable under
 `/settings admin` → **HTTP API**; these two timers, the `stats` settings and module enablement show restart-required lore.
 Closing the editor applies hot-reloadable edits automatically, restarting only Javalin when needed.
 
@@ -86,4 +85,4 @@ The player must be online for a link request to be initiated. There is no comman
 
 ## 7. Security notes
 
-The API has no built-in TLS and only admin endpoints use `admin-api-key`. Do not expose it publicly without a TLS reverse proxy, and review the [API security constraints](/reference/http-api/#security) before deployment.
+The API has no built-in TLS. Do not expose it publicly without a TLS reverse proxy, and review the [API security constraints](/reference/http-api/#security) before deployment.

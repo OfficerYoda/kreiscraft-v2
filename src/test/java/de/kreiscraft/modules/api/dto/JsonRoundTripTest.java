@@ -80,7 +80,12 @@ class JsonRoundTripTest {
 
     @Test
     void whitelistRequest_deserializesFromClientJson() throws Exception {
-        var parsed = mapper.readValue("{\"playerName\":\"Alice\"}", WhitelistRequest.class);
+        var parsed = mapper.readValue(
+                "{\"playerName\":\"Alice\",\"requestedAt\":\"2026-12-16T22:00:00.000Z\","
+                        + "\"submissionId\":\"11111111-1111-4111-8111-111111111111\"}",
+                WhitelistRequest.class);
         assertThat(parsed.playerName()).isEqualTo("Alice");
+        assertThat(parsed.requestedAt()).isEqualTo("2026-12-16T22:00:00.000Z");
+        assertThat(parsed.submissionId()).isEqualTo("11111111-1111-4111-8111-111111111111");
     }
 }

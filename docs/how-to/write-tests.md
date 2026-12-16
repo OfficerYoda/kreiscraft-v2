@@ -138,22 +138,24 @@ void someDelayedBehaviour() {
 
 Use `JavalinTest.test` from Javalin's test-tools artifact. It starts the app on a random port, runs the lambda, then stops the app.
 
-**Example** (`WhitelistRoutesTest.java`):
+**Example** (`WhitelistRequestRoutesTest.java`):
 
 ```java
 @Test
-void get_whitelist_correctApiKey_returns200() {
+void whitelistedNamesAreAcknowledgedWithoutCreatingARequest() {
     WhitelistService whitelist = mock(WhitelistService.class);
-    when(whitelist.allNames()).thenReturn(List.of("Alice", "Bob"));
+    when(whitelist.allNames()).thenReturn(List.of("Notch"));
 
     Javalin app = Javalin.create();
-    WhitelistRoutes.register(app, configWithKey("secret"), whitelist, SYNC_SCHEDULER);
+    WhitelistRequestRoutes.register(app, new WhitelistRequests(directory, mapper, clock),
+            whitelist, new MockScheduler());
 
     JavalinTest.test(app, (server, client) -> {
-        var response = client.get("/whitelist",
-                req -> req.header("X-Kreiscraft-Api-Key", "secret"));
+        var response = client.post("/whitelist", Map.of("playerName", "notch",
+                "requestedAt", "2026-12-16T22:00:00Z",
+                "submissionId", "11111111-1111-4111-8111-111111111111"));
         assertThat(response.code()).isEqualTo(200);
-        assertThat(response.body().string()).contains("\"Alice\"");
+        assertThat(response.body().string()).contains("\"accepted\":true");
     });
 }
 ```

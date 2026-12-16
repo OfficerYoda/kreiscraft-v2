@@ -25,8 +25,7 @@ class SessionRoutesTest {
                 Duration.ofSeconds(20),
                 Duration.ofSeconds(10),
                 Duration.ofSeconds(1),
-                Duration.ofMinutes(2),
-                "test-key");
+                Duration.ofMinutes(2));
     }
 
     private static Javalin buildApp() {

@@ -17,7 +17,7 @@ that serves as a bridge between the Kreiscraft web frontend and the Paper
 server. It exposes:
 
 - JSON REST endpoints for server status, player data, session management,
-  browser↔player linking, whitelist administration, whitelist requests, and
+  browser↔player linking, whitelist requests, and
   all-time player statistics (`/records/*`).
 - The bundled resource pack at `GET /resource-pack.zip`.
 - A bidirectional WebSocket endpoint (`/chat`) for in-game and browser chat.
@@ -81,19 +81,8 @@ can display player-specific data.
    requests are scrubbed by a background task running every `timeout / 4`.
 7. To remove an accepted link the browser calls `POST /unlink-player`.
 
-### Admin endpoints
-
-`GET /whitelist` and `POST /whitelist` require the header:
-
-```
-X-Kreiscraft-Api-Key: <value matching modules.api.admin-api-key>
-```
-
-If `admin-api-key` is blank, both endpoints return
-`503 {"error": "admin_api_disabled"}`.
-
-The per-name request endpoints (`GET` and `POST /whitelist/{playerName}`) are
-public and require no headers.
+The `/whitelist` request endpoints (`GET` and `POST /whitelist/{playerName}`, and
+`POST /whitelist`) are public and require no headers.
 
 ---
 
@@ -636,50 +625,43 @@ on the main thread (fire-and-forget; no response is delayed).
 
 ---
 
-### `GET /whitelist`
-
-**Description:** Returns the server whitelist as a sorted list of player names.
-
-**Auth required:** `X-Kreiscraft-Api-Key` header matching
-`modules.api.admin-api-key`. Disabled when `admin-api-key` is blank.
-
-**Response:**
-
-| Status                    | Body                              | Condition                                |
-| ------------------------- | --------------------------------- | ---------------------------------------- |
-| `200 OK`                  | `["Alice", "Bob", ...]`           | Success — sorted, null entries filtered. |
-| `401 Unauthorized`        | _(empty body)_                    | Missing or wrong API key.                |
-| `503 Service Unavailable` | `{"error": "admin_api_disabled"}` | `admin-api-key` is blank.                |
-
----
-
 ### `POST /whitelist`
 
-**Description:** Adds a Java player to the server whitelist.
+**Description:** Hands a whitelist request that the website backend has already
+stored over to the plugin. It is idempotent: `submissionId` is the idempotency
+key and is kept as given, so in-game approve and deny actions refer to the same
+id the website knows.
 
-**Auth required:** `X-Kreiscraft-Api-Key` header.
+**Auth required:** No.
 
 **Request body:** `application/json`
 
 ```json
-{ "playerName": "ExactPlayerName" }
+{
+  "playerName": "Notch",
+  "requestedAt": "2026-12-16T22:00:00.000Z",
+  "submissionId": "11111111-1111-4111-8111-111111111111"
+}
 ```
 
-`playerName` must match `^[a-zA-Z0-9_]{1,16}$` (standard Minecraft Java username
-rules).
+`playerName` must match `^[a-zA-Z0-9_]{1,16}$`, `requestedAt` must be an RFC 3339
+timestamp, and `submissionId` must be a UUID.
 
 **Response:**
 
-| Status                    | Body                              | Condition                                        |
-| ------------------------- | --------------------------------- | ------------------------------------------------ |
-| `202 Accepted`            | `{"status": "whitelisted"}`       | Player added to whitelist.                       |
-| `400 Bad Request`         | `{"error": "invalid_body"}`       | Body not valid JSON.                             |
-| `400 Bad Request`         | `{"error": "invalid_name"}`       | `playerName` is null, blank, or fails the regex. |
-| `401 Unauthorized`        | _(empty body)_                    | Missing or wrong API key.                        |
-| `503 Service Unavailable` | `{"error": "admin_api_disabled"}` | `admin-api-key` is blank.                        |
+| Status            | Body                                                | Condition                                                                                      |
+| ----------------- | --------------------------------------------------- | ---------------------------------------------------------------------------------------------- |
+| `202 Accepted`    | `{"submissionId": "<id>", "accepted": true}`        | Request newly recorded.                                                                        |
+| `200 OK`          | `{"submissionId": "<id>", "accepted": true}`        | Already known, already pending, or the name is already whitelisted. Nothing new is recorded.   |
+| `400 Bad Request` | `{"error": "invalid_body"}`                         | Body missing, not valid JSON, or `requestedAt`/`submissionId` malformed.                       |
+| `400 Bad Request` | `{"error": "invalid_name"}`                         | `playerName` fails the regex.                                                                  |
+| `429`             | `{"error": "rate_limited"}`                         | The shared quota of 60 new or reopened submissions per minute is exhausted.                    |
+| `503`             | `{"error": "storage_unavailable"}`                  | The request could not be stored.                                                               |
 
-The whitelist mutation is dispatched to the Bukkit main thread via
-`Scheduler.runOnMain`.
+A `declined` name is reopened as `pending` only when a different `submissionId`
+arrives. Redelivering the same id never changes a decision. Players with
+`kreiscraft.api.whitelist-review` are notified in-game only when a request is
+newly recorded.
 
 ---
 
@@ -751,9 +733,8 @@ notifications and a pending count on joining. `/whitelist-requests` opens a pagi
 player-head menu: left-click approves, right-click denies. The approved and denied
 submenus allow changing previous decisions. Stale chat actions and menu snapshots
 cannot overwrite a newer decision. Review storage I/O runs asynchronously; a failed
-save restores the previous live whitelist membership and reports an error. The existing admin
-`POST /whitelist` can still add players, and public status reflects the actual
-whitelist. New or reopened submissions are limited to 60 requests per minute globally;
+save restores the previous live whitelist membership and reports an error. Public
+status reflects the actual whitelist. New or reopened submissions are limited to 60 requests per minute globally;
 an exhausted quota returns `429 {"error": "rate_limited"}`. Storage failures
 return `503 {"error": "storage_unavailable"}` without accepting the request.
 
@@ -1003,12 +984,11 @@ visual pacing, local ambient behavior, and animation arbitration.
 
 ## Security
 
-- `admin-api-key` is required for `/whitelist`; an empty value disables those
-  endpoints. The `/whitelist/{playerName}` request endpoints are public.
+- The `/whitelist` request endpoints are public; approval happens in-game, and a
+  request never changes the whitelist by itself.
 - `cors-origins` is the only origin-based protection for other endpoints. Do not
   allow wildcard origins.
-- The server provides no TLS and no authentication beyond player linking and the
-  admin key. Put a TLS reverse proxy in front of any public deployment and add
+- The server provides no TLS and no authentication beyond player linking. Put a TLS reverse proxy in front of any public deployment and add
   authentication there if required.
 - Player linking authenticates a browser as a player, not as an administrator.
 
@@ -1026,7 +1006,6 @@ Common error bodies:
 | --------------------------------- | -------------------------------------------------------- |
 | `{"error": "missing_session"}`    | Session cookie absent or not a valid UUID.               |
 | `{"error": "invalid_body"}`       | Request body could not be parsed as the expected record. |
-| `{"error": "admin_api_disabled"}` | `admin-api-key` is blank in config.                      |
 | `{"error": "not_linked"}`         | No accepted link exists for this session.                |
 | `{"error": "player_offline"}`     | Target player is not online.                             |
 | `{"error": "invalid_name"}`       | Whitelist player name fails the Java username regex.     |

@@ -8,13 +8,13 @@ import org.spongepowered.configurate.objectmapping.ConfigSerializable;
 @ConfigSerializable
 public record ApiConfig(String host, int port, List<String> corsOrigins, SessionCookie sessionCookie,
         Duration heartbeatInterval, Duration asyncTimeout, Duration metricsRefreshInterval,
-        Duration verificationTimeout, String adminApiKey, StatsConfig stats) {
+        Duration verificationTimeout, StatsConfig stats) {
 
     public ApiConfig(String host, int port, List<String> corsOrigins, SessionCookie sessionCookie,
             Duration heartbeatInterval, Duration asyncTimeout, Duration metricsRefreshInterval,
-            Duration verificationTimeout, String adminApiKey) {
+            Duration verificationTimeout) {
         this(host, port, corsOrigins, sessionCookie, heartbeatInterval, asyncTimeout, metricsRefreshInterval,
-                verificationTimeout, adminApiKey, null);
+                verificationTimeout, null);
     }
 
     public ApiConfig {
@@ -41,9 +41,6 @@ public record ApiConfig(String host, int port, List<String> corsOrigins, Session
         }
         if (verificationTimeout == null) {
             verificationTimeout = Duration.ofMinutes(2);
-        }
-        if (adminApiKey == null) {
-            adminApiKey = "";
         }
         if (stats == null) {
             stats = new StatsConfig(null, 0, 0, 0, null, null);

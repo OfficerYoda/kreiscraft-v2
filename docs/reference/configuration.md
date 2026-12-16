@@ -158,7 +158,6 @@ operator-owned runtime state written by commands stay out of the GUI:
 
 | YAML-only value | Reason |
 |---|---|
-| `modules.api.admin-api-key` | Credential. |
 | `modules.anti-cheat.channel` | Plugin-messaging channel (networking). |
 | `modules.tablist.header`, `modules.tablist.footer` | Tab-list header/footer. |
 | `core.timezone`, `core.auto-save-interval` | Low-level infrastructure / timezone and persistence settings. |
@@ -216,12 +215,11 @@ GUI validation rejects non-finite, negative, and crossed thresholds. TPS thresho
 | `async-timeout` | Duration | `10s` | Javalin async timeout (`cfg.http.asyncTimeout`). |
 | `metrics-refresh-interval` | Duration | `1s` | How often `ServerMetricsCollector` refreshes server metrics on the main thread. |
 | `verification-timeout` | Duration | `2m` | How long a pending browser→player link request remains valid before being auto-declined. |
-| `admin-api-key` | String | `""` | Secret key for admin endpoints (`X-Kreiscraft-Api-Key` header). **Empty string disables all admin endpoints** (they return `503`). |
 | `stats.*` | Section | see [API statistics](#api-statistics) | Statistics endpoints (`/records/*`). |
 
 > See [Hot Reload](#hot-reload) for which API settings require a server restart.
 
-All API settings except `admin-api-key`, `stats.exclude` and `stats.passive-animals` are editable in `/settings admin` → **HTTP API**.
+All API settings except `stats.exclude` and `stats.passive-animals` are editable in `/settings admin` → **HTTP API**.
 Bind address and cookie name use text editors; CORS origins use a list editor (add an origin,
 right-click an existing entry to remove it); port uses a stepper; durations cycle preset values.
 Enter the website's exact origin, including its scheme and optional port, with no path or trailing
@@ -231,7 +229,7 @@ unsafe cookie names, and out-of-range durations are rejected without writing con
 Closing the editor applies bind address, port, CORS, cookie, heartbeat and HTTP timeout changes by
 restarting the embedded API server, disconnecting existing WebSockets but retaining browser-player
 links. Metrics refresh, player-verification timeouts and the statistics settings, like module enablement, are explicitly
-marked **restart-only**. The admin API key remains YAML-only and is never shown in the menu.
+marked **restart-only**.
 
 #### API statistics
 

@@ -33,7 +33,6 @@ modules:
     async-timeout: 10s
     metrics-refresh-interval: 1s
     verification-timeout: 2m
-    admin-api-key: ""
     stats:
       enabled: true
       refresh-seconds: 60

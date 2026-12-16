@@ -138,8 +138,7 @@ class ServerConfigSchemaTest {
         assertThat(exposed)
                 .as("credentials, unapproved infrastructure and operator-owned values stay YAML-only")
                 .noneMatch(
-                        path -> path.contains("admin-api-key")
-                                || path.contains("channel")
+                        path -> path.contains("channel")
                                 || path.contains("header")
                                 || path.contains("footer")
                                 || path.contains("timezone")

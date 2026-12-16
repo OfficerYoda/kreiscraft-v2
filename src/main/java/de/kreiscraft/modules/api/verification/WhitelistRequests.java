@@ -8,6 +8,7 @@ import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
 import java.nio.file.StandardOpenOption;
 import java.time.Clock;
+import java.time.Instant;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
@@ -26,7 +27,7 @@ public final class WhitelistRequests {
             long revision) {
     }
 
-    public record Result(int statusCode, Map<String, String> body) {
+    public record Result(int statusCode, Map<String, Object> body) {
     }
 
     private static final Pattern NAME = Pattern.compile("^[a-zA-Z0-9_]{1,16}$");
@@ -62,23 +63,15 @@ public final class WhitelistRequests {
         Entry entry = read(name);
         boolean created = submit && !whitelisted && (entry == null || reopen && entry.status() == Status.DECLINED);
         if (created) {
-            long now = clock.millis();
-            if (now - windowStart >= 60_000) {
-                windowStart = now;
-                submissions = 0;
-            }
-            // ponytail: global 60-new-or-reopened-requests/minute quota bounds public disk writes;
-            // add per-client limits at the reverse proxy if shared traffic needs isolation.
-            if (submissions >= 60) {
+            if (!takeQuota()) {
                 return new Result(429, Map.of("error", "rate_limited"));
             }
             entry = new Entry(entry == null ? name : entry.playerName(), clock.instant().toString(),
                     UUID.randomUUID().toString(), Status.PENDING, null, 0);
             write(entry);
-            submissions++;
             onSubmission.accept(entry);
         }
-        Map<String, String> body = new LinkedHashMap<>();
+        Map<String, Object> body = new LinkedHashMap<>();
         body.put("playerName", entry == null ? name : entry.playerName());
         body.put("status", whitelisted ? "whitelisted"
                 : entry == null ? "not_requested"
@@ -91,6 +84,66 @@ public final class WhitelistRequests {
             }
         }
         return new Result(created ? 202 : 200, Map.copyOf(body));
+    }
+
+    /**
+     * Idempotent hand-over of a submission the website already stored. The submission id is the idempotency
+     * key and is kept as given so in-game actions refer to the same id the website knows.
+     */
+    public synchronized Result deliver(String name, String requestedAt, String submissionId, boolean whitelisted)
+            throws IOException {
+        if (name == null || !NAME.matcher(name).matches()) {
+            return new Result(400, Map.of("error", "invalid_name"));
+        }
+        if (!validTimestamp(requestedAt) || !validUuid(submissionId)) {
+            return new Result(400, Map.of("error", "invalid_body"));
+        }
+        Entry entry = read(name);
+        boolean created = !whitelisted && (entry == null || entry.status() == Status.DECLINED
+                && !submissionId.equals(entry.submissionId()));
+        if (created) {
+            if (!takeQuota()) {
+                return new Result(429, Map.of("error", "rate_limited"));
+            }
+            entry = new Entry(entry == null ? name : entry.playerName(), requestedAt, submissionId, Status.PENDING,
+                    null, 0);
+            write(entry);
+            onSubmission.accept(entry);
+        }
+        return new Result(created ? 202 : 200, Map.of("submissionId", submissionId, "accepted", true));
+    }
+
+    private boolean takeQuota() {
+        long now = clock.millis();
+        if (now - windowStart >= 60_000) {
+            windowStart = now;
+            submissions = 0;
+        }
+        // ponytail: global 60-new-or-reopened-requests/minute quota bounds public disk writes;
+        // add per-client limits at the reverse proxy if shared traffic needs isolation.
+        if (submissions >= 60) {
+            return false;
+        }
+        submissions++;
+        return true;
+    }
+
+    private static boolean validTimestamp(String value) {
+        try {
+            Instant.parse(value);
+            return true;
+        } catch (RuntimeException e) {
+            return false;
+        }
+    }
+
+    // The id is embedded in clickable chat commands, so only canonical UUIDs are accepted.
+    private static boolean validUuid(String value) {
+        try {
+            return value != null && UUID.fromString(value).toString().equalsIgnoreCase(value);
+        } catch (IllegalArgumentException e) {
+            return false;
+        }
     }
 
     public synchronized List<Entry> list() throws IOException {

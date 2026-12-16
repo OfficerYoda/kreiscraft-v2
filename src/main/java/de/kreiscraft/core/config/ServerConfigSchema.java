@@ -54,7 +54,7 @@ public final class ServerConfigSchema {
      * value on {@code /kreiscraft reload}; anything read once at enable time is {@link
      * ConfigLifecycle#RESTART_REQUIRED}.
      *
-     * <p>Deliberately absent so they stay YAML-only: the HTTP API's {@code admin-api-key}; the anti-cheat plugin-messaging
+     * <p>Deliberately absent so they stay YAML-only: the anti-cheat plugin-messaging
      * channel; the tab-list header and footer; the {@code core} timezone and auto-save settings;
      * and the operator-owned runtime state written by commands ({@code update-mode.active} and
      * {@code start-sequence.has-started}).

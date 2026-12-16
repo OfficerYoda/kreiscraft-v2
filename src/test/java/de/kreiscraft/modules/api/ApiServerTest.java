@@ -67,8 +67,7 @@ class ApiServerTest {
                         Duration.ofSeconds(20),
                         Duration.ofSeconds(10),
                         Duration.ofSeconds(1),
-                        Duration.ofMinutes(2),
-                        "");
+                        Duration.ofMinutes(2));
 
         Server mockBukkitServer = mock(Server.class);
         when(mockBukkitServer.getTPS()).thenReturn(new double[] {20.0, 20.0, 20.0});

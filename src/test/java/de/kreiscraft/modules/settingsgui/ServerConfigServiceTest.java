@@ -93,7 +93,6 @@ class ServerConfigServiceTest {
         var cookie = service.schema().find(List.of("modules", "api", "session-cookie", "name")).orElseThrow();
         assertThat(service.edit(cookie, "bad;name")).isInstanceOf(ConfigEditResult.Rejected.class);
         assertThat(Files.readString(configFile)).isEqualTo(before);
-        assertThat(service.schema().find(List.of("modules", "api", "admin-api-key"))).isEmpty();
     }
 
     @Test

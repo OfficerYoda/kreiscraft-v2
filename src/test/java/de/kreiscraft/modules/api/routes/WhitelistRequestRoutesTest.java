@@ -62,6 +62,95 @@ class WhitelistRequestRoutesTest {
     }
 
     @Test
+    void deliveryIsIdempotentKeepsTheWebsiteIdAndNotifiesOnce() {
+        var whitelist = mock(WhitelistService.class);
+        when(whitelist.allNames()).thenReturn(List.of());
+        var submitted = new java.util.ArrayList<WhitelistRequests.Entry>();
+        var requests = new WhitelistRequests(directory, mapper, clock, submitted::add);
+        var app = Javalin.create();
+        WhitelistRequestRoutes.register(app, requests, whitelist, new MockScheduler());
+        var id = "11111111-1111-4111-8111-111111111111";
+        var delivery = java.util.Map.of("playerName", "Notch", "requestedAt", "2026-12-16T22:00:00.000Z",
+                "submissionId", id);
+        JavalinTest.test(app, (server, client) -> {
+            var created = client.post("/whitelist", delivery);
+            assertThat(created.code()).isEqualTo(202);
+            var ack = mapper.readTree(created.body().string());
+            assertThat(ack.get("submissionId").asText()).isEqualTo(id);
+            assertThat(ack.get("accepted").isBoolean()).isTrue();
+            assertThat(ack.get("accepted").asBoolean()).isTrue();
+            assertThat(client.post("/whitelist", delivery).code()).isEqualTo(200);
+            assertThat(client.post("/whitelist",
+                    java.util.Map.of("playerName", "notch", "requestedAt", "2026-12-16T23:00:00Z",
+                            "submissionId", "22222222-2222-4222-8222-222222222222")).code()).isEqualTo(200);
+            assertThat(submitted).hasSize(1);
+            assertThat(submitted.getFirst().submissionId()).isEqualTo(id);
+            assertThat(submitted.getFirst().requestedAt()).isEqualTo("2026-12-16T22:00:00.000Z");
+            var status = mapper.readTree(client.get("/whitelist/Notch").body().string());
+            assertThat(status.get("status").asText()).isEqualTo("pending");
+            assertThat(status.get("submissionId").asText()).isEqualTo(id);
+        });
+        verify(whitelist, never()).addJavaPlayer("Notch");
+    }
+
+    @Test
+    void deliveryOfWhitelistedNamesIsAcknowledgedWithoutCreatingARequest() {
+        var whitelist = mock(WhitelistService.class);
+        when(whitelist.allNames()).thenReturn(List.of("Notch"));
+        var app = Javalin.create();
+        WhitelistRequestRoutes.register(app, new WhitelistRequests(directory, mapper, clock), whitelist,
+                new MockScheduler());
+        JavalinTest.test(app, (server, client) -> {
+            var response = client.post("/whitelist", java.util.Map.of("playerName", "notch", "requestedAt",
+                    "2026-12-16T22:00:00Z", "submissionId", "11111111-1111-4111-8111-111111111111"));
+            assertThat(response.code()).isEqualTo(200);
+            assertThat(mapper.readTree(response.body().string()).get("accepted").asBoolean()).isTrue();
+        });
+        assertThat(Files.exists(directory.resolve("notch.json"))).isFalse();
+    }
+
+    @Test
+    void deliveryReopensDeclinedNamesOnlyForANewSubmissionId() throws Exception {
+        var requests = new WhitelistRequests(directory, mapper, clock);
+        var first = "11111111-1111-4111-8111-111111111111";
+        var second = "22222222-2222-4222-8222-222222222222";
+        assertThat(requests.deliver("Alice", "2026-12-16T22:00:00Z", first, false).statusCode()).isEqualTo(202);
+        requests.resolve(requests.list().getFirst(), WhitelistRequests.Status.DECLINED);
+        assertThat(requests.deliver("Alice", "2026-12-16T22:00:00Z", first, false).statusCode()).isEqualTo(200);
+        assertThat(requests.get("Alice", false, false).body()).containsEntry("status", "declined");
+        assertThat(requests.deliver("Alice", "2026-12-16T23:00:00Z", second, false).statusCode()).isEqualTo(202);
+        assertThat(requests.get("Alice", false, false).body()).containsEntry("status", "pending")
+                .containsEntry("submissionId", second);
+    }
+
+    @Test
+    void deliveryRejectsMalformedBodiesAndSharesTheSubmissionQuota() throws Exception {
+        var whitelist = mock(WhitelistService.class);
+        when(whitelist.allNames()).thenReturn(List.of());
+        var requests = new WhitelistRequests(directory, mapper, clock);
+        var app = Javalin.create();
+        WhitelistRequestRoutes.register(app, requests, whitelist, new MockScheduler());
+        var id = "11111111-1111-4111-8111-111111111111";
+        JavalinTest.test(app, (server, client) -> {
+            assertThat(client.post("/whitelist", RequestBody.create(new byte[0], null)).code()).isEqualTo(400);
+            assertThat(client.post("/whitelist", java.util.Map.of("playerName", "Notch")).code()).isEqualTo(400);
+            assertThat(client.post("/whitelist", java.util.Map.of("playerName", "bad-name", "requestedAt",
+                    "2026-12-16T22:00:00Z", "submissionId", id)).body().string()).contains("invalid_name");
+            assertThat(client.post("/whitelist", java.util.Map.of("playerName", "Notch", "requestedAt", "yesterday",
+                    "submissionId", id)).body().string()).contains("invalid_body");
+            assertThat(client.post("/whitelist", java.util.Map.of("playerName", "Notch", "requestedAt",
+                    "2026-12-16T22:00:00Z", "submissionId", "x; /op Notch")).body().string())
+                    .contains("invalid_body");
+        });
+        assertThat(requests.list()).isEmpty();
+        for (int i = 0; i < 60; i++) {
+            assertThat(requests.deliver("Player" + i, "2026-12-16T22:00:00Z", java.util.UUID.randomUUID().toString(),
+                    false).statusCode()).isEqualTo(202);
+        }
+        assertThat(requests.deliver("Player60", "2026-12-16T22:00:00Z", id, false).statusCode()).isEqualTo(429);
+    }
+
+    @Test
     void failedOrCorruptStorageReturns503WithoutOverwritingSubmissions() throws Exception {
         Files.writeString(directory.resolve("notch.json"), "broken");
         var whitelist = mock(WhitelistService.class);
