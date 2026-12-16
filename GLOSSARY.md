@@ -37,7 +37,7 @@ _Avoid_: Teleport range
 
 **Glide Zone**:
 The three-dimensional sphere centered on server spawn whose radius is the Spawn Radius. A player
-must be inside this zone to initiate spawn gliding.
+must be inside this zone to initiate spawn gliding. Players inside it take no damage (except `/kill`).
 _Avoid_: Spawn access zone
 
 **Activity Data**:

@@ -11,7 +11,7 @@ import org.spongepowered.configurate.ConfigurationNode;
 
 /**
  * Spawn module — configures the server spawn point, the shared Spawn Radius, the spawn glide zone,
- * and the single-use sneak glide boost.
+ * the single-use sneak glide boost, and damage immunity inside the Glide Zone.
  */
 public final class SpawnModule implements Module {
 
@@ -50,6 +50,7 @@ public final class SpawnModule implements Module {
                 service, ctx.messages(), () -> this.config, ctx.scheduler(),
                 ctx.plugin().getServer());
         ctx.events().register(glideListener);
+        ctx.events().register(new SpawnProtectionListener(service));
 
         // ── commands ────────────────────────────────────────────────────────
         ctx.commands().register(SpawnCommand.build(service, ctx.messages()),
