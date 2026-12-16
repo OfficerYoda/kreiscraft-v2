@@ -49,7 +49,7 @@ src/main/java/de/kreiscraft/
 
 - `src/main/resources/config.yml` — default config template
 - `src/main/resources/lang/{de,en}.yml` — MiniMessage lang files (parity enforced by tests)
-- `src/main/resources/plugin.yml` — command and permission declarations
+- `src/main/resources/paper-plugin.yml` — command and permission declarations
 - `scripts/pre-commit` — installed by `./gradlew installGitHooks`
 - `run/` — local dev server (created by `./gradlew runServer`)
 

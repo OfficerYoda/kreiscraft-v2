@@ -243,6 +243,24 @@ public final class ConfigValidators {
         };
     }
 
+    /** Allows an empty string or an absolute HTTP(S) URL. */
+    public static ConfigValidator optionalHttpUrl() {
+        return value -> {
+            String text = value.getString();
+            if (text == null || text.isBlank()) {
+                return Optional.empty();
+            }
+            try {
+                URI uri = URI.create(text.trim());
+                return ("http".equals(uri.getScheme()) || "https".equals(uri.getScheme())) && uri.getHost() != null
+                        ? Optional.empty()
+                        : Optional.of("must be empty or an http(s) URL");
+            } catch (IllegalArgumentException e) {
+                return Optional.of("must be empty or an http(s) URL");
+            }
+        };
+    }
+
     /** Requires a string that MiniMessage can parse without throwing. */
     public static ConfigValidator miniMessage() {
         return value -> {

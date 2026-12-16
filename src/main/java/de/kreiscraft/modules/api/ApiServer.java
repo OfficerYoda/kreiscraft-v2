@@ -6,6 +6,7 @@ import de.kreiscraft.modules.api.metrics.ServerMetricsCollector;
 import de.kreiscraft.modules.api.routes.ChatWebSocketRoutes;
 import de.kreiscraft.modules.api.routes.LinkRoutes;
 import de.kreiscraft.modules.api.routes.PlayerRoutes;
+import de.kreiscraft.modules.api.routes.ResourcePackRoutes;
 import de.kreiscraft.modules.api.routes.SessionRoutes;
 import de.kreiscraft.modules.api.routes.StatusRoutes;
 import de.kreiscraft.modules.api.routes.WhitelistRoutes;
@@ -51,6 +52,7 @@ public final class ApiServer {
     private final SceneEvents scene;
     private final WhitelistRequests whitelistRequests;
     private final StatsFeature stats;
+    private final ResourcePack resourcePack;
 
     private Javalin app;
     private ChatWebSocketRoutes chatRoutes;
@@ -71,6 +73,26 @@ public final class ApiServer {
             SceneEvents scene,
             WhitelistRequests whitelistRequests,
             StatsFeature stats) {
+        this(config, metrics, verification, linkPrompt, whitelist, chatBridge, messages, scheduler,
+                bukkitServer, mapper, logger, scene, whitelistRequests, stats, null);
+    }
+
+    public ApiServer(
+            ApiConfig config,
+            ServerMetricsCollector metrics,
+            VerificationService verification,
+            LinkGuiPrompt linkPrompt,
+            WhitelistService whitelist,
+            ChatBridge chatBridge,
+            MessageService messages,
+            Scheduler scheduler,
+            Server bukkitServer,
+            com.fasterxml.jackson.databind.ObjectMapper mapper,
+            Logger logger,
+            SceneEvents scene,
+            WhitelistRequests whitelistRequests,
+            StatsFeature stats,
+            ResourcePack resourcePack) {
         this.config = config;
         this.metrics = metrics;
         this.verification = verification;
@@ -85,6 +107,7 @@ public final class ApiServer {
         this.scene = scene;
         this.whitelistRequests = whitelistRequests;
         this.stats = stats;
+        this.resourcePack = resourcePack;
     }
 
     /**
@@ -111,6 +134,9 @@ public final class ApiServer {
 
         StatusRoutes.register(app, metrics);
         PlayerRoutes.register(app, metrics);
+        if (resourcePack != null) {
+            ResourcePackRoutes.register(app, resourcePack);
+        }
         SessionRoutes.register(app, config);
         LinkRoutes.register(
                 app, config, verification, linkPrompt, metrics, scheduler, bukkitServer, messages);

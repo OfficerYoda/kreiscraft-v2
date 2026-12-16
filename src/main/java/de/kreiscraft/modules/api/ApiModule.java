@@ -47,6 +47,8 @@ public final class ApiModule implements Module {
     private WhitelistRequests whitelistRequests;
     private WhitelistReview whitelistReview;
     private StatsFeature stats = StatsFeature.unavailable();
+    private ResourcePack resourcePack;
+    private volatile java.net.URI resourcePackUrl;
 
     // ---- stored from enable() for use in onConfigReload() ----
     private LinkGuiPrompt linkPrompt;
@@ -103,6 +105,10 @@ public final class ApiModule implements Module {
         ctx.commands().register(StatsCommand.build(() -> stats.service(), messages, scheduler, bukkitServer,
                 StatsCommands.reset(ctx, stats, config.stats(), Clock.systemUTC())), "Manage the player statistics");
 
+        this.resourcePack = ResourcePack.load(getClass().getClassLoader());
+        this.resourcePackUrl = parsePackUrl(ctx.moduleConfig());
+        ctx.events().register(new ResourcePackListener(resourcePack, () -> resourcePackUrl, messages));
+
         this.server = buildServer(config);
         this.server.start();
 
@@ -140,6 +146,7 @@ public final class ApiModule implements Module {
                         || !newConfig.heartbeatInterval().equals(config.heartbeatInterval())
                         || !newConfig.asyncTimeout().equals(config.asyncTimeout());
         this.config = newConfig;
+        this.resourcePackUrl = parsePackUrl(moduleConfig);
         if (requiresRestart && server != null) {
             server.stop();
             // Reconstruct the server with the updated config.
@@ -152,6 +159,21 @@ public final class ApiModule implements Module {
     }
 
     // ---- private helpers ----
+
+    /** Returns the configured pack URL, or {@code null} (pack not sent) when blank or invalid. */
+    private java.net.URI parsePackUrl(ConfigurationNode moduleConfig) {
+        String url = moduleConfig.node("resource-pack-url").getString("").trim();
+        if (url.isEmpty()) {
+            logger.warning("api.resource-pack-url is not set; the resource pack is served but not sent to players");
+            return null;
+        }
+        try {
+            return java.net.URI.create(url);
+        } catch (IllegalArgumentException e) {
+            logger.warning("api.resource-pack-url is invalid: " + e.getMessage());
+            return null;
+        }
+    }
 
     private ApiServer buildServer(ApiConfig cfg) {
         ObjectMapper mapper = new ObjectMapper();
@@ -170,6 +192,7 @@ public final class ApiModule implements Module {
                 logger,
                 scene,
                 whitelistRequests,
-                stats);
+                stats,
+                resourcePack);
     }
 }
