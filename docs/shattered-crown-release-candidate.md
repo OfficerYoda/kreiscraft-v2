@@ -33,7 +33,7 @@ Do not install `build/paper-probe/` JARs on production.
 | --- | --- | --- | --- | --- |
 | One | 100% | Four Anchors, 88 members: three mounted pairs, a camel husk jockey and two chicken jockeys per player, two three-member towers, individual undead | 110–176 members | 440 members, 200 alive at once |
 | Two | 65% | Four Anchors, 45 roots: eight Brutes, six Guardians/Vindicators, three Ravagers, two Ghasts, four each of the other five species | 58–90 roots | 224 roots, 200 alive at once |
-| Three | 30% | Four Anchors, 2 Wardens+2 enhanced Withers, plus owned Wither minions | 3+2 at 5–6; 4+3 at 7–8 | 10+8 roots |
+| Three | 30% | Four Anchors, 2 Wardens+2 enhanced Withers, plus owned Wither minions | 3+2 at 5, 3+3 at 6, 4+3 at 7, 4+4 at 8 | 10+8 roots |
 
 All mob/boss rosters cap their scaling population at20; raw population snapshots and combat eligibility remain unchanged.
 Wave one has 22 mobs per scaling player. Wave two has about 11 members per scaling player, where `p=min(snapshot,20)`.
@@ -133,8 +133,7 @@ The two-module final-wave fixture uses the shared runner:
 timeout, process-exit and port-release validation. `python3 scripts/check-final-wave-runner.py`
 checks routing/staging with a fake JVM; it is not native combat evidence.
 
-Pinned executable commands,versions,hashes,counts,failed attempts and runtime measurements are
-recorded in `sc-163-evidence.md`. Registered native fixtures use genuine Paper worlds,AI,events,
+Registered native fixtures use genuine Paper worlds,AI,events,
 damage,PlayerList and DragonBattle with synthetic packet transport/ACKs. Health replenishment,
 terrain,view/simulation distance and any isolated damage conditions must remain stated.
 Outgoing packets prove server emission,not client receipt. Mock scheduler timings are not MSPT.

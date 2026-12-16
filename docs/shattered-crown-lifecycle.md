@@ -13,6 +13,7 @@ The [encounter guide](/shattered-crown/) lists the shipped profile and current c
 `firstEntryPopulation()` for wave one and `scalingPopulation()` for later waves. Waves one/two give the whole wave
 22 mobs per scaling player for wave one; wave two has about 11 members per scaling player (see the encounter guide).
 At most `max-defenders` live at once; the remainder of each roster queues and spawns as defenders die.
+A death releases queued defenders in one coalesced refill per tick, without re-running escape or recovery checks.
 All mob/boss counts use `p=min(frozen population,20)` without altering the raw snapshot or real-player eligibility.
 Opening groups remain intact: three mounted pairs, a camel husk jockey and two chicken jockeys per scaling player and
 one three-member tower per two players rounded up, with individual undead filling the total. Second-wave species and counts stay balanced.
@@ -93,8 +94,13 @@ the new production artifact; pinned older artifacts/configurations remain histor
 Owned defenders pursue only living, online Survival/Adventure participants throughout the configured
 radius-192, full-build-height combat cylinder. Moving away from an Anchor inside that cylinder never
 teleports a defender home. Leaving the cylinder/world or entering protected arrival does recover it
-to its original objective. Mode, arrival, world, death and quit transitions clear stale targets;
-native retaliation/retargeting cannot choose nonparticipants. The retired `defender-leash` setting
+to its original objective. Mode, arrival, world, death and quit transitions clear stale targets immediately;
+native retaliation/retargeting cannot choose nonparticipants. Targeting itself is staggered: every tick the next
+slice of defenders (cycle `TARGET_CYCLE_TICKS = 20`, about one second per defender) picks from a Combat
+Population snapshot rebuilt for that tick, keeps its current target unless another player is more than `TARGET_HYSTERESIS = 3`
+blocks closer, and newly released or replaced defenders are targeted at once (#196). A defender death schedules
+only a coalesced per-tick queue release; escape, recovery and the abort-and-retry on a refused spawn
+otherwise stay on the once-per-second pass. The retired `defender-leash` setting
 is ignored and no longer exposed in Server Configuration.
 
 Anchor membership is independent of position and passengers. Owned descendants also gate the original
@@ -115,7 +121,7 @@ Later rosters must use the controller's existing attempt ownership:
   Unattributed source-less explosions cannot be distinguished safely from unrelated gameplay.
 
 Missing/unloaded defenders are replaced with their original species/tuning, not credited as defeats.
-Actual accepted death events remove lives permanently. Each Anchor allows three recovery passes;
+Actual accepted death events remove lives permanently. Each Anchor allows three **consecutive** failed recovery passes (a clean pass resets the count);
 continued disappearance aborts cleanly and retries after 30 seconds instead of leaving a locked gate.
 Reset/disable/unload cancels owned delayed work and removes descendants/effects, preserving unowned mobs.
 

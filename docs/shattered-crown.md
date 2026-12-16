@@ -80,7 +80,28 @@ batch, every defender death releases the next queued entry to whichever Anchor c
 defenders, so shares stay even and an Anchor that finishes early donates its share to the others. An Anchor
 is only destructible once its living defenders **and** its queue are empty. Evoker Vexes count toward the cap
 but are never held back by it. A capped wave therefore grows its total beyond the cap only through the queue,
-never by spawning more at once. Use
+never by spawning more at once.
+
+A defender death schedules **one coalesced queue release per tick** (a mass kill in one tick causes a single
+release). It only fills free slots under the cap with the same fairness rule; escape checks and recovery
+stay on the once-per-second pass. Newly released or replaced defenders are targeted immediately
+rather than waiting for their turn.
+
+### Defender targeting cadence (#196)
+
+Targeting is staggered, not run for every defender at once. Each cycle (`TARGET_CYCLE_TICKS = 20`, about one
+second) queues the living defenders and works through them in even slices, one slice per tick, so every
+defender is re-targeted about once per second. A defender that dies mid-cycle simply drops out of the queue;
+nobody else loses their turn. The Combat Population snapshot (eligible players and their positions) is rebuilt
+on every slice tick, so each pick sees current positions and eligibility.
+
+Each pick chooses the nearest eligible player, but a defender **retains** its current target while that player
+is still eligible and no more than `TARGET_HYSTERESIS = 3` blocks farther than the nearest one. Only someone
+clearly closer pulls the defender away, which stops defenders flip-flopping between players at similar
+distances. A target that stops being eligible (mode, arrival, world, death or quit) is cleared at once and
+replaced at the next pick.
+
+Use
 `spawnCombatant(location, type, objective, initializer)` for roots. That helper
 registers ownership and membership before public spawn callbacks; never add the returned Mob again.
 Use the parent overload for descendants and `inheritOwnership` in projectile/effect pre-spawn consumers.
@@ -95,7 +116,7 @@ a camel husk jockey and two chicken jockeys:
 - Skeleton with a bow riding a Spider.
 - Bogged with a bow riding a Cave Spider.
 - Camel Husk steered by a Husk with an `IRON_SPEAR`, with a bow-wielding Parched behind it (three members).
-- Two Chicken jockeys per player: a baby Zombie with an `IRON_SPEAR` riding a Chicken.
+- Two Chicken jockeys per player: a baby Zombie riding a Chicken, one armed with an `IRON_SPEAR` and one with an `IRON_SWORD`.
 
 The wave also contains `ceil(p / 2)` three-member undead towers. Unmounted undead fill
 the remaining `9 * p - 3 * towers` members, rotating through Husk, Zombie, Drowned, Skeleton,
