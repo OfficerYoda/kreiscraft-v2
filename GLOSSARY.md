@@ -30,6 +30,11 @@ The single configured distance from the server spawn used to bound both spawn ac
 eligibility; its default is 50 blocks.
 _Avoid_: Teleport range, glide radius
 
+**Spawn Point**:
+The exact location set by `/setspawn`. First-time joiners and bedless respawns appear precisely there, and
+the spawn world's own spawn is kept in sync with it.
+_Avoid_: World spawn (vanilla scatters players around it)
+
 **Spawn Access Zone**:
 The vertical cylinder centered on server spawn whose horizontal radius is the Spawn Radius. A
 player must be inside this zone to use `/spawn`.

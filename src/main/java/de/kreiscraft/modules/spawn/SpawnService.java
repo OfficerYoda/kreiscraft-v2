@@ -28,4 +28,11 @@ public interface SpawnService {
      * the result. The boundary is inclusive.
      */
     boolean isInGlideZone(Player player);
+
+    /**
+     * Makes the spawn world's own spawn point match the configured spawn location and sets its
+     * {@code SPAWN_RADIUS} game rule to 0 so vanilla never scatters players around it. Does nothing
+     * when no spawn is set or its world is not loaded.
+     */
+    void syncWorldSpawn();
 }

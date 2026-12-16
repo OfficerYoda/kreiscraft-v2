@@ -4,7 +4,9 @@ import de.kreiscraft.core.config.ConfigService;
 import de.kreiscraft.core.config.ServerConfigSchema;
 import java.util.Optional;
 import java.util.function.Supplier;
+import org.bukkit.GameRules;
 import org.bukkit.Location;
+import org.bukkit.World;
 import org.bukkit.entity.Player;
 import org.spongepowered.configurate.ConfigurationNode;
 import org.spongepowered.configurate.serialize.SerializationException;
@@ -50,6 +52,18 @@ public final class DefaultSpawnService implements SpawnService {
     @Override
     public void setSpawn(Location location) {
         config.applyEdit(ServerConfigSchema.spawnLocation(), location);
+        syncWorldSpawn();
+    }
+
+    @Override
+    public void syncWorldSpawn() {
+        Location spawn = spawnLocation().orElse(null);
+        if (spawn == null || spawn.getWorld() == null) {
+            return;
+        }
+        World world = spawn.getWorld();
+        world.setSpawnLocation(spawn);
+        world.setGameRule(GameRules.RESPAWN_RADIUS, 0);
     }
 
     @Override

@@ -52,8 +52,8 @@ public final class YamlConfigService implements ConfigService {
     private final ConfigValidator candidateValidator;
     private final Yaml commentYaml;
     private final List<DataFile<?>> dataFiles = new ArrayList<>();
-    private ConfigurationNode root;
-    private ServerConfigSchema schema;
+    private volatile ConfigurationNode root;
+    private volatile ServerConfigSchema schema;
 
     public YamlConfigService(Path dataFolder, ClassLoader jarResourceLoader) throws IOException {
         this(dataFolder, jarResourceLoader, ConfigValidators.alwaysValid());

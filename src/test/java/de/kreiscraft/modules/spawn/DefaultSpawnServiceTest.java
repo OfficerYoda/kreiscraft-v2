@@ -231,6 +231,37 @@ class DefaultSpawnServiceTest {
     }
 
     @Test
+    void syncWorldSpawn_isNoop_whenNoSpawnSet() {
+        world.setSpawnLocation(7, 70, 7);
+        service.syncWorldSpawn();
+        assertThat(world.getSpawnLocation().getBlockX()).isEqualTo(7);
+    }
+
+    @Test
+    void setSpawn_movesWorldSpawn_andZeroesSpawnRadius() {
+        world.setGameRule(org.bukkit.GameRules.RESPAWN_RADIUS, 10);
+
+        service.setSpawn(new Location(world, 12, 70, 3));
+
+        assertThat(world.getSpawnLocation().getBlockX()).isEqualTo(12);
+        assertThat(world.getSpawnLocation().getBlockY()).isEqualTo(70);
+        assertThat(world.getSpawnLocation().getBlockZ()).isEqualTo(3);
+        assertThat(world.getGameRuleValue(org.bukkit.GameRules.RESPAWN_RADIUS)).isEqualTo(0);
+    }
+
+    @Test
+    void syncWorldSpawn_followsConfigThatChangedOutsideSetSpawn() throws IOException {
+        service.setSpawn(new Location(world, 12, 70, 3));
+        world.setSpawnLocation(0, 64, 0);
+        world.setGameRule(org.bukkit.GameRules.RESPAWN_RADIUS, 10);
+
+        service.syncWorldSpawn();
+
+        assertThat(world.getSpawnLocation().getBlockX()).isEqualTo(12);
+        assertThat(world.getGameRuleValue(org.bukkit.GameRules.RESPAWN_RADIUS)).isEqualTo(0);
+    }
+
+    @Test
     void optionalSpawnLocation_onInitialLoad() {
         Optional<Location> opt = service.spawnLocation();
         assertThat(opt).isEmpty();

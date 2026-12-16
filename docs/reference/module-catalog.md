@@ -386,11 +386,11 @@ Enable or disable with `modules.sit.enabled` (default: true; restart required).
 
 ### Description
 
-Manages the server spawn point and the single Spawn Radius (module configuration in `config.yml`). `/spawn` is overworld-only and restricted to the horizontal Spawn Access Zone; glide initiation requires the Glide Zone, which uses the same horizontal (XZ) distance. Includes three optional subsystems: elytra glide around spawn, a swap-hand velocity boost while gliding, and a persistent sneak boost for glides that started inside the Glide Zone. Spawn-launch behavior has been removed. Players inside the Glide Zone are immune to all damage except `/kill`.
+Manages the server spawn point and the single Spawn Radius (module configuration in `config.yml`). `/spawn` is overworld-only and restricted to the horizontal Spawn Access Zone; glide initiation requires the Glide Zone, which uses the same horizontal (XZ) distance. Includes three optional subsystems: elytra glide around spawn, a swap-hand velocity boost while gliding, and a persistent sneak boost for glides that started inside the Glide Zone. Spawn-launch behavior has been removed. Players inside the Glide Zone are immune to all damage except `/kill`. First-time joiners and players who respawn without a bed or respawn anchor are placed at the exact spawn location (no scattering, no highest-block placement). The spawn world's own spawn point is kept in sync with the spawn location, and its `respawn_radius` game rule is set to 0, on `/setspawn`, module enable and every config reload.
 
 ### Services published
 
-- `SpawnService` — get/set the spawn location and check the Spawn Access Zone and the Glide Zone (both horizontal XZ).
+- `SpawnService` — get/set the spawn location, check the Spawn Access Zone and the Glide Zone (both horizontal XZ), and sync the world spawn.
 
 ---
 

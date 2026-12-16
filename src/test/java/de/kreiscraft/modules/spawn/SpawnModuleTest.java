@@ -3,6 +3,7 @@ package de.kreiscraft.modules.spawn;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
 
 import de.kreiscraft.core.command.CommandRegistrar;
 import de.kreiscraft.core.config.ConfigService;
@@ -38,7 +39,9 @@ class SpawnModuleTest {
         CommentedConfigurationNode config = CommentedConfigurationNode.root();
         config.node("glide", "enabled").set(false);
         ServiceRegistry services = new ServiceRegistry();
-        services.publish(ConfigService.class, mock(ConfigService.class));
+        ConfigService configService = mock(ConfigService.class);
+        when(configService.module("spawn")).thenReturn(CommentedConfigurationNode.root());
+        services.publish(ConfigService.class, configService);
         EventBus events = mock(EventBus.class);
 
         new SpawnModule().enable(new ModuleContext(
