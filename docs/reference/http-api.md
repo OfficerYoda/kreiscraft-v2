@@ -19,6 +19,7 @@ server. It exposes:
 - JSON REST endpoints for server status, player data, session management,
   browser↔player linking, whitelist administration, whitelist requests, and
   all-time player statistics (`/records/*`).
+- The bundled resource pack at `GET /resource-pack.zip`.
 - A bidirectional WebSocket endpoint (`/chat`) for in-game and browser chat.
 - A read-only WebSocket endpoint (`/events`) that publishes Chibi scene state
   and normalized presentation events.
@@ -758,6 +759,21 @@ return `503 {"error": "storage_unavailable"}` without accepting the request.
 
 The website backend's optional delivery/verification fields and `unavailable`
 fallback describe upstream delivery, not additional plugin decision states.
+
+---
+
+### `GET /resource-pack.zip`
+
+**Description:** Serves the resource pack bundled into the plugin JAR by the `resourcePackZip`
+Gradle task. The route is registered whenever the `api` module is enabled, independent of
+`modules.api.resource-pack-url`.
+
+**Auth required:** No. The configured `cors-origins` allowlist applies.
+
+**Response:**
+
+- `200 OK` — the resource pack ZIP, with `Content-Type: application/zip` and
+  `Cache-Control: public, max-age=3600`.
 
 ---
 

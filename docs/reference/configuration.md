@@ -208,6 +208,7 @@ GUI validation rejects non-finite, negative, and crossed thresholds. TPS thresho
 |---|---|---|---|
 | `host` | String | `0.0.0.0` | Bind address for the Javalin HTTP server. |
 | `port` | int | `8080` | TCP port. |
+| `resource-pack-url` | String | `https://api.kreiscraft.de/resource-pack.zip` | Absolute `http(s)` URL of the resource pack sent to every joining player as a required pack. Empty or invalid values disable sending the pack; the bundled pack is still served at `GET /resource-pack.zip`. |
 | `cors-origins` | List\<String\> | `["https://kreiscraft.de"]` | Allowed CORS origins. Credentials are allowed (`allowCredentials = true`). |
 | `session-cookie.name` | String | `website_user_uuid` | Name of the browser-session cookie set by `GET /initialize`. |
 | `session-cookie.max-age` | Duration | `30d` | Cookie lifetime (`Max-Age` header). |

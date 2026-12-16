@@ -123,9 +123,9 @@ public void enable(ModuleContext ctx) {
 
 ---
 
-## 4. Add the permission to plugin.yml
+## 4. Add the permission to paper-plugin.yml
 
-Open `src/main/resources/plugin.yml` and append to the `permissions:` block:
+Open `src/main/resources/paper-plugin.yml` and append to the `permissions:` block:
 
 ```yaml
   kreiscraft.greet.use:

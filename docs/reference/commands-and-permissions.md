@@ -75,7 +75,7 @@ Complete reference for all Kreiscraft commands and permission nodes.
 | `/dimension nether enable\|disable` | — | `world-mgmt` | Allow or block portal travel into or out of the Nether. | `kreiscraft.worldmgmt.dimension` | op |
 | `/dimension end enable\|disable` | — | `world-mgmt` | Allow or block portal travel into or out of the End. | `kreiscraft.worldmgmt.dimension` | op |
 
-> ¹ `kreiscraft.admin` is used by `ReloadCommand` but is **not declared** in `plugin.yml`. Bukkit treats undeclared permissions as `op` by default.
+> ¹ `kreiscraft.admin` is used by `ReloadCommand` but is **not declared** in `paper-plugin.yml`. Bukkit treats undeclared permissions as `op` by default.
 
 > **Tab-completion.** Player, entity, and particle arguments complete through the shared `SuggestionProviders` in `core/command`. Online-only arguments complete online player names; profile arguments (`/invsee`, `/enderchest`, `/skull`, `/uuid`, `/lastonline`) complete online plus known-offline names; `/sudo` completes the literal `all` alongside online player names; `/spawnmob` completes spawnable entity types; `/effects` completes particle names and marks the player's effective particle with a tooltip. `/combat` completes online players, `/jail` (along with its `/kerker` alias) completes online players, while `/hackerlogs` completes online plus known-offline profiles. A provider emits nothing to a sender who lacks the command's permission.
 
@@ -83,7 +83,7 @@ Complete reference for all Kreiscraft commands and permission nodes.
 
 ## Part 2: Permissions Tree
 
-Nodes are listed exactly as declared in `plugin.yml`, grouped by module. The **Default** column reflects the `default:` value in `plugin.yml`.
+Nodes are listed exactly as declared in `paper-plugin.yml`, grouped by module. The **Default** column reflects the `default:` value in `paper-plugin.yml`.
 
 ### Core
 
@@ -196,4 +196,4 @@ Nodes are listed exactly as declared in `plugin.yml`, grouped by module. The **D
 
 ## Part 3: Permission Inheritance / Children
 
-`plugin.yml` declares **no permission `children` groups**. All permission nodes are independent — there is no wildcard parent such as `kreiscraft.*`.
+`paper-plugin.yml` declares **no permission `children` groups**. All permission nodes are independent — there is no wildcard parent such as `kreiscraft.*`.

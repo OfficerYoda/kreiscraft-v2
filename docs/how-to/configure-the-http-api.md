@@ -18,13 +18,14 @@ The server must be (re)started for `enabled` to take effect. The module cannot b
 
 ## 2. Configure the server
 
-Set the bind address, port, allowed browser origins, and an admin key if whitelist administration is needed:
+Set the bind address, port, resource pack URL, allowed browser origins, and an admin key if whitelist administration is needed:
 
 ```yaml
 modules:
   api:
     host: "127.0.0.1"
     port: 8080
+    resource-pack-url: "https://api.kreiscraft.de/resource-pack.zip"
     cors-origins:
       - "https://kreiscraft.de"
     admin-api-key: ""
@@ -59,6 +60,7 @@ Use [HTTP and WebSocket API Reference](/reference/http-api/) for routes, payload
 | Changed fields | Behaviour |
 |----------------|-----------|
 | `host`, `port`, `cors-origins`, `session-cookie`, `heartbeat-interval`, `async-timeout` | Javalin is stopped and restarted with the new values. Open WebSocket connections are dropped; browser-player links are retained. |
+| `resource-pack-url` | Applied to the next player join; the running server is not restarted. |
 | Any other field, including every `stats` key | Config object is updated in memory but the running server is **not** restarted. Changes take effect only on the next full server start. |
 
 Only metrics and verification tuning (`metrics-refresh-interval`, `verification-timeout`) remains

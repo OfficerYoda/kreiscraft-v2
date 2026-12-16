@@ -155,10 +155,10 @@ modules.register(new de.kreiscraft.modules.myfeature.MyFeatureModule());
 
 Insert it in alphabetical order with the existing registrations.
 
-### 6. Add permissions to `plugin.yml` (if needed)
+### 6. Add permissions to `paper-plugin.yml` (if needed)
 
 If the module registers commands or gates features behind a permission node, declare it in
-`src/main/resources/plugin.yml`:
+`src/main/resources/paper-plugin.yml`:
 
 ```yaml
 permissions:

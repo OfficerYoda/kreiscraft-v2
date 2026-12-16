@@ -344,9 +344,9 @@ modules:
 
 ---
 
-## 7. `plugin.yml` permissions snippet
+## 7. `paper-plugin.yml` permissions snippet
 
-Add to `src/main/resources/plugin.yml` under `permissions:`:
+Add to `src/main/resources/paper-plugin.yml` under `permissions:`:
 
 ```yaml
 permissions:
