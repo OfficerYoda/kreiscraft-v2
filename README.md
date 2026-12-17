@@ -1,6 +1,6 @@
 # Kreiscraft
 
-A combined Paper 26.x plugin for the kreiscraft.de Minecraft server — a single JAR that replaces several standalone plugins with 26 opt-in feature modules and an embedded HTTP + WebSocket API for the web frontend.
+A combined Paper 26.x plugin for the kreiscraft.de Minecraft server — a single JAR that replaces several standalone plugins with 27 opt-in feature modules and an embedded HTTP + WebSocket API for the web frontend.
 
 ## Highlights
 
@@ -44,7 +44,7 @@ src/main/java/de/kreiscraft/
 │                                scheduler, events, commands, services
 ├── platform/                    Paper-specific adapters
 ├── shared/                      cross-module services (ChatBridge, GUI, user, whitelist)
-└── modules/                     the 25 feature modules
+└── modules/                     the 27 feature modules
 ```
 
 - `src/main/resources/config.yml` — default config template
@@ -55,7 +55,7 @@ src/main/java/de/kreiscraft/
 
 ## Modules
 
-26 modules. Toggle each with `modules.<id>.enabled: true|false` in `config.yml`. Most ship enabled; `effects`, `firework`, and `positions` ship **disabled by default**. Shattered Crown requires the enabled Wither module. Effects starts neutral and emits nothing until a player selects a particle. See the [Module Catalog](docs/reference/module-catalog.md), [Configuration](docs/reference/configuration.md), [Commands & Permissions](docs/reference/commands-and-permissions.md), and [four-player Crown RC guide](docs/shattered-crown-release-candidate.md).
+27 modules. Toggle each with `modules.<id>.enabled: true|false` in `config.yml`. Most ship enabled; `effects`, `firework`, and `positions` ship **disabled by default**. Shattered Crown requires the enabled Wither module. Effects starts neutral and emits nothing until a player selects a particle. See the [Module Catalog](docs/reference/module-catalog.md), [Configuration](docs/reference/configuration.md), [Commands & Permissions](docs/reference/commands-and-permissions.md), and [four-player Crown RC guide](docs/shattered-crown-release-candidate.md).
 
 | Module ID | Summary |
 |---|---|
@@ -72,6 +72,7 @@ src/main/java/de/kreiscraft/
 | `dragon-egg` | Compass + dragon head tracks the single gameplay egg with one-minute pings |
 | `invsee` | `/invsee` and `/enderchest` (`/ec`) — inspect online and offline players' inventories |
 | `jail` | `/jail` and `/kerker` — teleport-based jail toggle with an operator-owned location set by `/setjail` and configurable blocked commands |
+| `motd` | Random MiniMessage server-list MOTD per ping; an empty list keeps the vanilla MOTD |
 | `positions` | Named waypoint system with InvUI GUI; `/positions` (`/pos`) with persistent per-player storage |
 | `reboot` | `/reboot` and `/restart` — countdown with title + chat broadcasts and configurable intervals |
 | `settings-gui` | Per-player settings GUI opened with `/settings`; edits always-available player preferences |

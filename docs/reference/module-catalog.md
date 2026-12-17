@@ -2,7 +2,7 @@
 title: Module Catalog
 ---
 
-Catalog of all 26 Kreiscraft modules: purpose, dependencies, services, and events.
+Catalog of all 27 Kreiscraft modules: purpose, dependencies, services, and events.
 
 ---
 
@@ -23,6 +23,7 @@ Catalog of all 26 Kreiscraft modules: purpose, dependencies, services, and event
 | `firework` | `de.kreiscraft.modules.firework` | stable | none | — | Registers a custom-model-data firework rocket crafting recipe. |
 | `invsee` | `de.kreiscraft.modules.invsee` | stable | none | invsee, enderchest | Allows admins to view (and optionally edit) another player's inventory or ender chest. |
 | `jail` | `de.kreiscraft.modules.jail` | stable | none | jail, kerker | Jails players at a configured jail location and restricts a configurable set of commands while jailed; `/jail` and `/kerker` also release already-jailed players. |
+| `motd` | `de.kreiscraft.modules.motd` | stable | none | — | Shows a random entry of `messages` as the server-list MOTD on every ping; an empty list keeps the vanilla MOTD. |
 | `positions` | `de.kreiscraft.modules.positions` | stable | none | pos | Saves and retrieves named waypoints per player; includes a GUI browser and optional click-to-teleport. |
 | `reboot` | `de.kreiscraft.modules.reboot` | stable | none | reboot, restart | Schedules a graceful server restart with configurable countdown titles and chat warnings. |
 | `settings-gui` | `de.kreiscraft.modules.settingsgui` | stable | none | settings | Module-aware per-player settings GUI (language, click-through, combat display, effects, sit). |
