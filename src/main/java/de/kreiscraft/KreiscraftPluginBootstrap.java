@@ -2,18 +2,18 @@ package de.kreiscraft;
 
 import io.papermc.paper.plugin.bootstrap.BootstrapContext;
 import io.papermc.paper.plugin.bootstrap.PluginBootstrap;
-import io.papermc.paper.plugin.lifecycle.event.types.LifecycleEvents;
-import io.papermc.paper.registry.RegistryKey;
 import io.papermc.paper.registry.event.RegistryEvents;
 import io.papermc.paper.registry.keys.PaintingVariantKeys;
-import io.papermc.paper.registry.keys.tags.PaintingVariantTagKeys;
-import io.papermc.paper.tag.TagEntry;
-import java.util.List;
 import net.kyori.adventure.key.Key;
 import net.kyori.adventure.text.Component;
-import org.bukkit.Art;
 
-/** Registers the custom painting variants served by the resource pack. */
+/**
+ * Registers the custom painting variants served by the resource pack.
+ *
+ * <p>The variants are deliberately not added to the {@code placeable} tag, so players cannot roll
+ * them by placing ordinary paintings. They only appear on paintings given with the
+ * {@code painting/variant} item component.
+ */
 public final class KreiscraftPluginBootstrap implements PluginBootstrap {
 
     /** Matches {@code assets/kreiscraft/textures/painting/banner.png} in the resource pack. */
@@ -30,11 +30,5 @@ public final class KreiscraftPluginBootstrap implements PluginBootstrap {
                         .height(3)
                         .title(Component.text("Kreiscraft Title Banner"))
                         .author(Component.text("kreiscraft"))));
-
-        lifecycle.registerEventHandler(
-                LifecycleEvents.TAGS.preFlatten(RegistryKey.PAINTING_VARIANT), event ->
-                        event.registrar().addToTag(PaintingVariantTagKeys.PLACEABLE,
-                                List.of(TagEntry.<Art>valueEntry(
-                                        PaintingVariantKeys.create(BANNER)))));
     }
 }
