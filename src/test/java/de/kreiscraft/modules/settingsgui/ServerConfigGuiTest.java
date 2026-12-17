@@ -177,6 +177,7 @@ class ServerConfigGuiTest {
                         "firework",
                         "invsee",
                         "jail",
+                        "motd",
                         "positions",
                         "reboot",
                         "settings-gui",

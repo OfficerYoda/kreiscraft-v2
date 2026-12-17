@@ -403,6 +403,7 @@ public final class ServerConfigGui {
             case "firework" -> Material.FIREWORK_ROCKET;
             case "invsee" -> Material.BARREL;
             case "jail" -> Material.IRON_BARS;
+            case "motd" -> Material.OAK_SIGN;
             case "positions" -> Material.COMPASS;
             case "reboot" -> Material.CLOCK;
             case "settings-gui" -> Material.NETHER_STAR;

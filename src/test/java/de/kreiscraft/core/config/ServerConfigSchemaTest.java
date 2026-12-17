@@ -113,6 +113,7 @@ class ServerConfigSchemaTest {
                         List.of("modules", "firework", "custom-model-data"),
                         List.of("modules", "jail", "location"),
                         List.of("modules", "jail", "blocked-commands"),
+                        List.of("modules", "motd", "messages"),
                         List.of("modules", "positions", "gui-rows"),
                         List.of("modules", "reboot", "default-countdown"),
                         List.of("modules", "spawn", "spawn-radius"),

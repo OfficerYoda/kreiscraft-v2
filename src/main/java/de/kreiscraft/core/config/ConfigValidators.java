@@ -297,6 +297,24 @@ public final class ConfigValidators {
         };
     }
 
+    /** Requires a list of strings that MiniMessage can each parse without throwing. */
+    public static ConfigValidator miniMessageList() {
+        return value -> {
+            Optional<String> invalid = stringList().validate(value);
+            if (invalid.isPresent()) {
+                return invalid;
+            }
+            try {
+                for (String text : value.getList(String.class)) {
+                    MiniMessage.miniMessage().deserialize(text);
+                }
+                return Optional.empty();
+            } catch (SerializationException | RuntimeException e) {
+                return Optional.of("every entry must be valid MiniMessage");
+            }
+        };
+    }
+
     /** Requires a list of strings which can be parsed to integers. */
     public static ConfigValidator intList() {
         return value -> {

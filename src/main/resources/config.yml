@@ -137,6 +137,10 @@ modules:
     enabled: true
     location: { world: world, x: 0, y: 100, z: 0, yaw: 0, pitch: 0 }
     blocked-commands: [msg, tell, w, r]
+  motd:
+    enabled: true
+    messages:
+      - "<gold><bold>KREISCRAFT"
   positions:
     enabled: false
     gui-rows: 6

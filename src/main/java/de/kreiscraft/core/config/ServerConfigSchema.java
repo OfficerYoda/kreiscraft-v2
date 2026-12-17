@@ -363,6 +363,13 @@ public final class ServerConfigSchema {
                     ConfigValidators.miniMessage(), ConfigLifecycle.HOT_RELOAD));
         }
 
+        // ── motd ────────────────────────────────────────────────────────────
+        fields.add(field(
+                path("modules", "motd", "messages"),
+                ConfigFieldType.STRING_LIST,
+                ConfigValidators.miniMessageList(),
+                ConfigLifecycle.HOT_RELOAD));
+
         // ── tablist ─────────────────────────────────────────────────────────
         // Header and footer templates stay YAML-only; the refresh interval is a restart-only
         // duration because the shared repeating task is not rescheduled on reload.

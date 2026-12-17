@@ -290,6 +290,22 @@ Opens a GUI showing another player's inventory or ender chest. The single `kreis
 
 ---
 
+## `motd`
+
+**Package:** `de.kreiscraft.modules.motd`
+**Depends on:** none
+**Default enabled:** true
+
+### Description
+
+Shows a random entry of `messages` as the server-list MOTD on every ping. Entries are MiniMessage with the full standard tag set, including `<sprite:...>`, `<head:...>` and `<newline>` for the second line. An empty list keeps the `motd` from `server.properties`. The list is read live, so `/kreiscraft reload` and settings-GUI edits apply on the next ping.
+
+### Services published
+
+None.
+
+---
+
 ## `positions`
 
 **Package:** `de.kreiscraft.modules.positions`

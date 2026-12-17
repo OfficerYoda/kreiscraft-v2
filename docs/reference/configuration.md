@@ -388,6 +388,27 @@ jail location is set.
 
 ---
 
+### `motd`
+
+| Key (relative to `modules.motd`) | Type | Default | Description |
+|---|---|---|---|
+| `messages` | List\<String\> | `["<gold><bold>KREISCRAFT"]` | Server-list MOTDs in MiniMessage; one is picked at random for every ping. Use `<newline>` for the second line (the client shows at most two). An empty list keeps the `motd` from `server.properties`. Hot-reloadable and editable in the settings GUI; every entry must parse as MiniMessage. |
+
+Example:
+
+```yaml
+motd:
+  enabled: true
+  messages:
+    - "<gold><bold>KREISCRAFT"
+    - "<sprite:\"minecraft:items\":\"item/crafting_table\"> <gold>KREISCRAFT<newline><gray>Season 2"
+```
+
+Server-list pings have no player, so player placeholders are not available. Sprites need a client
+with object text components (1.21.9 or later).
+
+---
+
 ### `positions`
 
 | Key (relative to `modules.positions`) | Type | Default | Description |
