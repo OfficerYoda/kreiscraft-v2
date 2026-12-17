@@ -278,9 +278,6 @@ api:
     <prefix> <red>Das setzt die Statistiken aller Spieler zurück, online und offline:
     <gray>- alle Vanilla-Statistiken
     <gray>- die zwischengespeicherten Werte und die Zuchtzähler
-    <gray>Das setzt die Statistiken aller Spieler zurück, online und offline:
-    <gray>- alle Vanilla-Statistiken
-    <gray>- die zwischengespeicherten Werte und die Zuchtzähler
     <gray>- alle Advancements
     <gray>- die Liste der letzten Aktivitäten (Ereignisse)
     <gray>Zuerst wird ein Backup von stats.db geschrieben, Beitreten ist währenddessen gesperrt und die Stats-Endpunkte antworten mit 503, bis ein neuer Durchlauf fertig ist.
