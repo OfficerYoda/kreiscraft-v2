@@ -45,6 +45,7 @@ class StatsResetTest {
     Path dir;
 
     private Path statsDir;
+    private Path advancementsDir;
     private Server server;
     private MockScheduler scheduler;
     private StatsStore store;
@@ -63,6 +64,10 @@ class StatsResetTest {
     void setUp() throws Exception {
         statsDir = dir.resolve("world/players/stats");
         Files.createDirectories(statsDir);
+        advancementsDir = dir.resolve("world/players/advancements");
+        Files.createDirectories(advancementsDir);
+        Files.writeString(advancementsDir.resolve(OFFLINE_ID + ".json"), "{}");
+        Files.writeString(advancementsDir.resolve(ONLINE_ID + ".json"), "{}");
         writeStats(OFFLINE_ID, 7);
         writeStats(OTHER_ID, 2);
 
@@ -100,7 +105,7 @@ class StatsResetTest {
 
     private void newReset() {
         reset = new StatsReset(server, scheduler, service, refresher, collector, WIPER, () -> statsDir,
-                () -> 9999, dir, CLOCK, batchSize, Logger.getLogger("test"));
+                () -> advancementsDir, () -> 9999, dir, CLOCK, batchSize, Logger.getLogger("test"));
     }
 
     private void tick(int ticks) {
@@ -201,7 +206,7 @@ class StatsResetTest {
     }
 
     @Test
-    void storedEventsAndPlayersSurviveButCachedStatsAndBredCountsAreCleared() throws Exception {
+    void cachedStatsBredCountsAndTheActivityFeedAreClearedButPlayersSurvive() throws Exception {
         service.animalBred(ONLINE_ID, "minecraft:cow");
         service.eventOccurred(new NewActivityEvent("death", 4_000L, ONLINE_ID, null, "fell",
                 new EventData("fall", null, null, null)));
@@ -209,13 +214,22 @@ class StatsResetTest {
         reset.start(reports::add);
         finishReset();
 
-        assertThat(service.events().page(new EventQuery(10, null, null, null)).events()).hasSize(1);
+        assertThat(service.events().page(new EventQuery(10, null, null, null)).events()).isEmpty();
         List<StoredPlayer> players = store.loadPlayers();
         assertThat(players).hasSize(3);
         for (StoredPlayer player : players) {
             assertThat(player.tallies().getOrDefault(Tallies.BRED, List.of())).isEmpty();
             assertThat(player.stat(StatKeys.DEATHS)).isZero();
         }
+    }
+
+    @Test
+    void offlineAdvancementFilesAreDeletedAndOnlineOnesLeftToTheWiper() {
+        reset.start(reports::add);
+        finishReset();
+
+        assertThat(advancementsDir.resolve(OFFLINE_ID + ".json")).doesNotExist();
+        assertThat(advancementsDir.resolve(ONLINE_ID + ".json")).exists();
     }
 
     @Test
@@ -339,7 +353,7 @@ class StatsResetTest {
     @Test
     void aFailingBackupAbortsTheResetWithoutWipingAnything() {
         reset = new StatsReset(server, scheduler, service, refresher, collector, WIPER, () -> statsDir,
-                () -> 9999, dir.resolve("missing"), CLOCK, batchSize, Logger.getLogger("test"));
+                () -> advancementsDir, () -> 9999, dir.resolve("missing"), CLOCK, batchSize, Logger.getLogger("test"));
 
         reset.start(reports::add);
         finishReset();

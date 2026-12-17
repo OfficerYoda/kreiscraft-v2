@@ -276,7 +276,12 @@ api:
     <prefix> <red>Das setzt die Statistiken aller Spieler zurück, online und offline:
     <gray>- alle Vanilla-Statistiken
     <gray>- die zwischengespeicherten Werte und die Zuchtzähler
-    <gray>Ereignisse und Advancements bleiben erhalten. Zuerst wird ein Backup von stats.db geschrieben, Beitreten ist währenddessen gesperrt und die Stats-Endpunkte antworten mit 503, bis ein neuer Durchlauf fertig ist.
+    <gray>Das setzt die Statistiken aller Spieler zurück, online und offline:
+    <gray>- alle Vanilla-Statistiken
+    <gray>- die zwischengespeicherten Werte und die Zuchtzähler
+    <gray>- alle Advancements
+    <gray>- die Liste der letzten Aktivitäten (Ereignisse)
+    <gray>Zuerst wird ein Backup von stats.db geschrieben, Beitreten ist währenddessen gesperrt und die Stats-Endpunkte antworten mit 503, bis ein neuer Durchlauf fertig ist.
     <yellow>Führe <gold>/stats reset confirm</gold> innerhalb von <seconds> Sekunden aus, um fortzufahren.
   stats-reset-not-confirmed: "<prefix> <red>Nichts zu bestätigen. Führe zuerst /stats reset aus und bestätige innerhalb von <seconds> Sekunden vom selben Absender."
   stats-reset-started: "<prefix> <yellow>Stats-Reset gestartet. Beitreten ist gesperrt, bis die Daten gelöscht sind."

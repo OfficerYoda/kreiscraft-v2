@@ -276,7 +276,9 @@ api:
     <prefix> <red>This resets the statistics of every player, online and offline:
     <gray>- all vanilla statistics
     <gray>- the cached stats and the animals-bred counts
-    <gray>Events and advancements are kept. A backup of stats.db is written first, joining is blocked while it runs, and the stats endpoints answer 503 until a fresh sweep has finished.
+    <gray>- all advancements
+    <gray>- the recent activity feed (deaths, kills, advancements)
+    <gray>A backup of stats.db is written first, joining is blocked while it runs, and the stats endpoints answer 503 until a fresh sweep has finished.
     <yellow>Run <gold>/stats reset confirm</gold> within <seconds> seconds to continue.
   stats-reset-not-confirmed: "<prefix> <red>Nothing to confirm. Run /stats reset first and confirm within <seconds> seconds from the same sender."
   stats-reset-started: "<prefix> <yellow>Stats reset started. Joining is blocked until the data is wiped."

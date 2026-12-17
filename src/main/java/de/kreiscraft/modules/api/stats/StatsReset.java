@@ -8,6 +8,7 @@ import java.time.ZoneOffset;
 import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
 import java.util.HashSet;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Set;
 import java.util.UUID;
@@ -21,16 +22,18 @@ import org.bukkit.Server;
 import org.bukkit.entity.Player;
 
 /**
- * Resets every player's statistics, online and offline, so the zeros survive the next refresh.
- * Everything starts and finishes on the main thread.
+ * Resets every player's statistics, online and offline, so the zeros survive the next refresh, and
+ * clears the activity feed and every advancement. Everything starts and finishes on the main thread.
  *
  * <ol>
  *   <li>Block joins, take the stats snapshot away (endpoints answer 503), pause the refresh and the
  *       collector, and write a timestamped copy of {@code stats.db}. A failed backup aborts the
  *       reset before anything is changed.
- *   <li>Zero every online player's vanilla statistics, {@code batchSize} players per tick.
- *   <li>Rewrite the vanilla statistics file of every other player off the main thread.
- *   <li>Clear the cached statistics and {@code bred} counts in the database; players and events
+ *   <li>Zero every online player's vanilla statistics and revoke their advancements,
+ *       {@code batchSize} players per tick.
+ *   <li>Rewrite the vanilla statistics file and delete the advancement file of every other player
+ *       off the main thread.
+ *   <li>Clear the cached statistics, {@code bred} counts and activity feed in the database; players
  *       stay.
  *   <li>Resume the collector and run a fresh full sweep. Joins are allowed again before it ends,
  *       but another reset is refused until it has.
@@ -63,6 +66,7 @@ final class StatsReset {
     private final StatsCollector collector;
     private final Consumer<Player> wiper;
     private final Supplier<Path> statsDirectory;
+    private final Supplier<Path> advancementsDirectory;
     private final IntSupplier dataVersion;
     private final Path dataFolder;
     private final Clock clock;
@@ -72,7 +76,8 @@ final class StatsReset {
     private Scheduler.Task wipeTask;
 
     StatsReset(Server server, Scheduler scheduler, StatsService service, StatsRefresher refresher,
-            StatsCollector collector, Consumer<Player> wiper, Supplier<Path> statsDirectory, IntSupplier dataVersion,
+            StatsCollector collector, Consumer<Player> wiper, Supplier<Path> statsDirectory,
+            Supplier<Path> advancementsDirectory, IntSupplier dataVersion,
             Path dataFolder, Clock clock, int batchSize, Logger logger) {
         this.server = server;
         this.scheduler = scheduler;
@@ -81,6 +86,7 @@ final class StatsReset {
         this.collector = collector;
         this.wiper = wiper;
         this.statsDirectory = statsDirectory;
+        this.advancementsDirectory = advancementsDirectory;
         this.dataVersion = dataVersion;
         this.dataFolder = dataFolder;
         this.clock = clock;
@@ -201,11 +207,16 @@ final class StatsReset {
             }
             int version = dataVersion.getAsInt();
             Path directory = statsDirectory.get();
+            Path advancements = advancementsDirectory.get();
             scheduler.runAsync(() -> {
                 OfflineStatsFiles.Result result = null;
                 RuntimeException error = null;
                 try {
-                    result = OfflineStatsFiles.rewriteEmpty(directory, online, version);
+                    OfflineStatsFiles.Result stats = OfflineStatsFiles.rewriteEmpty(directory, online, version);
+                    OfflineStatsFiles.Result removed = OfflineAdvancementFiles.deleteAll(advancements, online);
+                    Set<UUID> failedPlayers = new LinkedHashSet<>(stats.failed());
+                    failedPlayers.addAll(removed.failed());
+                    result = new OfflineStatsFiles.Result(stats.rewritten(), List.copyOf(failedPlayers));
                 } catch (RuntimeException e) {
                     error = e;
                 }
@@ -218,19 +229,19 @@ final class StatsReset {
         private void filesDone(OfflineStatsFiles.Result files, RuntimeException failure) {
             String error = null;
             if (failure != null) {
-                logger.log(Level.SEVERE, "stats reset: could not rewrite the statistics files", failure);
-                error = "could not rewrite the statistics files: " + failure.getMessage();
+                logger.log(Level.SEVERE, "stats reset: could not rewrite the statistics or advancement files", failure);
+                error = "could not rewrite the statistics or advancement files: " + failure.getMessage();
             } else {
                 reset += files.rewritten();
                 for (UUID uuid : files.failed()) {
                     OfflinePlayer player = server.getOfflinePlayer(uuid);
                     String name = player.getName() == null ? uuid.toString() : player.getName();
-                    logger.warning("stats reset: could not reset the statistics file of " + name);
+                    logger.warning("stats reset: could not reset the statistics or advancement file of " + name);
                     failed.add(name);
                 }
             }
             String fileError = error;
-            service.clearStats().whenComplete((ignored, dbError) -> scheduler.runOnMain(() -> {
+            service.clearAll().whenComplete((ignored, dbError) -> scheduler.runOnMain(() -> {
                 String message = fileError;
                 if (dbError != null) {
                     logger.log(Level.SEVERE, "stats reset: could not clear the stats database", dbError);

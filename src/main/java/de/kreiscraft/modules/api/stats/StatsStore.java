@@ -182,15 +182,17 @@ public final class StatsStore implements AutoCloseable {
     }
 
     /**
-     * Empties the caches of vanilla data: {@code stat}, {@code distance_mode} and {@code tally}
-     * (the plugin-tracked {@code bred} counts included). Players and events are kept.
+     * Empties the caches of vanilla data ({@code stat}, {@code distance_mode} and {@code tally},
+     * the plugin-tracked {@code bred} counts included) and the activity feed ({@code event}).
+     * Players are kept.
      */
-    public synchronized void clearStats() throws StatsStoreException {
+    public synchronized void clearAll() throws StatsStoreException {
         inTransaction(() -> {
             try (Statement s = connection.createStatement()) {
                 s.executeUpdate("DELETE FROM stat");
                 s.executeUpdate("DELETE FROM distance_mode");
                 s.executeUpdate("DELETE FROM tally");
+                s.executeUpdate("DELETE FROM event");
             }
         });
     }

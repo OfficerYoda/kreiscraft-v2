@@ -42,7 +42,7 @@ class StatsStoreResetTest {
 
     @Test
     void clearingStatsEmptiesStatDistanceAndEveryTallyListIncludingBred() throws Exception {
-        store.clearStats();
+        store.clearAll();
 
         StoredPlayer alice = store.loadPlayers().get(0);
         assertThat(alice.stats()).isEmpty();
@@ -51,14 +51,14 @@ class StatsStoreResetTest {
     }
 
     @Test
-    void clearingStatsKeepsPlayersAndEvents() throws Exception {
-        store.clearStats();
+    void clearingKeepsPlayersButEmptiesTheActivityFeed() throws Exception {
+        store.clearAll();
 
         StoredPlayer alice = store.loadPlayers().get(0);
         assertThat(alice.name()).isEqualTo("Alice");
         assertThat(alice.firstJoinedAt()).isEqualTo(1_000L);
         assertThat(alice.lastSeenAt()).isEqualTo(5_000L);
-        assertThat(new EventLog(store, Set.of()).page(new EventQuery(10, null, null, null)).events()).hasSize(1);
+        assertThat(new EventLog(store, Set.of()).page(new EventQuery(10, null, null, null)).events()).isEmpty();
     }
 
     @Test
@@ -66,7 +66,7 @@ class StatsStoreResetTest {
         Path backup = dir.resolve("backup.db");
 
         store.backupTo(backup);
-        store.clearStats();
+        store.clearAll();
 
         assertThat(backup).exists();
         try (StatsStore copy = StatsStore.open(backup, MigrationSet.bundled())) {

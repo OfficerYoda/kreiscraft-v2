@@ -487,6 +487,8 @@ continues strictly after the cursor's `(at, seq)`.
   `modules.api.stats.enabled` is `false`, or when the database was written by a
   newer plugin version or failed to migrate.
 
+A `/stats reset` also deletes every stored event, so the feed is empty afterwards.
+
 ---
 
 ### `GET /initialize`

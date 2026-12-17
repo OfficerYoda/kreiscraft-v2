@@ -133,7 +133,7 @@ deny, with approved/denied submenus for revising decisions. Disabling `api` also
 disables request review and its notifications.
 
 `/stats reset` and `/stats reset confirm` (`kreiscraft.api.stats.reset`, default: op) wipe every
-player's statistics, online and offline, and rebuild the stats from a fresh sweep; see
+player's statistics and advancements, online and offline, clear the activity feed, and rebuild the stats from a fresh sweep; see
 [Configuration](/reference/configuration/#api-statistics).
 
 ### Services published

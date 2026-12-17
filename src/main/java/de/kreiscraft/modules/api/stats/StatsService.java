@@ -193,9 +193,9 @@ public final class StatsService {
         return call(() -> store.backupTo(target));
     }
 
-    /** Empties the cached statistics ({@link StatsStore#clearStats()}). Completes when done. */
-    public CompletableFuture<Void> clearStats() {
-        return call(store::clearStats);
+    /** Empties the cached statistics and the activity feed ({@link StatsStore#clearAll()}). Completes when done. */
+    public CompletableFuture<Void> clearAll() {
+        return call(store::clearAll);
     }
 
     private CompletableFuture<Void> call(StoreWork work) {

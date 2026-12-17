@@ -8,9 +8,11 @@ import java.time.Clock;
 import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.function.Consumer;
 import org.bukkit.Bukkit;
 import org.bukkit.Server;
 import org.bukkit.World;
+import org.bukkit.entity.Player;
 
 /** Wires the Bukkit-facing pieces of {@code /stats reset}. */
 public final class StatsCommands {
@@ -27,8 +29,15 @@ public final class StatsCommands {
         Server server = ctx.plugin().getServer();
         StatsReset reset = null;
         if (feature.service() != null) {
+            OnlineStatWiper statWiper = new OnlineStatWiper();
+            OnlineAdvancementWiper advancementWiper = new OnlineAdvancementWiper(server::advancementIterator);
+            Consumer<Player> wiper = player -> {
+                statWiper.wipe(player);
+                advancementWiper.wipe(player);
+            };
             reset = new StatsReset(server, ctx.scheduler(), feature.service(), feature.refresher(),
-                    feature.collector(), new OnlineStatWiper()::wipe, () -> statsDirectory(server),
+                    feature.collector(), wiper, () -> statsDirectory(server),
+                    () -> advancementsDirectory(server),
                     StatsCommands::dataVersion, ctx.plugin().getDataFolder().toPath(), clock, config.batchSize(),
                     ctx.plugin().getLogger());
             ctx.events().register(new StatsResetJoinGuard(reset::joinsBlocked, ctx.messages()));
@@ -40,7 +49,7 @@ public final class StatsCommands {
                 ctx.messages()).node();
     }
 
-    private static Path statsDirectory(Server server) {
+    private static List<Path> worldFolders(Server server) {
         List<Path> candidates = new ArrayList<>();
         List<World> worlds = server.getWorlds();
         if (!worlds.isEmpty()) {
@@ -50,7 +59,15 @@ public final class StatsCommands {
         } else {
             candidates.add(server.getWorldContainer().toPath().resolve("world"));
         }
-        return OfflineStatsFiles.locate(candidates);
+        return candidates;
+    }
+
+    private static Path statsDirectory(Server server) {
+        return OfflineStatsFiles.locate(worldFolders(server));
+    }
+
+    private static Path advancementsDirectory(Server server) {
+        return OfflineAdvancementFiles.locate(worldFolders(server));
     }
 
     @SuppressWarnings("deprecation")

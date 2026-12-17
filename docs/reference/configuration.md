@@ -265,13 +265,14 @@ every player's statistics with `/stats reset`, which only shows what will happen
    online refresh and the sweeps, and writes `stats-backup-<yyyyMMdd-HHmmss>.db` (UTC; a `-2`, `-3`, ... suffix
    is added if a backup of the same second exists) in the plugin
    data folder; if that backup cannot be written nothing is changed;
-2. sets every vanilla statistic of each online player to 0 on the main thread, `batch-size` players
+2. sets every vanilla statistic of each online player to 0 and revokes their advancements on the main thread, `batch-size` players
    per tick;
 3. rewrites the vanilla statistics file of every other player (`<world>/players/stats/<uuid>.json`
    on Minecraft 26.1 and later, `<world>/stats` before) to an empty statistics document, keeping its
-   `DataVersion`;
-4. empties `stat`, `distance_mode` and `tally` (including the plugin-tracked `bred` counts); players
-   and stored events stay, and advancements are never touched;
+   `DataVersion`, and deletes their advancement file (`<world>/players/advancements/<uuid>.json`,
+   `<world>/advancements` before); online players have every advancement criterion revoked in step 2;
+4. empties `stat`, `distance_mode`, `tally` (including the plugin-tracked `bred` counts) and `event`
+   (the activity feed behind `GET /records/feed`); player rows stay;
 5. allows joins again and runs a fresh full sweep, so every value and rank is zero when the
    endpoints answer again. A second reset is refused until that sweep has ended.
 
