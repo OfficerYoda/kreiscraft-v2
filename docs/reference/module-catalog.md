@@ -402,7 +402,7 @@ Manages the server spawn point and the single Spawn Radius (module configuration
 
 ### Description
 
-Triggers the season-start ceremony: a countdown (`countdown` down through `1`, each with a title and sound), followed by the start title and a two-phase world-border expansion: a slow expansion to `phase1-distance` at `phase1-speed` blocks/s, then an instant jump to `target-border-size` once Paper reports the first move finished. The plugin keeps no phase, timestamp, or remaining-duration resume state, so a graceful restart resumes phase 1 and the jump still follows. Completion is stored in operator-owned Server Configuration (`modules.start-sequence.has-started` in `config.yml`) so a restart does not re-trigger the sequence.
+Triggers the season-start ceremony: a countdown (`countdown` down through `1`, each with a title and sound), followed by the start title and a two-phase world-border expansion: a slow expansion to `phase1-distance` at `phase1-speed` blocks/s, then an instant jump to `target-border-size` one tick after Paper reports the first move finished. The plugin keeps no phase, timestamp, or remaining-duration resume state, so a graceful restart resumes phase 1 and the jump still follows. Completion is stored in operator-owned Server Configuration (`modules.start-sequence.has-started` in `config.yml`) so a restart does not re-trigger the sequence.
 
 ### Services published
 

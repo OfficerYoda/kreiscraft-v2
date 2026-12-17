@@ -235,15 +235,47 @@ class DefaultStartSequenceServiceTest {
     }
 
     @Test
-    void phaseOneFinished_snapsInstantlyToTargetSize() {
+    void phaseOneFinished_snapsToTargetSizeOnNextTick() {
         DefaultStartSequenceService svc = createService();
         svc.trigger(world);
         scheduler.advance(Duration.ofSeconds(3));
 
         callFinish(5_000.0);
 
+        // Paper overwrites sizes set inside the finish event, so the jump is deferred.
+        assertThat(world.getWorldBorder().getSize()).isNotEqualTo(30_000_000.0);
+        scheduler.advance(Duration.ofMillis(50));
+
         assertThat(world.getWorldBorder().getSize()).isEqualTo(30_000_000.0);
         assertThat(startedMoves()).hasSize(1);
+    }
+
+    @Test
+    void phaseOneFinished_resetBeforeDeferredJump_doesNotSnap() {
+        DefaultStartSequenceService svc = createService();
+        svc.trigger(world);
+        scheduler.advance(Duration.ofSeconds(3));
+        callFinish(5_000.0);
+
+        svc.reset();
+        scheduler.advance(Duration.ofSeconds(1));
+
+        assertThat(world.getWorldBorder().getSize()).isEqualTo(50.0);
+    }
+
+    @Test
+    void phaseOneFinished_afterRestart_snapsToTargetSize() throws Exception {
+        DefaultStartSequenceService svc = createService();
+        svc.trigger(world);
+        scheduler.advance(Duration.ofSeconds(3));
+
+        DefaultStartSequenceService restarted = new DefaultStartSequenceService(
+                scheduler, () -> config, messages, platform, reopenConfig());
+        server.getPluginManager().registerEvents(restarted, plugin);
+        callFinish(5_000.0);
+        scheduler.advance(Duration.ofMillis(50));
+
+        assertThat(world.getWorldBorder().getSize()).isEqualTo(30_000_000.0);
     }
 
     @Test
@@ -253,6 +285,7 @@ class DefaultStartSequenceServiceTest {
         scheduler.advance(Duration.ofSeconds(3));
 
         callFinish(1_234.0);
+        scheduler.advance(Duration.ofSeconds(1));
 
         assertThat(world.getWorldBorder().getSize()).isNotEqualTo(30_000_000.0);
     }
@@ -265,6 +298,7 @@ class DefaultStartSequenceServiceTest {
         svc.reset();
 
         callFinish(5_000.0);
+        scheduler.advance(Duration.ofSeconds(1));
 
         assertThat(world.getWorldBorder().getSize()).isEqualTo(50.0);
     }

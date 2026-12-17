@@ -613,7 +613,9 @@ The Start Sequence expands the border in two phases. Phase 1 issues one
 `WorldBorder.changeSize(phase1-distance, ticks)` from the current size, with the duration derived
 from `phase1-speed` (default 5,000 blocks at 20 blocks/s). When Paper fires
 `WorldBorderBoundsChangeFinishEvent` at `phase1-distance` while `has-started` is true, the service
-calls `setSize(target-border-size)`, an instant jump. If phase 1 would not move the border towards
+schedules `setSize(target-border-size)`, an instant jump one tick later. The jump must be deferred:
+Paper fires the finish event from inside the border tick and then overwrites the extent with the
+finished move's size, so a `setSize` made inside the handler is lost. If phase 1 would not move the border towards
 the target, it is skipped. `border-duration` is removed. The plugin still keeps no phase, timestamp,
 or remaining-duration state; `has-started` remains the only persisted value.
 

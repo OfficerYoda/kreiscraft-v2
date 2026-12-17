@@ -141,7 +141,11 @@ public final class DefaultStartSequenceService implements StartSequenceService, 
         world.getWorldBorder().changeSize(distance, toTicks(duration));
     }
 
-    /** Phase 2: once the slow expansion reaches the phase 1 distance, jump straight to the target. */
+    /**
+     * Phase 2: once the slow expansion reaches the phase 1 distance, jump straight to the target.
+     * Paper fires this event from inside the border's tick and then overwrites the extent with the
+     * finished move's size, so the jump is deferred to the next tick.
+     */
     @EventHandler
     public void onBorderFinished(WorldBorderBoundsChangeFinishEvent event) {
         StartSequenceConfig cfg = config.get();
@@ -149,7 +153,12 @@ public final class DefaultStartSequenceService implements StartSequenceService, 
                 || Math.abs(event.getNewSize() - cfg.phase1Distance()) > SIZE_EPSILON) {
             return;
         }
-        event.getWorld().getWorldBorder().setSize(cfg.targetBorderSize());
+        World world = event.getWorld();
+        activeTasks.add(scheduler.runLater(Duration.ZERO, () -> {
+            if (hasStarted()) {
+                world.getWorldBorder().setSize(config.get().targetBorderSize());
+            }
+        }));
     }
 
     private static long toTicks(Duration duration) {
