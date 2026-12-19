@@ -64,9 +64,16 @@ class SpawnConfigTest {
         // NOTE: boolean enabled is a Java primitive; when the key is absent Configurate
         // initialises it to false (the zero value). The production config.yml always
         // provides an explicit 'enabled: true', so we only assert the numeric defaults here.
-        assertThat(cfg.glide().multiplyValue()).isEqualTo(2); // default: 0 → 2
+        assertThat(cfg.glide().multiplyValue()).isZero(); // absent → 0 → no launch boost
         assertThat(cfg.glideBoost().enabled()).isFalse(); // boolean zero = false
         assertThat(cfg.glideBoost().boostStrength()).isEqualTo(2.0); // default: 0 → 2.0
+    }
+
+    @Test
+    void multiplyValue_allowsZeroAndClampsNegativeToZero() {
+        assertThat(new SpawnConfig.GlideConfig(true, 0).multiplyValue()).isZero();
+        assertThat(new SpawnConfig.GlideConfig(true, -1).multiplyValue()).isZero();
+        assertThat(new SpawnConfig.GlideConfig(true, 1.5f).multiplyValue()).isEqualTo(1.5f);
     }
 
     @Test

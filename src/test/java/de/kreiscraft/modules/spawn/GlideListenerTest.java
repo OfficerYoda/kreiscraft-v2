@@ -179,6 +179,71 @@ class GlideListenerTest {
     }
 
     @Test
+    void toggleFlight_zeroMultiplyValue_startsGlideWithoutChangingVelocity() {
+        config = makeConfigWithBoost(30, 0, true, 2.0);
+        PlayerMock player = server.addPlayer("zero");
+        player.setGameMode(GameMode.SURVIVAL);
+        player.setLocation(new Location(world, 5, 64, 5, 0f, 0f));
+        player.setAllowFlight(true);
+        player.setVelocity(new org.bukkit.util.Vector(0, 0.4, 0));
+
+        PlayerToggleFlightEvent event = new PlayerToggleFlightEvent(player, true);
+        server.getPluginManager().callEvent(event);
+
+        assertThat(event.isCancelled()).isTrue();
+        assertThat(listener.isFlying(player.getUniqueId())).isTrue();
+        assertThat(listener.isBoostEligible(player.getUniqueId())).isTrue();
+        assertThat(player.getVelocity().getX()).isCloseTo(0.0, org.assertj.core.data.Offset.offset(0.01));
+        assertThat(player.getVelocity().getY()).isCloseTo(0.4, org.assertj.core.data.Offset.offset(0.01));
+        assertThat(player.getVelocity().getZ()).isCloseTo(0.0, org.assertj.core.data.Offset.offset(0.01));
+    }
+
+    @Test
+    void toggleFlight_addsLaunchToCurrentVelocity() {
+        config = makeConfig(30, 3);
+        PlayerMock player = server.addPlayer("adder");
+        player.setGameMode(GameMode.SURVIVAL);
+        player.setLocation(new Location(world, 5, 64, 5, 0f, 0f)); // looking along +z
+        player.setAllowFlight(true);
+        player.setVelocity(new org.bukkit.util.Vector(0, 0.4, 0));
+
+        server.getPluginManager().callEvent(new PlayerToggleFlightEvent(player, true));
+
+        // (0, 0.4, 3) is longer than the limit of 3, so it is scaled down to exactly 3.
+        assertThat(player.getVelocity().length()).isCloseTo(3.0, org.assertj.core.data.Offset.offset(0.01));
+        assertThat(player.getVelocity().getY()).isGreaterThan(0.3);
+        assertThat(player.getVelocity().getZ()).isGreaterThan(2.9);
+    }
+
+    @Test
+    void toggleFlight_neverExceedsLaunchSpeedFromStandstill() {
+        config = makeConfig(30, 3);
+        PlayerMock player = server.addPlayer("capped");
+        player.setGameMode(GameMode.SURVIVAL);
+        player.setLocation(new Location(world, 5, 64, 5, 0f, 0f)); // looking along +z
+        player.setAllowFlight(true);
+        player.setVelocity(new org.bukkit.util.Vector(0, 0, 2));
+
+        server.getPluginManager().callEvent(new PlayerToggleFlightEvent(player, true));
+
+        assertThat(player.getVelocity().length()).isCloseTo(3.0, org.assertj.core.data.Offset.offset(0.01));
+    }
+
+    @Test
+    void toggleFlight_playerFasterThanLimit_isNotSlowedDown() {
+        config = makeConfig(30, 3);
+        PlayerMock player = server.addPlayer("fast");
+        player.setGameMode(GameMode.SURVIVAL);
+        player.setLocation(new Location(world, 5, 64, 5, 0f, 0f)); // looking along +z
+        player.setAllowFlight(true);
+        player.setVelocity(new org.bukkit.util.Vector(0, 0, 5));
+
+        server.getPluginManager().callEvent(new PlayerToggleFlightEvent(player, true));
+
+        assertThat(player.getVelocity().length()).isCloseTo(5.0, org.assertj.core.data.Offset.offset(0.01));
+    }
+
+    @Test
     void toggleFlight_outsideGlideZone_reportsRejection() {
         PlayerMock player = server.addPlayer("frank");
         player.setGameMode(GameMode.SURVIVAL);

@@ -438,7 +438,7 @@ GUI as integer lists.
 | `location` | Location | *(optional)* | Operator-owned server spawn point, written by `/setspawn`. Absent until a spawn has been set; `/spawn` reports that no spawn is set. Not migrated from the retired `data/spawn.yml`. |
 | `spawn-radius` | int | `50` | The single Spawn Radius (blocks) that bounds both spawn access and glide eligibility. `/spawn` and glide initiation both measure horizontal (XZ) distance (the Spawn Access Zone and the Glide Zone); height is ignored. |
 | `glide.enabled` | boolean | `true` | Whether elytra glide is active around spawn. |
-| `glide.multiply-value` | double | `2` | Multiplier applied to the player's facing unit vector when a glide starts, launching them at that many blocks per tick along their look direction. |
+| `glide.multiply-value` | double | `2` | Multiplier applied to the player's facing unit vector when a glide starts, launching them at that many blocks per tick along their look direction. The launch is added to the player's current velocity and the resulting speed is capped at this value (a player already faster is not slowed). `0` disables the launch boost; the glide still starts. |
 | `glide-boost.enabled` | boolean | `true` | Whether glides started inside the Glide Zone receive one sneak-triggered boost opportunity. |
 | `glide-boost.boost-strength` | double | `2.0` | Multiplier applied to the player's facing unit vector when that opportunity is consumed, inside or outside the Glide Zone. |
 

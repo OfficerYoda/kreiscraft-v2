@@ -19,6 +19,7 @@ import org.bukkit.event.entity.EntityToggleGlideEvent;
 import org.bukkit.event.player.PlayerQuitEvent;
 import org.bukkit.event.player.PlayerToggleFlightEvent;
 import org.bukkit.event.player.PlayerToggleSneakEvent;
+import org.bukkit.util.Vector;
 
 /**
  * Grants elytra-glide flight to survival players inside the Glide Zone and cancels FALL /
@@ -121,10 +122,23 @@ public final class GlideListener implements PriorityListener {
         }
 
         player.setGliding(true);
-        // Directional launch: the facing unit vector scaled by multiplyValue.
-        if (cfg.glide().multiplyValue() > 0) {
-            player.setVelocity(player.getLocation().getDirection().multiply(cfg.glide().multiplyValue()));
+        double launch = cfg.glide().multiplyValue();
+        if (launch > 0) {
+            player.setVelocity(launchVelocity(player.getVelocity(), player.getLocation().getDirection(), launch));
         }
+    }
+
+    /**
+     * Adds the directional launch to the current velocity, capping the speed at what a launch from
+     * standstill would reach. A player already faster than that is never slowed down.
+     */
+    private static Vector launchVelocity(Vector current, Vector direction, double launch) {
+        Vector result = current.clone().add(direction.clone().multiply(launch));
+        double limit = Math.max(launch, current.length());
+        if (result.length() > limit) {
+            result.normalize().multiply(limit);
+        }
+        return result;
     }
 
     @EventHandler(priority = EventPriority.NORMAL)

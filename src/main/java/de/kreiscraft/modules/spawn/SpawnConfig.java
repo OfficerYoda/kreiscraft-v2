@@ -36,7 +36,9 @@ public record SpawnConfig(int spawnRadius, GlideConfig glide, GlideBoostConfig g
      * <p>{@code multiplyValue} scales the player's facing direction when a glide is initiated. The
      * direction returned by {@link org.bukkit.Location#getDirection()} is a unit vector, so
      * multiplying it by {@code multiplyValue} launches the player at that many blocks per tick
-     * along their look direction. Defaults to 3.
+     * along their look direction. The launch is added to the player's current velocity, and the
+     * resulting speed is capped at {@code multiplyValue}. {@code 0} (or an absent key) means the
+     * glide starts without any launch boost. Negative values are treated as 0.
      *
      * <p>Note: {@code enabled} is a primitive {@code boolean}; when the {@code glide:} key is
      * absent from the config file, Configurate initialises it to {@code false} (the Java default
@@ -47,9 +49,8 @@ public record SpawnConfig(int spawnRadius, GlideConfig glide, GlideBoostConfig g
     public record GlideConfig(boolean enabled, float multiplyValue) {
 
         public GlideConfig {
-            // 0 / negative means "missing from config" — apply the safe default multiplier.
-            if (multiplyValue <= 0) {
-                multiplyValue = 2;
+            if (multiplyValue < 0) {
+                multiplyValue = 0;
             }
         }
     }

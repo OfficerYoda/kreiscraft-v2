@@ -319,7 +319,7 @@ public final class ServerConfigSchema {
         fields.add(field(
                 path("modules", "spawn", "glide", "multiply-value"),
                 ConfigFieldType.DOUBLE,
-                ConfigValidators.decimalRange(0.1, 100.0),
+                ConfigValidators.decimalRange(0.0, 100.0),
                 ConfigLifecycle.HOT_RELOAD));
         fields.add(field(
                 path("modules", "spawn", "glide-boost", "enabled"),
