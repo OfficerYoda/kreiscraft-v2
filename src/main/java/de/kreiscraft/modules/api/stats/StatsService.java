@@ -4,6 +4,7 @@ import de.kreiscraft.core.scheduler.Scheduler;
 import java.nio.file.Path;
 import java.time.Clock;
 import java.time.Duration;
+import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
@@ -84,6 +85,11 @@ public final class StatsService {
         });
     }
 
+    /** Raw player reading handed from the main thread so {@link StatsMapper#map} runs on the writer. */
+    record RawPlayerRefresh(UUID uuid, String name, long firstJoinedAt, Long lastSeenAt, RawStats raw,
+            StatsMapper mapper) {
+    }
+
     /**
      * Stores freshly read players (sweeps, online refresh) in one write and republishes once,
      * however many players the batch holds.
@@ -99,6 +105,23 @@ public final class StatsService {
         });
     }
 
+    /** Maps raw readings on the writer thread and stores them in one transaction. */
+    void rawPlayersRefreshed(List<RawPlayerRefresh> refreshes) {
+        if (refreshes.isEmpty()) {
+            return;
+        }
+        List<RawPlayerRefresh> batch = List.copyOf(refreshes);
+        run("store stats of " + batch.size() + " players", () -> {
+            List<PlayerRefresh> mapped = new ArrayList<>(batch.size());
+            for (RawPlayerRefresh r : batch) {
+                mapped.add(new PlayerRefresh(r.uuid(), r.name(), r.firstJoinedAt(), r.lastSeenAt(),
+                        r.mapper().map(r.raw())));
+            }
+            store.recordRefreshes(mapped);
+            snapshotChanged();
+        });
+    }
+
     public void playerJoined(UUID uuid, String name, long firstJoinedAt) {
         run("record join of " + name, () -> {
             store.recordJoin(uuid, name, firstJoinedAt);
@@ -110,6 +133,15 @@ public final class StatsService {
         long seenAt = clock.millis();
         run("record quit of " + name, () -> {
             store.recordQuit(uuid, name, firstJoinedAt, reading, seenAt);
+            snapshotChanged();
+        });
+    }
+
+    /** Maps the quit reading on the writer thread before storing it. */
+    void playerQuit(UUID uuid, String name, long firstJoinedAt, RawStats raw, StatsMapper mapper) {
+        long seenAt = clock.millis();
+        run("record quit of " + name, () -> {
+            store.recordQuit(uuid, name, firstJoinedAt, mapper.map(raw), seenAt);
             snapshotChanged();
         });
     }

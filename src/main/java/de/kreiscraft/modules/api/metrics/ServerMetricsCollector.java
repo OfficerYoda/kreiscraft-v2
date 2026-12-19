@@ -5,7 +5,9 @@ import de.kreiscraft.modules.api.dto.Metrics;
 import de.kreiscraft.modules.api.dto.PlayerData;
 import de.kreiscraft.modules.api.dto.PlayerState;
 import java.lang.management.ManagementFactory;
+import java.lang.management.MemoryMXBean;
 import java.time.Duration;
+import java.util.Collection;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -18,6 +20,11 @@ public final class ServerMetricsCollector {
 
     private static final Metrics PLACEHOLDER_METRICS =
             new Metrics("Online", 0.0, 0, 0L, 0L, 0.0);
+    private static final MemoryMXBean MEMORY_BEAN = ManagementFactory.getMemoryMXBean();
+    private static final com.sun.management.OperatingSystemMXBean OS_BEAN =
+            ManagementFactory.getOperatingSystemMXBean() instanceof com.sun.management.OperatingSystemMXBean bean
+                    ? bean
+                    : null;
 
     private final Server server;
     private final Scheduler scheduler;
@@ -70,39 +77,44 @@ public final class ServerMetricsCollector {
     private void refresh() {
         double tps = server.getTPS()[0];
 
-        var memBean = ManagementFactory.getMemoryMXBean().getHeapMemoryUsage();
-        long memoryUsedMB = memBean.getUsed() / 1024 / 1024;
-        long memoryMaxMB = memBean.getMax() / 1024 / 1024;
+        var memUsage = MEMORY_BEAN.getHeapMemoryUsage();
+        long memoryUsedMB = memUsage.getUsed() / 1024 / 1024;
+        long memoryMaxMB = memUsage.getMax() / 1024 / 1024;
 
-        double cpuUsage;
-        try {
-            var osMBean =
-                    (com.sun.management.OperatingSystemMXBean) ManagementFactory.getOperatingSystemMXBean();
-            cpuUsage = osMBean.getCpuLoad() * 100;
-        } catch (ClassCastException e) {
-            cpuUsage = -1.0;
-        }
+        double cpuUsage = OS_BEAN != null ? OS_BEAN.getCpuLoad() * 100 : -1.0;
 
-        List<PlayerData> players =
-                server.getOnlinePlayers().stream().map(this::snapshot).toList();
-
-        Map<UUID, PlayerData> byUuid = new HashMap<>();
-        for (PlayerData pd : players) {
-            byUuid.put(UUID.fromString(pd.uuid()), pd);
+        Collection<? extends Player> online = server.getOnlinePlayers();
+        int count = online.size();
+        List<PlayerData> players;
+        Map<UUID, PlayerData> byUuid;
+        if (count == 0) {
+            players = List.of();
+            byUuid = Map.of();
+        } else {
+            PlayerData[] arr = new PlayerData[count];
+            Map<UUID, PlayerData> map = HashMap.newHashMap(count);
+            int i = 0;
+            for (Player p : online) {
+                PlayerData pd = snapshot(p);
+                arr[i++] = pd;
+                map.put(p.getUniqueId(), pd);
+            }
+            players = List.of(arr);
+            byUuid = Map.copyOf(map);
         }
 
         Metrics metrics =
                 new Metrics(
                         "Online",
                         tps,
-                        players.size(),
+                        count,
                         memoryUsedMB,
                         memoryMaxMB,
                         cpuUsage);
 
         // Assign volatile fields after fully populating (safe publication).
-        this.currentPlayers = List.copyOf(players);
-        this.playersByUuid = Map.copyOf(byUuid);
+        this.currentPlayers = players;
+        this.playersByUuid = byUuid;
         this.currentMetrics = metrics;
     }
 
@@ -113,7 +125,7 @@ public final class ServerMetricsCollector {
         int playerKills = p.getStatistic(Statistic.PLAYER_KILLS);
         long playtimeSeconds = p.getStatistic(Statistic.PLAY_ONE_MINUTE) / 20L;
         return new PlayerData(
-                p.getName(), p.getUniqueId().toString(), health, (int) Math.round(state.maxHealth()),
+                state.playerName(), state.playerId(), health, (int) Math.round(state.maxHealth()),
                 state.absorption(), state.effects(), deaths, playerKills, playtimeSeconds);
     }
 }

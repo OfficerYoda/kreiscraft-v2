@@ -1,10 +1,8 @@
 package de.kreiscraft.modules.api.stats;
 
 import java.util.ArrayList;
-import java.util.EnumMap;
 import java.util.HashSet;
 import java.util.List;
-import java.util.Map;
 import java.util.Set;
 import org.bukkit.Material;
 import org.bukkit.NamespacedKey;
@@ -39,27 +37,39 @@ final class BukkitStatReader {
         this.configuredPassive = HostileMobs.ids(config.passiveAnimals());
     }
 
+    /** Raw reading plus the immutable mapper captured on the main thread for off-thread mapping. */
+    record RawReading(RawStats raw, StatsMapper mapper) {
+    }
+
     /** Reads and maps one player's statistics. Call on the main thread. */
     StatsReading read(OfflinePlayer player) {
+        RawReading reading = readRaw(player);
+        return reading.mapper().map(reading.raw());
+    }
+
+    /** Reads one player's raw vanilla statistics without running {@link StatsMapper#map}. Call on the main thread. */
+    RawReading readRaw(OfflinePlayer player) {
         Resolved r = resolved();
         RawStats.Builder raw = RawStats.builder();
-        for (Map.Entry<VanillaStat, Statistic> e : r.counters.entrySet()) {
-            raw.count(e.getKey(), player.getStatistic(e.getValue()));
+        for (int i = 0; i < r.counterKeys.length; i++) {
+            raw.count(r.counterKeys[i], player.getStatistic(r.counterStats[i]));
         }
-        for (Material material : r.blocks) {
-            raw.mined(r.id(material), player.getStatistic(Statistic.MINE_BLOCK, material));
+        for (int i = 0; i < r.blocks.length; i++) {
+            raw.mined(r.blockIds[i], player.getStatistic(Statistic.MINE_BLOCK, r.blocks[i]));
         }
-        for (Material material : r.usedItems) {
-            raw.used(r.id(material), player.getStatistic(Statistic.USE_ITEM, material));
+        for (int i = 0; i < r.usedItems.length; i++) {
+            raw.used(r.usedItemIds[i], player.getStatistic(Statistic.USE_ITEM, r.usedItems[i]));
         }
-        for (Material material : r.items) {
-            raw.crafted(r.id(material), player.getStatistic(Statistic.CRAFT_ITEM, material));
-            raw.pickedUp(r.id(material), player.getStatistic(Statistic.PICKUP, material));
+        for (int i = 0; i < r.items.length; i++) {
+            String id = r.itemIds[i];
+            Material material = r.items[i];
+            raw.crafted(id, player.getStatistic(Statistic.CRAFT_ITEM, material));
+            raw.pickedUp(id, player.getStatistic(Statistic.PICKUP, material));
         }
-        for (EntityType type : r.entities) {
-            raw.killed(type.getKey().toString(), killed(player, type));
+        for (int i = 0; i < r.entities.length; i++) {
+            raw.killed(r.entityIds[i], killed(player, r.entities[i]));
         }
-        return r.mapper.map(raw.build());
+        return new RawReading(raw.build(), r.mapper);
     }
 
     private static int killed(OfflinePlayer player, EntityType type) {
@@ -78,18 +88,23 @@ final class BukkitStatReader {
     }
 
     private Resolved resolve() {
-        Map<VanillaStat, Statistic> counters = new EnumMap<>(VanillaStat.class);
+        List<VanillaStat> counterKeys = new ArrayList<>();
+        List<Statistic> counterStats = new ArrayList<>();
         for (VanillaStat stat : VanillaStat.values()) {
             try {
-                counters.put(stat, Statistic.valueOf(stat.name()));
+                counterStats.add(Statistic.valueOf(stat.name()));
+                counterKeys.add(stat);
             } catch (IllegalArgumentException e) {
                 // Not in this server version: reads as zero.
             }
         }
 
         List<Material> blocks = new ArrayList<>();
+        List<String> blockIdList = new ArrayList<>();
         List<Material> items = new ArrayList<>();
+        List<String> itemIdList = new ArrayList<>();
         List<Material> usedItems = new ArrayList<>();
+        List<String> usedItemIdList = new ArrayList<>();
         Set<String> blockIds = new HashSet<>();
         Set<String> edibleIds = new HashSet<>();
         for (Material material : Material.values()) {
@@ -99,16 +114,19 @@ final class BukkitStatReader {
             String id = material.getKey().toString();
             if (material.isBlock()) {
                 blocks.add(material);
+                blockIdList.add(id);
                 blockIds.add(id);
             }
             if (material.isItem()) {
                 items.add(material);
+                itemIdList.add(id);
                 boolean edible = material.isEdible();
                 if (edible) {
                     edibleIds.add(id);
                 }
                 if (edible || material.isBlock() || id.equals(StatsMapper.TOTEM)) {
                     usedItems.add(material);
+                    usedItemIdList.add(id);
                 }
             }
         }
@@ -122,6 +140,7 @@ final class BukkitStatReader {
 
         Set<String> hostile = hostileIds();
         List<EntityType> entities = new ArrayList<>();
+        List<String> entityIdList = new ArrayList<>();
         Set<String> queried = new HashSet<>(hostile);
         queried.addAll(configuredPassive);
         for (String id : queried) {
@@ -129,9 +148,20 @@ final class BukkitStatReader {
             EntityType type = key == null ? null : Registry.ENTITY_TYPE.get(key);
             if (type != null) {
                 entities.add(type);
+                entityIdList.add(type.getKey().toString());
             }
         }
-        return new Resolved(counters, blocks, items, usedItems, entities,
+        return new Resolved(
+                counterKeys.toArray(VanillaStat[]::new),
+                counterStats.toArray(Statistic[]::new),
+                blocks.toArray(Material[]::new),
+                blockIdList.toArray(String[]::new),
+                items.toArray(Material[]::new),
+                itemIdList.toArray(String[]::new),
+                usedItems.toArray(Material[]::new),
+                usedItemIdList.toArray(String[]::new),
+                entities.toArray(EntityType[]::new),
+                entityIdList.toArray(String[]::new),
                 new StatsMapper(catalog, hostile, configuredPassive));
     }
 
@@ -153,11 +183,8 @@ final class BukkitStatReader {
         return ids;
     }
 
-    private record Resolved(Map<VanillaStat, Statistic> counters, List<Material> blocks, List<Material> items,
-            List<Material> usedItems, List<EntityType> entities, StatsMapper mapper) {
-
-        String id(Material material) {
-            return material.getKey().toString();
-        }
+    private record Resolved(VanillaStat[] counterKeys, Statistic[] counterStats, Material[] blocks, String[] blockIds,
+            Material[] items, String[] itemIds, Material[] usedItems, String[] usedItemIds, EntityType[] entities,
+            String[] entityIds, StatsMapper mapper) {
     }
 }

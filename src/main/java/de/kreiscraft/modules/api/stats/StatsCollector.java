@@ -37,8 +37,13 @@ public final class StatsCollector implements Listener {
     @EventHandler(priority = EventPriority.MONITOR)
     public void onQuit(PlayerQuitEvent event) {
         Player player = event.getPlayer();
-        StatsReading reading = paused ? StatsReading.of(Map.of()) : read(player);
-        service.playerQuit(player.getUniqueId(), player.getName(), firstJoinedAt(player), reading);
+        if (paused) {
+            service.playerQuit(player.getUniqueId(), player.getName(), firstJoinedAt(player),
+                    StatsReading.of(Map.of()));
+            return;
+        }
+        BukkitStatReader.RawReading raw = reader.readRaw(player);
+        service.playerQuit(player.getUniqueId(), player.getName(), firstJoinedAt(player), raw.raw(), raw.mapper());
     }
 
     /**
@@ -73,19 +78,32 @@ public final class StatsCollector implements Listener {
     /**
      * Reads a known player, online or not, for a sweep or the online refresh. Returns {@code null}
      * for someone who never played or has no name. Never returns a {@code lastSeenAt} for online
-     * players, so they are created as online.
+     * players, so they are created as online. Mapping to {@link StatsReading} happens off-thread in
+     * {@link StatsService}.
      */
-    PlayerRefresh refresh(OfflinePlayer player) {
+    StatsService.RawPlayerRefresh refresh(OfflinePlayer player) {
         String name = player.getName();
-        if (name == null || !player.hasPlayedBefore()) {
+        if (name == null) {
             return null;
         }
-        Long lastSeenAt = null;
-        if (!player.isOnline()) {
-            long lastSeen = player.getLastSeen();
-            lastSeenAt = lastSeen > 0 ? lastSeen : clock.millis();
+        boolean online = player.isOnline();
+        if (!online && !player.hasPlayedBefore()) {
+            return null;
         }
-        return new PlayerRefresh(player.getUniqueId(), name, firstJoinedAt(player), lastSeenAt, read(player));
+        long firstPlayed = player.getFirstPlayed();
+        long now = 0L;
+        if (firstPlayed <= 0) {
+            now = clock.millis();
+            firstPlayed = now;
+        }
+        Long lastSeenAt = null;
+        if (!online) {
+            long lastSeen = player.getLastSeen();
+            lastSeenAt = lastSeen > 0 ? lastSeen : (now > 0 ? now : clock.millis());
+        }
+        BukkitStatReader.RawReading raw = reader.readRaw(player);
+        return new StatsService.RawPlayerRefresh(player.getUniqueId(), name, firstPlayed, lastSeenAt, raw.raw(),
+                raw.mapper());
     }
 
     private long firstJoinedAt(OfflinePlayer player) {

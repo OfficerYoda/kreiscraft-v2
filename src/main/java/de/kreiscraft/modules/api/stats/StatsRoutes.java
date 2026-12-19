@@ -1,6 +1,7 @@
 package de.kreiscraft.modules.api.stats;
 
 import io.javalin.Javalin;
+import io.javalin.http.ContentType;
 import io.javalin.http.Context;
 import io.javalin.http.Handler;
 import java.util.Map;
@@ -16,9 +17,10 @@ public final class StatsRoutes {
     private StatsRoutes() {}
 
     public static void register(Javalin app, StatsSnapshotHolder snapshots) {
-        app.get("/records/players", snapshotHandler(snapshots, (snapshot, ctx) -> snapshot.summaries()));
-        app.get("/records/offline", snapshotHandler(snapshots, (snapshot, ctx) -> snapshot.summaries().stream()
-                .filter(summary -> !summary.online()).toList()));
+        app.get("/records/players",
+                snapshotHandler(snapshots, (snapshot, ctx) -> new RawJson(snapshot.playersJson(ctx.jsonMapper()))));
+        app.get("/records/offline",
+                snapshotHandler(snapshots, (snapshot, ctx) -> new RawJson(snapshot.offlineJson(ctx.jsonMapper()))));
         app.get("/records/players/{player}", snapshotHandler(snapshots, StatsRoutes::playerStats));
     }
 
@@ -36,7 +38,12 @@ public final class StatsRoutes {
                 return;
             }
             ctx.header("Cache-Control", CACHE_CONTROL);
-            ctx.json(body);
+            if (body instanceof RawJson raw) {
+                ctx.contentType(ContentType.APPLICATION_JSON);
+                ctx.result(raw.json());
+            } else {
+                ctx.json(body);
+            }
         };
     }
 
@@ -51,6 +58,10 @@ public final class StatsRoutes {
 
     /** Returned by a {@link SnapshotResponse} to answer {@code {"error": code}} without caching. */
     record Failure(int status, String code) {
+    }
+
+    /** Pre-serialized JSON payload cached per immutable {@link StatsSnapshot}. */
+    record RawJson(String json) {
     }
 
     @FunctionalInterface

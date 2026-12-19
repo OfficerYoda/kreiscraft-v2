@@ -6,6 +6,7 @@ import java.nio.file.Path;
 import java.time.Clock;
 import java.time.ZoneOffset;
 import java.time.format.DateTimeFormatter;
+import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.LinkedHashSet;
@@ -174,10 +175,14 @@ final class StatsReset {
         }
 
         private void wipeOnline() {
-            List<Player> queue = new ArrayList<>(server.getOnlinePlayers());
+            ArrayDeque<Player> queue = new ArrayDeque<>(server.getOnlinePlayers());
             wipeTask = scheduler.runRepeating(StatsRefresher.TICK, StatsRefresher.TICK, () -> {
+                long deadline = clock.millis() + StatsRefresher.TICK_BUDGET_MILLIS;
                 for (int i = 0; i < batchSize && !queue.isEmpty(); i++) {
-                    wipe(queue.remove(0));
+                    wipe(queue.pollFirst());
+                    if (clock.millis() >= deadline) {
+                        break;
+                    }
                 }
                 if (queue.isEmpty()) {
                     wipeTask.cancel();

@@ -28,12 +28,15 @@ public final class EventsWebSocketRoutes {
 
     public void register(Javalin app) {
         active = true;
-        scene.start(message -> clients.forEach(client -> send(client, message)));
+        scene.start(this::broadcast, () -> !clients.isEmpty());
         app.ws("/events", ws -> {
             ws.onConnect(ctx -> scheduler.runOnMain(() -> {
                 if (active && ctx.session.isOpen()) {
                     // Add only after the snapshot, so live events cannot overtake it.
-                    send(ctx, scene.snapshot());
+                    String payload = serialize(scene.snapshot());
+                    if (payload != null) {
+                        sendRaw(ctx, payload);
+                    }
                     clients.add(ctx);
                 }
             }));
@@ -49,13 +52,41 @@ public final class EventsWebSocketRoutes {
         clients.clear();
     }
 
-    private void send(WsContext client, SceneEvents.Message message) {
+    /** Package-private for tests. */
+    void addClient(WsContext client) {
+        clients.add(client);
+    }
+
+    /** Package-private for tests. */
+    void broadcast(SceneEvents.Message message) {
+        if (clients.isEmpty()) {
+            return;
+        }
+        String payload = serialize(message);
+        if (payload == null) {
+            return;
+        }
+        for (WsContext client : clients) {
+            sendRaw(client, payload);
+        }
+    }
+
+    private String serialize(SceneEvents.Message message) {
+        try {
+            return mapper.writeValueAsString(message);
+        } catch (Exception e) {
+            logger.log(Level.WARNING, "Failed to serialize scene message", e);
+            return null;
+        }
+    }
+
+    private void sendRaw(WsContext client, String payload) {
         try {
             if (!client.session.isOpen()) {
                 clients.remove(client);
                 return;
             }
-            client.send(mapper.writeValueAsString(message));
+            client.send(payload);
         } catch (Exception e) {
             clients.remove(client);
             logger.log(Level.FINE, "Failed to send scene message", e);

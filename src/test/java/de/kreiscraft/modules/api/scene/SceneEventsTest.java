@@ -10,6 +10,7 @@ import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.concurrent.atomic.AtomicBoolean;
 import org.bukkit.Material;
 import org.bukkit.entity.Creeper;
 import org.bukkit.entity.TNTPrimed;
@@ -202,6 +203,34 @@ class SceneEventsTest {
         messages.clear();
         scene.start(messages::add);
         scheduler.advance(Duration.ofMillis(50));
+        assertThat(messages).isEmpty();
+    }
+
+    @Test
+    void idleSceneSkipsTicksAndEventsUntilASubscriberConnects() throws Exception {
+        AtomicBoolean subscribed = new AtomicBoolean(false);
+        scene.start(messages::add, subscribed::get);
+        messages.clear();
+
+        player.setHealth(10.0);
+        player.setFireTicks(200);
+        scene.onDamage(hit(mock(Creeper.class), 4));
+        scheduler.advance(Duration.ofSeconds(30));
+        assertThat(messages).isEmpty();
+
+        // First subscriber connects: snapshot resyncs baseline states before activating.
+        scene.snapshot();
+        subscribed.set(true);
+        player.setHealth(5.0);
+        scheduler.advance(Duration.ofMillis(50));
+        assertThat(types()).contains("player_state_changed", "fire_state_changed");
+        assertThat(jsonOf("fire_state_changed")).contains("\"state\":\"firepanic\"");
+
+        // Last subscriber disconnects: ticks and snapshots go quiet again.
+        messages.clear();
+        subscribed.set(false);
+        player.setHealth(20.0);
+        scheduler.advance(Duration.ofSeconds(30));
         assertThat(messages).isEmpty();
     }
 

@@ -1,8 +1,10 @@
 package de.kreiscraft.modules.api.stats;
 
 import java.util.ArrayList;
-import java.util.HashSet;
+import java.util.EnumMap;
+import java.util.EnumSet;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 import org.bukkit.Material;
 import org.bukkit.Statistic;
@@ -17,7 +19,8 @@ import org.bukkit.entity.Player;
  */
 final class OnlineStatWiper {
 
-    private final Set<Combination> unsupported = new HashSet<>();
+    private final Map<Statistic, Set<Material>> unsupportedMaterials = new EnumMap<>(Statistic.class);
+    private final Map<Statistic, Set<EntityType>> unsupportedEntities = new EnumMap<>(Statistic.class);
     private List<Material> blocks;
     private List<Material> items;
     private List<EntityType> entities;
@@ -31,40 +34,52 @@ final class OnlineStatWiper {
                         player.setStatistic(statistic, 0);
                     }
                 }
-                case BLOCK -> blocks.forEach(material -> wipeMaterial(player, statistic, material));
-                case ITEM -> items.forEach(material -> wipeMaterial(player, statistic, material));
-                case ENTITY -> entities.forEach(type -> wipeEntity(player, statistic, type));
+                case BLOCK -> wipeMaterials(player, statistic, blocks);
+                case ITEM -> wipeMaterials(player, statistic, items);
+                case ENTITY -> wipeEntities(player, statistic, entities);
                 default -> {
                 }
             }
         }
     }
 
-    private void wipeMaterial(Player player, Statistic statistic, Material material) {
-        Combination key = new Combination(statistic, material);
-        if (unsupported.contains(key)) {
-            return;
-        }
-        try {
-            if (player.getStatistic(statistic, material) != 0) {
-                player.setStatistic(statistic, material, 0);
+    private void wipeMaterials(Player player, Statistic statistic, List<Material> materials) {
+        Set<Material> skipped = unsupportedMaterials.get(statistic);
+        for (Material material : materials) {
+            if (skipped != null && skipped.contains(material)) {
+                continue;
             }
-        } catch (IllegalArgumentException e) {
-            unsupported.add(key);
+            try {
+                if (player.getStatistic(statistic, material) != 0) {
+                    player.setStatistic(statistic, material, 0);
+                }
+            } catch (IllegalArgumentException e) {
+                if (skipped == null) {
+                    skipped = EnumSet.noneOf(Material.class);
+                    unsupportedMaterials.put(statistic, skipped);
+                }
+                skipped.add(material);
+            }
         }
     }
 
-    private void wipeEntity(Player player, Statistic statistic, EntityType type) {
-        Combination key = new Combination(statistic, type);
-        if (unsupported.contains(key)) {
-            return;
-        }
-        try {
-            if (player.getStatistic(statistic, type) != 0) {
-                player.setStatistic(statistic, type, 0);
+    private void wipeEntities(Player player, Statistic statistic, List<EntityType> types) {
+        Set<EntityType> skipped = unsupportedEntities.get(statistic);
+        for (EntityType type : types) {
+            if (skipped != null && skipped.contains(type)) {
+                continue;
             }
-        } catch (IllegalArgumentException e) {
-            unsupported.add(key);
+            try {
+                if (player.getStatistic(statistic, type) != 0) {
+                    player.setStatistic(statistic, type, 0);
+                }
+            } catch (IllegalArgumentException e) {
+                if (skipped == null) {
+                    skipped = EnumSet.noneOf(EntityType.class);
+                    unsupportedEntities.put(statistic, skipped);
+                }
+                skipped.add(type);
+            }
         }
     }
 
@@ -94,8 +109,5 @@ final class OnlineStatWiper {
         this.items = itemList;
         this.entities = entityList;
         this.blocks = blockList;
-    }
-
-    private record Combination(Statistic statistic, Object qualifier) {
     }
 }

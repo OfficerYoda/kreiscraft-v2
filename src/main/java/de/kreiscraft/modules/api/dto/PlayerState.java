@@ -13,18 +13,18 @@ public record PlayerState(String playerId, String playerName, boolean isInvisibl
         List<String> effects, int level) {
 
     public static PlayerState snapshot(Player player) {
-        List<String> effects = new ArrayList<>();
+        List<String> effects = null;
         if (player.isFrozen()) {
-            effects.add("freezing");
+            effects = addEffect(effects, "freezing");
         }
         if (player.hasPotionEffect(PotionEffectType.WITHER)) {
-            effects.add("wither");
+            effects = addEffect(effects, "wither");
         }
         if (player.hasPotionEffect(PotionEffectType.POISON)) {
-            effects.add("poison");
+            effects = addEffect(effects, "poison");
         }
         if (player.getFireTicks() > 0) {
-            effects.add("burning");
+            effects = addEffect(effects, "burning");
         }
         var maximum = player.getAttribute(Attribute.MAX_HEALTH);
         var helmet = player.getInventory().getHelmet();
@@ -32,7 +32,13 @@ public record PlayerState(String playerId, String playerName, boolean isInvisibl
                 player.isInvisible() || player.hasPotionEffect(PotionEffectType.INVISIBILITY),
                 helmet != null && helmet.getType() == Material.CARVED_PUMPKIN,
                 player.getHealth(), maximum == null ? 20.0 : maximum.getValue(),
-                player.getAbsorptionAmount(), List.copyOf(effects), player.getLevel());
+                player.getAbsorptionAmount(), effects == null ? List.of() : List.copyOf(effects), player.getLevel());
+    }
+
+    private static List<String> addEffect(List<String> effects, String name) {
+        List<String> target = effects == null ? new ArrayList<>(4) : effects;
+        target.add(name);
+        return target;
     }
 
     public String fireState() {

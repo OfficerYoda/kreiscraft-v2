@@ -6,10 +6,13 @@ import de.kreiscraft.modules.api.stats.ActivityEvent;
 import de.kreiscraft.modules.api.stats.StatsService;
 import java.time.Duration;
 import java.time.Instant;
+import java.util.ArrayList;
+import java.util.Collection;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
+import java.util.function.BooleanSupplier;
 import java.util.function.Consumer;
 import java.util.function.Predicate;
 import org.bukkit.Material;
@@ -40,7 +43,9 @@ public final class SceneEvents implements Listener {
     private final Scheduler scheduler;
     private final Map<UUID, PlayerState> states = new HashMap<>();
     private volatile Predicate<UUID> eligible = id -> true;
-    private Consumer<Message> sink;
+    private volatile Consumer<Message> sink;
+    private volatile BooleanSupplier subscribers = () -> false;
+    private boolean statesSynced;
     private Scheduler.Task stateTask;
     private Scheduler.Task snapshotTask;
     private int generation;
@@ -51,19 +56,31 @@ public final class SceneEvents implements Listener {
     }
 
     public void start(Consumer<Message> consumer) {
+        start(consumer, () -> true);
+    }
+
+    public void start(Consumer<Message> consumer, BooleanSupplier hasSubscribers) {
         stop();
         sink = consumer;
-        server.getOnlinePlayers().forEach(p -> states.put(p.getUniqueId(), PlayerState.snapshot(p)));
+        subscribers = hasSubscribers;
+        if (hasSubscribers.getAsBoolean()) {
+            syncStates();
+        }
         // ponytail: O(online players) each tick catches plugin-driven state changes too;
-        // use dirty-player tracking only if profiling shows this scan matters.
+        // skipped completely while no subscribers are connected.
         stateTask = scheduler.runRepeating(Duration.ofMillis(50), Duration.ofMillis(50), this::refresh);
-        snapshotTask = scheduler.runRepeating(Duration.ofSeconds(30), Duration.ofSeconds(30),
-                () -> sink.accept(snapshot()));
+        snapshotTask = scheduler.runRepeating(Duration.ofSeconds(30), Duration.ofSeconds(30), () -> {
+            if (isActive()) {
+                sink.accept(snapshot());
+            }
+        });
     }
 
     public void stop() {
         generation++;
         sink = null;
+        subscribers = () -> false;
+        statesSynced = false;
         if (stateTask != null) {
             stateTask.cancel();
         }
@@ -73,13 +90,29 @@ public final class SceneEvents implements Listener {
         states.clear();
     }
 
+    private boolean isActive() {
+        return sink != null && subscribers.getAsBoolean();
+    }
+
+    private void syncStates() {
+        states.clear();
+        for (Player p : server.getOnlinePlayers()) {
+            states.put(p.getUniqueId(), PlayerState.snapshot(p));
+        }
+        statesSynced = true;
+    }
+
     /**
      * Streams every stored activity event as an {@code activity} message. The listener is called on
      * the stats writer thread; delivery hops onto the main thread like the other scene messages.
      */
     public void followActivity(StatsService stats, Scheduler mainThread) {
         eligible = stats::isEligible;
-        stats.addEventListener(event -> mainThread.runOnMain(() -> activity(event)));
+        stats.addEventListener(event -> {
+            if (isActive()) {
+                mainThread.runOnMain(() -> activity(event));
+            }
+        });
     }
 
     /**
@@ -87,7 +120,7 @@ public final class SceneEvents implements Listener {
      * longer eligible for stats (hidden, excluded or banned), which can change after the insert.
      */
     void activity(ActivityEvent event) {
-        if (sink == null || !eligible.test(UUID.fromString(event.playerId())) || vanished(event.playerId())
+        if (!isActive() || !eligible.test(UUID.fromString(event.playerId())) || vanished(event.playerId())
                 || event.victim() != null && (!eligible.test(UUID.fromString(event.victim().playerId()))
                         || vanished(event.victim().playerId()))) {
             return;
@@ -103,12 +136,40 @@ public final class SceneEvents implements Listener {
     public Message snapshot() {
         long time = server.getWorlds().stream().filter(w -> w.getEnvironment() == World.Environment.NORMAL)
                 .findFirst().map(World::getTime).orElse(0L);
-        List<PlayerState> players = server.getOnlinePlayers().stream().map(PlayerState::snapshot).toList();
-        return message("scene_snapshot", Map.of("overworldTimeTicks", time, "players", players));
+        Collection<? extends Player> online = server.getOnlinePlayers();
+        List<PlayerState> players = new ArrayList<>(online.size());
+        boolean resync = sink != null && !statesSynced;
+        if (resync) {
+            states.clear();
+        }
+        for (Player p : online) {
+            PlayerState state = PlayerState.snapshot(p);
+            players.add(state);
+            if (resync) {
+                states.put(p.getUniqueId(), state);
+            }
+        }
+        if (resync) {
+            statesSynced = true;
+        }
+        return message("scene_snapshot", Map.of("overworldTimeTicks", time, "players", List.copyOf(players)));
     }
 
     private void refresh() {
-        server.getOnlinePlayers().forEach(this::update);
+        if (!isActive()) {
+            if (statesSynced) {
+                states.clear();
+                statesSynced = false;
+            }
+            return;
+        }
+        if (!statesSynced) {
+            syncStates();
+            return;
+        }
+        for (Player player : server.getOnlinePlayers()) {
+            update(player);
+        }
     }
 
     private PlayerState update(Player player) {
@@ -131,7 +192,7 @@ public final class SceneEvents implements Listener {
 
     @EventHandler(priority = EventPriority.MONITOR)
     public void onJoin(PlayerJoinEvent event) {
-        if (sink == null) {
+        if (!isActive()) {
             return;
         }
         PlayerState player = PlayerState.snapshot(event.getPlayer());
@@ -143,6 +204,9 @@ public final class SceneEvents implements Listener {
 
     @EventHandler(priority = EventPriority.MONITOR)
     public void onQuit(PlayerQuitEvent event) {
+        if (!isActive()) {
+            return;
+        }
         PlayerState player = states.remove(event.getPlayer().getUniqueId());
         if (player != null && !PlayerState.snapshot(event.getPlayer()).isInvisible()) {
             emit("player_left", ref(player));
@@ -254,10 +318,10 @@ public final class SceneEvents implements Listener {
     }
 
     private void afterOutcome(Runnable action) {
-        if (sink != null) {
+        if (isActive()) {
             int scheduledGeneration = generation;
             scheduler.runLater(Duration.ofMillis(50), () -> {
-                if (sink != null && generation == scheduledGeneration) {
+                if (isActive() && generation == scheduledGeneration) {
                     action.run();
                 }
             });
@@ -265,7 +329,7 @@ public final class SceneEvents implements Listener {
     }
 
     private void emit(String type, Object data) {
-        if (sink != null) {
+        if (isActive()) {
             sink.accept(message(type, data));
         }
     }

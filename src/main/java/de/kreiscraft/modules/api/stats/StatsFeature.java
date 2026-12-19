@@ -87,7 +87,7 @@ public final class StatsFeature {
         feature.recorder = new EventRecorder(feature.service::eventOccurred, clock);
         events.register(feature.recorder);
         feature.refresher = new StatsRefresher(scheduler, server, feature.collector, feature.service, config,
-                logger);
+                logger, clock);
         feature.refresher.start();
         return feature;
     }

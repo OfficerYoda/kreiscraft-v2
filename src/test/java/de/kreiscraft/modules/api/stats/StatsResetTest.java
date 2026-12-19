@@ -90,7 +90,7 @@ class StatsResetTest {
         service.initialize(Set.of(ONLINE_ID));
         StatsConfig config = new StatsConfig(true, 100_000, batchSize, 24, null, null);
         collector = new StatsCollector(service, CLOCK, config, server);
-        refresher = new StatsRefresher(scheduler, server, collector, service, config, Logger.getLogger("test"));
+        refresher = new StatsRefresher(scheduler, server, collector, service, config, Logger.getLogger("test"), CLOCK);
         refresher.start();
         tick(1);
         settle();

@@ -9,6 +9,7 @@ import java.sql.SQLException;
 import java.sql.Statement;
 import java.time.Instant;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.List;
 import java.util.Set;
 import java.util.UUID;
@@ -87,10 +88,17 @@ public final class EventLog {
         List<Object> args = new ArrayList<>();
         StringBuilder sql = new StringBuilder(SELECT).append("WHERE COALESCE(s.hidden, 0) = 0 "
                 + "AND COALESCE(v.hidden, 0) = 0 ");
-        for (UUID uuid : ineligible.get()) {
-            sql.append("AND e.player_uuid <> ? AND (e.victim_uuid IS NULL OR e.victim_uuid <> ?) ");
-            args.add(uuid.toString());
-            args.add(uuid.toString());
+        Set<UUID> excluded = ineligible.get();
+        if (!excluded.isEmpty()) {
+            List<String> ids = new ArrayList<>(excluded.size());
+            for (UUID uuid : excluded) {
+                ids.add(uuid.toString());
+            }
+            String placeholders = String.join(", ", Collections.nCopies(ids.size(), "?"));
+            sql.append("AND e.player_uuid NOT IN (").append(placeholders).append(") ");
+            args.addAll(ids);
+            sql.append("AND (e.victim_uuid IS NULL OR e.victim_uuid NOT IN (").append(placeholders).append(")) ");
+            args.addAll(ids);
         }
         if (query.type() != null) {
             sql.append("AND e.type = ? ");

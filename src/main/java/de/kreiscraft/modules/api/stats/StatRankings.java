@@ -1,7 +1,6 @@
 package de.kreiscraft.modules.api.stats;
 
-import java.util.ArrayList;
-import java.util.Comparator;
+import java.util.Arrays;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Locale;
@@ -14,10 +13,6 @@ import java.util.UUID;
  * 4). Zero values are ranked too, so every player has a rank for every key.
  */
 public final class StatRankings {
-
-    private static final Comparator<StoredPlayer> BY_NAME = Comparator
-            .comparing((StoredPlayer p) -> p.name().toLowerCase(Locale.ROOT)).thenComparing(StoredPlayer::name)
-            .thenComparing(StoredPlayer::uuid);
 
     private final int playerCount;
     private final Map<String, List<StoredPlayer>> orders;
@@ -32,23 +27,76 @@ public final class StatRankings {
 
     /** Ranks {@code eligible} players. Hidden and excluded players must already be removed. */
     public static StatRankings of(List<StoredPlayer> eligible) {
-        Map<String, List<StoredPlayer>> orders = new HashMap<>();
-        Map<String, Map<UUID, Integer>> ranks = new HashMap<>();
+        return ofSorted(sortByName(eligible));
+    }
+
+    /** Ranks players already sorted by {@link StatsSnapshot#BY_NAME}. */
+    static StatRankings ofSorted(List<StoredPlayer> sortedByName) {
+        int n = sortedByName.size();
+        StoredPlayer[] byName = sortedByName.toArray(StoredPlayer[]::new);
+        int keyCount = StatKeys.ALL.size();
+        Map<String, List<StoredPlayer>> orders = HashMap.newHashMap(keyCount);
+        Map<String, Map<UUID, Integer>> ranks = HashMap.newHashMap(keyCount);
+        double[] values = new double[n];
+        Integer[] idx = new Integer[n];
         for (String key : StatKeys.ALL) {
-            List<StoredPlayer> order = new ArrayList<>(eligible);
-            order.sort(Comparator.comparingDouble((StoredPlayer p) -> p.stat(key)).reversed().thenComparing(BY_NAME));
-            Map<UUID, Integer> rankOf = new HashMap<>();
-            int rank = 0;
-            for (int i = 0; i < order.size(); i++) {
-                if (i == 0 || order.get(i).stat(key) != order.get(i - 1).stat(key)) {
-                    rank = i + 1;
-                }
-                rankOf.put(order.get(i).uuid(), rank);
+            for (int i = 0; i < n; i++) {
+                values[i] = byName[i].stat(key);
+                idx[i] = i;
             }
-            orders.put(key, List.copyOf(order));
+            Arrays.sort(idx, (a, b) -> {
+                int cmp = Double.compare(values[b], values[a]);
+                return cmp != 0 ? cmp : Integer.compare(a, b);
+            });
+            StoredPlayer[] order = new StoredPlayer[n];
+            Map<UUID, Integer> rankOf = HashMap.newHashMap(n);
+            int rank = 0;
+            double prev = 0;
+            for (int i = 0; i < n; i++) {
+                int p = idx[i];
+                double v = values[p];
+                if (i == 0 || v != prev) {
+                    rank = i + 1;
+                    prev = v;
+                }
+                order[i] = byName[p];
+                rankOf.put(byName[p].uuid(), rank);
+            }
+            orders.put(key, List.of(order));
             ranks.put(key, Map.copyOf(rankOf));
         }
-        return new StatRankings(eligible.size(), Map.copyOf(orders), Map.copyOf(ranks));
+        return new StatRankings(n, Map.copyOf(orders), Map.copyOf(ranks));
+    }
+
+    /** Sorts players by {@link StatsSnapshot#BY_NAME}, precomputing lowercase names once. */
+    static List<StoredPlayer> sortByName(List<StoredPlayer> players) {
+        int n = players.size();
+        if (n <= 1) {
+            return List.copyOf(players);
+        }
+        StoredPlayer[] arr = players.toArray(StoredPlayer[]::new);
+        String[] lowerNames = new String[n];
+        Integer[] idx = new Integer[n];
+        for (int i = 0; i < n; i++) {
+            lowerNames[i] = arr[i].name().toLowerCase(Locale.ROOT);
+            idx[i] = i;
+        }
+        Arrays.sort(idx, (a, b) -> {
+            int cmp = lowerNames[a].compareTo(lowerNames[b]);
+            if (cmp != 0) {
+                return cmp;
+            }
+            cmp = arr[a].name().compareTo(arr[b].name());
+            if (cmp != 0) {
+                return cmp;
+            }
+            return arr[a].uuid().compareTo(arr[b].uuid());
+        });
+        StoredPlayer[] sorted = new StoredPlayer[n];
+        for (int i = 0; i < n; i++) {
+            sorted[i] = arr[idx[i]];
+        }
+        return List.of(sorted);
     }
 
     /** Number of ranked players. */

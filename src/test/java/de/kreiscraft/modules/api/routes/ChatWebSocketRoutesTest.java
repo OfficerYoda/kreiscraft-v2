@@ -8,6 +8,7 @@ import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.atLeastOnce;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.spy;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
@@ -395,5 +396,48 @@ class ChatWebSocketRoutesTest {
         // Executor shutdown is called once more (it's safe); unsubscribe must NOT be called again
         verify(mockExecutor, times(2)).shutdown();
         verify(mockSub, times(1)).unsubscribe();
+    }
+
+    @Test
+    void broadcastAndHeartbeatSerializeOnceAcrossMultipleClients() throws Exception {
+        ObjectMapper spyMapper = spy(new ObjectMapper());
+        ScheduledExecutorService mockExecutor = mock(ScheduledExecutorService.class);
+        ChatBridge bridge = new ChatBridge();
+        ChatWebSocketRoutes routes = new ChatWebSocketRoutes(
+                defaultConfig(),
+                bridge,
+                mock(MessageService.class),
+                new MockScheduler(),
+                spyMapper,
+                mock(Logger.class),
+                mockExecutor);
+        routes.register(mock(Javalin.class));
+
+        ArgumentCaptor<Runnable> pingTask = ArgumentCaptor.forClass(Runnable.class);
+        verify(mockExecutor)
+                .scheduleAtFixedRate(pingTask.capture(), eq(20_000L), eq(20_000L), eq(TimeUnit.MILLISECONDS));
+
+        WsContext c1 = mockCtxWithSession(true);
+        WsContext c2 = mockCtxWithSession(true);
+        WsContext c3 = mockCtxWithSession(true);
+        routes.handleConnect(c1);
+        routes.handleConnect(c2);
+        routes.handleConnect(c3);
+        org.mockito.Mockito.clearInvocations(spyMapper);
+
+        bridge.publish(new ChatBridgeEvent(ChatSource.PLAYER, UUID.randomUUID(), "Alice", "#ffffff",
+                Component.text("hi"), "hi", Instant.now()));
+        verify(spyMapper, times(1)).writeValueAsString(any());
+        verify(c1, times(2)).send(anyString());
+        verify(c2, times(2)).send(anyString());
+        verify(c3, times(2)).send(anyString());
+
+        org.mockito.Mockito.clearInvocations(spyMapper);
+        pingTask.getValue().run();
+        pingTask.getValue().run();
+        verify(spyMapper, times(1)).writeValueAsString(any());
+        verify(c1, times(4)).send(anyString());
+        verify(c2, times(4)).send(anyString());
+        verify(c3, times(4)).send(anyString());
     }
 }

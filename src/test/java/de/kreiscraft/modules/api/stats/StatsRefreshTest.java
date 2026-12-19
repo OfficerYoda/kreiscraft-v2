@@ -29,6 +29,7 @@ import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
+import org.mockbukkit.mockbukkit.MockBukkit;
 
 class StatsRefreshTest {
 
@@ -44,6 +45,7 @@ class StatsRefreshTest {
 
     @BeforeEach
     void setUp() {
+        MockBukkit.mock();
         server = mock(Server.class);
         when(server.getOnlinePlayers()).thenReturn(List.of());
         when(server.getOfflinePlayers()).thenReturn(new OfflinePlayer[0]);
@@ -55,6 +57,7 @@ class StatsRefreshTest {
         if (feature != null) {
             feature.stop();
         }
+        MockBukkit.unmock();
     }
 
     private StatsFeature start(int refreshSeconds, int batchSize, int sweepHours) {
@@ -299,5 +302,59 @@ class StatsRefreshTest {
         scheduler.advance(Duration.ofHours(3));
 
         assertThat(reads(players)).isZero();
+    }
+
+    @Test
+    void onlineRefreshSpreadsLargeRostersAcrossTicks() throws Exception {
+        List<Player> players = new ArrayList<>();
+        for (int i = 1; i <= 7; i++) {
+            players.add(online(i, "Online%02d".formatted(i), 20 * i, 0));
+        }
+        doReturn(players).when(server).getOnlinePlayers();
+        doReturn(new OfflinePlayer[0]).when(server).getOfflinePlayers();
+        start(30, 3, 24);
+        tick(1);
+        settle();
+        for (Player player : players) {
+            clearInvocations(player);
+        }
+
+        // Trigger the 30s online refresh: first batch of 3 runs immediately.
+        pass(Duration.ofSeconds(30).minus(TICK).minus(StatsService.DEFAULT_REBUILD_DELAY));
+        assertThat(reads(players.toArray(OfflinePlayer[]::new))).isEqualTo(3);
+
+        // Next tick reads 3 more (6 total).
+        tick(1);
+        assertThat(reads(players.toArray(OfflinePlayer[]::new))).isEqualTo(6);
+
+        // Final tick reads the 7th player and cancels the task.
+        tick(1);
+        assertThat(reads(players.toArray(OfflinePlayer[]::new))).isEqualTo(7);
+
+        tick(1);
+        assertThat(reads(players.toArray(OfflinePlayer[]::new))).isEqualTo(7);
+    }
+
+    @Test
+    void slowReadsStopAtThePerTickTimeBudget() throws Exception {
+        MutableClock clock = new MutableClock(NOW);
+        OfflinePlayer[] players = roster(4);
+        for (OfflinePlayer player : players) {
+            when(player.getStatistic(Statistic.PLAY_ONE_MINUTE)).thenAnswer(inv -> {
+                clock.advance(Duration.ofMillis(3));
+                return 20;
+            });
+        }
+        doReturn(players).when(server).getOfflinePlayers();
+        feature = StatsFeature.start(new StatsConfig(true, 60, 5, 24, null, null), dir,
+                server, scheduler, mock(EventBus.class), Logger.getLogger("test"), clock);
+
+        // Even with batchSize=5, each 3ms read exhausts the 2ms budget after 1 player.
+        tick(1);
+        assertThat(reads(players)).isEqualTo(1);
+        tick(1);
+        assertThat(reads(players)).isEqualTo(2);
+        tick(2);
+        assertThat(reads(players)).isEqualTo(4);
     }
 }

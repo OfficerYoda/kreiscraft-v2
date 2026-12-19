@@ -1,6 +1,10 @@
 package de.kreiscraft.modules.api.stats;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.spy;
+import static org.mockito.Mockito.times;
+import static org.mockito.Mockito.verify;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
@@ -14,6 +18,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
+import java.util.concurrent.atomic.AtomicInteger;
 import org.junit.jupiter.api.Test;
 
 class StatsOverviewRoutesTest {
@@ -188,6 +193,29 @@ class StatsOverviewRoutesTest {
                     assertThat(entry.get("value").asDouble()).isEqualTo(profile.get("stats").get(key).asDouble());
                 }
             }
+        });
+    }
+
+    @Test
+    void overviewJsonIsCachedPerSnapshotAndOnlineCount() throws Exception {
+        ObjectMapper mapper = spy(new ObjectMapper());
+        var holder = holderOf(List.of(player(1, "Alice", Map.of(StatKeys.DEATHS, 4.0))), Set.of());
+        AtomicInteger online = new AtomicInteger(2);
+        Javalin app = Javalin.create(cfg -> cfg.jsonMapper(new JavalinJackson(mapper, true)));
+        StatsOverviewRoutes.register(app, holder, online::get);
+
+        JavalinTest.test(app, (server, client) -> {
+            String first = client.get("/records/overview").body().string();
+            String second = client.get("/records/overview").body().string();
+            assertThat(second).isEqualTo(first);
+            assertThat(JSON.readTree(first).get("onlinePlayerCount").asInt()).isEqualTo(2);
+            verify(mapper, times(1)).writeValueAsString(any());
+
+            online.set(5);
+            String updated = client.get("/records/overview").body().string();
+            assertThat(client.get("/records/overview").body().string()).isEqualTo(updated);
+            assertThat(JSON.readTree(updated).get("onlinePlayerCount").asInt()).isEqualTo(5);
+            verify(mapper, times(2)).writeValueAsString(any());
         });
     }
 
