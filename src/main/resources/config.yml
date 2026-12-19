@@ -123,6 +123,8 @@ modules:
     offset-y: 0.9
     offset-z: 0.9
     force: true
+  custom-recipes:
+    enabled: true
   dragon-egg:
     enabled: true
     ping-interval: 1m

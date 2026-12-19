@@ -39,6 +39,7 @@ server-config:
     chat-format: "Chat-Format"
     clickthrough: "Click-throgh"
     combat: "Combat"
+    custom-recipes: "Eigene Rezepte"
     dragon-egg: "Drachenei"
     effects: "Effekte"
     firework: "Feuerwerk"

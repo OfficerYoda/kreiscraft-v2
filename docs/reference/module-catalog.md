@@ -19,6 +19,7 @@ Catalog of all 27 Kreiscraft modules: purpose, dependencies, services, and event
 | `clickthrough` | `de.kreiscraft.modules.clickthrough` | stable | none | — | Lets players open containers and Ender Chests through wall signs and filled item frames; toggled through always-available player preferences. |
 | `combat` | `de.kreiscraft.modules.combat` | stable | none | combat | Tags players as in combat on damage; optionally removes elytra while tagged; combat display follows a player preference with a module default. |
 | `effects` | `de.kreiscraft.modules.effects` | stable | none | effects | Lets players report, toggle, and choose a personal particle trail emitted on a configurable schedule (default 5 ticks) independent of movement; state and particle persist as player preferences. |
+| `custom-recipes` | `de.kreiscraft.modules.customrecipes` | stable | none | — | Registers custom crafting recipes; currently one block of quartz crafts into 4 nether quartz. |
 | `dragon-egg` | `de.kreiscraft.modules.dragonegg` | implemented | none | — | Glowing tracking compass, direct-carrier buffs, ender-chest restrictions and configurable offline return. |
 | `firework` | `de.kreiscraft.modules.firework` | stable | none | — | Registers a custom-model-data firework rocket crafting recipe. |
 | `invsee` | `de.kreiscraft.modules.invsee` | stable | none | invsee, enderchest | Allows admins to view (and optionally edit) another player's inventory or ender chest. |
@@ -208,6 +209,18 @@ Tags players in combat when they deal or receive damage, keeping them tagged for
 ### Services published
 
 - `CombatService` — query and manipulate combat tag state for players.
+
+---
+
+## `custom-recipes`
+
+**Package:** `de.kreiscraft.modules.customrecipes`
+**Depends on:** none
+**Default enabled:** true
+
+### Description
+
+Registers Bukkit crafting recipes that extend vanilla. Currently it adds a shapeless recipe turning one block of quartz into 4 nether quartz (key `kreiscraft:quartz_block_to_quartz`). Recipes are unregistered on module disable. No commands, listeners, or services are provided and the module has no configuration besides `enabled`.
 
 ---
 
