@@ -29,6 +29,7 @@ class PlayerPreferencesDataTest {
         data.load();
 
         assertThat(data.get()).isEmpty();
+        assertThat(data.get()).isInstanceOf(java.util.concurrent.ConcurrentMap.class);
     }
 
     @Test

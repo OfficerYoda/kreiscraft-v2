@@ -3,10 +3,10 @@ package de.kreiscraft.shared.preferences;
 import de.kreiscraft.core.config.DataFile;
 import java.io.IOException;
 import java.nio.file.Path;
-import java.util.HashMap;
 import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.logging.Level;
 import java.util.logging.Logger;
 import org.bukkit.Particle;
@@ -34,7 +34,7 @@ public final class PlayerPreferencesData extends DataFile<Map<UUID, PlayerPrefer
 
     @Override
     protected Map<UUID, PlayerPreferences> load(ConfigurationNode node) {
-        Map<UUID, PlayerPreferences> map = new HashMap<>();
+        Map<UUID, PlayerPreferences> map = new ConcurrentHashMap<>();
         for (var entry : node.childrenMap().entrySet()) {
             ConfigurationNode n = entry.getValue();
             UUID id = UUID.fromString(String.valueOf(entry.getKey()));
@@ -81,7 +81,7 @@ public final class PlayerPreferencesData extends DataFile<Map<UUID, PlayerPrefer
 
     @Override
     protected Map<UUID, PlayerPreferences> empty() {
-        return new HashMap<>();
+        return new ConcurrentHashMap<>();
     }
 
     /**

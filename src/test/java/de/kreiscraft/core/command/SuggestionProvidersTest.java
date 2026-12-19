@@ -2,6 +2,8 @@ package de.kreiscraft.core.command;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.times;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import com.mojang.brigadier.context.CommandContext;
@@ -12,6 +14,7 @@ import com.mojang.brigadier.suggestion.SuggestionsBuilder;
 import io.papermc.paper.command.brigadier.CommandSourceStack;
 import java.util.Arrays;
 import java.util.List;
+import java.util.UUID;
 import java.util.concurrent.ExecutionException;
 import net.kyori.adventure.text.Component;
 import org.bukkit.OfflinePlayer;
@@ -129,6 +132,30 @@ class SuggestionProvidersTest {
                         false);
 
         assertThat(suggestions).isEmpty();
+    }
+
+    @Test
+    void onlineAndKnownOfflineProfiles_cachesConfirmedUuidAndSeesNewOfflinePlayers()
+            throws ExecutionException, InterruptedException {
+        Server server = mock(Server.class);
+        when(server.getOnlinePlayers()).thenAnswer(invocation -> List.of());
+
+        OfflinePlayer carol = offline("Carol", true);
+        when(carol.getUniqueId()).thenReturn(UUID.fromString("11111111-1111-1111-1111-111111111111"));
+        OfflinePlayer dave = offline("Dave", true);
+        when(dave.getUniqueId()).thenReturn(UUID.fromString("22222222-2222-2222-2222-222222222222"));
+
+        when(server.getOfflinePlayers()).thenReturn(new OfflinePlayer[] {carol});
+        SuggestionProvider<CommandSourceStack> provider =
+                SuggestionProviders.onlineAndKnownOfflineProfiles(server, PERMISSION);
+
+        assertThat(suggestions(provider, "", true)).containsExactly("Carol");
+
+        when(server.getOfflinePlayers()).thenReturn(new OfflinePlayer[] {carol, dave});
+        assertThat(suggestions(provider, "", true)).containsExactly("Carol", "Dave");
+
+        verify(carol, times(1)).hasPlayedBefore();
+        verify(dave, times(1)).hasPlayedBefore();
     }
 
     // ---------------------------------------------------------------------

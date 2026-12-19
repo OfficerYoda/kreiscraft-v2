@@ -4,6 +4,7 @@ import de.kreiscraft.core.config.serializers.KreiscraftSerializers;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.concurrent.atomic.AtomicLong;
 import java.util.function.Consumer;
 import org.spongepowered.configurate.ConfigurationNode;
 import org.spongepowered.configurate.ConfigurationOptions;
@@ -16,8 +17,11 @@ public abstract class DataFile<T> {
     private final Path file;
     private final String relativePath;
     private final YamlConfigurationLoader loader;
+    private final Object writeLock = new Object();
+    private final AtomicLong snapshotSequence = new AtomicLong();
+    private volatile long lastWrittenSequence = 0L;
     private T state;
-    private boolean dirty;
+    private volatile boolean dirty;
 
     protected DataFile(Path dataFolder, String relativePath) {
         this.relativePath = relativePath;
@@ -66,18 +70,68 @@ public abstract class DataFile<T> {
     }
 
     public final void flushIfDirty() throws IOException {
-        if (!dirty) {
+        if (!dirty && lastWrittenSequence >= snapshotSequence.get()) {
             return;
         }
-        Files.createDirectories(file.getParent());
+        synchronized (writeLock) {
+            if (!dirty && lastWrittenSequence >= snapshotSequence.get()) {
+                return;
+            }
+            dirty = false;
+            try {
+                ConfigurationNode node = serializeState();
+                long sequence = snapshotSequence.incrementAndGet();
+                Files.createDirectories(file.getParent());
+                write(node);
+                lastWrittenSequence = sequence;
+            } catch (IOException | RuntimeException e) {
+                dirty = true;
+                throw e;
+            }
+        }
+    }
+
+    final Snapshot snapshotIfDirty() throws IOException {
+        if (!dirty) {
+            return null;
+        }
+        dirty = false;
+        try {
+            ConfigurationNode node = serializeState();
+            return new Snapshot(node, snapshotSequence.incrementAndGet());
+        } catch (IOException | RuntimeException e) {
+            dirty = true;
+            throw e;
+        }
+    }
+
+    final void writeSnapshot(Snapshot snapshot) throws IOException {
+        synchronized (writeLock) {
+            if (snapshot.sequence() <= lastWrittenSequence) {
+                return;
+            }
+            try {
+                Files.createDirectories(file.getParent());
+                write(snapshot.node());
+                lastWrittenSequence = snapshot.sequence();
+            } catch (IOException | RuntimeException e) {
+                dirty = true;
+                throw e;
+            }
+        }
+    }
+
+    private ConfigurationNode serializeState() throws IOException {
         ConfigurationNode node = loader.createNode();
         try {
             save(state, node);
-            write(node);
+            return node;
         } catch (SerializationException e) {
             throw new IOException("failed to save " + relativePath, e);
         }
-        dirty = false;
+    }
+
+    record Snapshot(ConfigurationNode node, long sequence) {
     }
 
     protected abstract T load(ConfigurationNode node) throws SerializationException;

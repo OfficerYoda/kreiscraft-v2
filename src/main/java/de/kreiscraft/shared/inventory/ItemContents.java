@@ -31,9 +31,18 @@ public final class ItemContents {
         if (predicate.test(item)) {
             return true;
         }
+        if (!item.hasItemMeta()) {
+            return false;
+        }
+        Material type = item.getType();
+        if (!type.isBlock() && !type.name().endsWith("BUNDLE")) {
+            return false;
+        }
         // ponytail: native BlockStateMeta and BundleMeta only; add adapters when another API container exists.
         var meta = item.getItemMeta();
-        if (meta instanceof BlockStateMeta blockMeta && blockMeta.getBlockState() instanceof InventoryHolder holder) {
+        if (meta instanceof BlockStateMeta blockMeta
+                && blockMeta.hasBlockState()
+                && blockMeta.getBlockState() instanceof InventoryHolder holder) {
             var inventory = holder.getInventory();
             for (int slot = 0; slot < inventory.getSize(); slot++) {
                 ItemStack child = inventory.getItem(slot);

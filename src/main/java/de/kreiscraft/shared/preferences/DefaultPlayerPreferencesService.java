@@ -54,7 +54,8 @@ public final class DefaultPlayerPreferencesService implements PlayerPreferencesS
     }
 
     private void update(UUID playerId, UnaryOperator<PlayerPreferences> mutator) {
-        data.update(map -> map.put(
-                playerId, mutator.apply(map.getOrDefault(playerId, PlayerPreferences.empty()))));
+        data.update(map -> map.compute(
+                playerId,
+                (id, current) -> mutator.apply(current != null ? current : PlayerPreferences.empty())));
     }
 }

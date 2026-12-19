@@ -38,7 +38,7 @@ class DefaultPlayerPreferencesServiceTest {
 
     @Test
     void unknownPlayer_returnsEmptySnapshot() {
-        assertThat(service.preferences(UUID.randomUUID())).isEqualTo(PlayerPreferences.empty());
+        assertThat(service.preferences(UUID.randomUUID())).isSameAs(PlayerPreferences.empty());
     }
 
     @Test
