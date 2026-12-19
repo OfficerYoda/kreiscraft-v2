@@ -15,9 +15,10 @@ import org.spongepowered.configurate.serialize.SerializationException;
  * Default implementation of {@link SpawnService}.
  *
  * <p>The spawn location is operator-owned Server Configuration, so it is read from and written to
- * {@code config.yml} through {@link ConfigService}. The location is read live on every call rather
- * than cached, so a successful command edit and a {@code /kreiscraft reload} are observed
- * immediately.
+ * {@code config.yml} through {@link ConfigService}. The parsed {@link Location} is cached per
+ * {@link ConfigService#root()} snapshot so command edits, GUI edits, and {@code /kreiscraft reload}
+ * (each of which swaps the root node) are observed immediately without re-deserializing on hot
+ * paths.
  *
  * <p>The single Spawn Radius lives in the spawn module configuration, read live through the
  * supplied {@link Supplier} so both the Spawn Access Zone and the Glide Zone (both horizontal XZ) track
@@ -28,8 +29,12 @@ public final class DefaultSpawnService implements SpawnService {
     private static final String MODULE = "spawn";
     private static final String LOCATION = "location";
 
+    private record CachedSpawn(ConfigurationNode root, Location location) {
+    }
+
     private final ConfigService config;
     private final Supplier<SpawnConfig> moduleConfig;
+    private volatile CachedSpawn cached;
 
     public DefaultSpawnService(ConfigService config, Supplier<SpawnConfig> moduleConfig) {
         this.config = config;
@@ -38,20 +43,14 @@ public final class DefaultSpawnService implements SpawnService {
 
     @Override
     public Optional<Location> spawnLocation() {
-        ConfigurationNode node = config.module(MODULE).node(LOCATION);
-        if (node.virtual() || node.isNull()) {
-            return Optional.empty();
-        }
-        try {
-            return Optional.ofNullable(node.get(Location.class));
-        } catch (SerializationException e) {
-            throw new IllegalStateException("invalid spawn location in Server Configuration", e);
-        }
+        Location spawn = cachedSpawnLocation();
+        return spawn == null ? Optional.empty() : Optional.of(spawn.clone());
     }
 
     @Override
     public void setSpawn(Location location) {
         config.applyEdit(ServerConfigSchema.spawnLocation(), location);
+        cached = null;
         syncWorldSpawn();
     }
 
@@ -68,13 +67,16 @@ public final class DefaultSpawnService implements SpawnService {
 
     @Override
     public boolean isInSpawnAccessZone(Player player) {
-        Location spawnLoc = spawnInPlayerWorld(player);
+        Location spawnLoc = cachedSpawnLocation();
         if (spawnLoc == null) {
             return false;
         }
-        Location playerLoc = player.getLocation();
-        double dx = spawnLoc.getX() - playerLoc.getX();
-        double dz = spawnLoc.getZ() - playerLoc.getZ();
+        World spawnWorld = spawnLoc.getWorld();
+        if (spawnWorld == null || !spawnWorld.equals(player.getWorld())) {
+            return false;
+        }
+        double dx = spawnLoc.getX() - player.getX();
+        double dz = spawnLoc.getZ() - player.getZ();
         return Math.hypot(dx, dz) <= spawnRadius();
     }
 
@@ -83,22 +85,32 @@ public final class DefaultSpawnService implements SpawnService {
         return isInSpawnAccessZone(player);
     }
 
-    /**
-     * Returns the configured spawn location when it shares the player's world, otherwise
-     * {@code null}. {@code Location#distance} throws when the two locations are in different
-     * worlds, so world equality is checked first.
-     */
-    private Location spawnInPlayerWorld(Player player) {
-        Optional<Location> spawn = spawnLocation();
-        if (spawn.isEmpty()) {
+    private Location cachedSpawnLocation() {
+        ConfigurationNode root = config.root();
+        if (root == null) {
+            // Test stubs that only mock config.module("spawn") leave root() null.
+            return readSpawnLocation(config.module(MODULE).node(LOCATION));
+        }
+        CachedSpawn snapshot = cached;
+        if (snapshot != null && snapshot.root() == root) {
+            return snapshot.location();
+        }
+        Location loaded = readSpawnLocation(root.node("modules", MODULE, LOCATION));
+        if (loaded == null || loaded.getWorld() != null) {
+            cached = new CachedSpawn(root, loaded);
+        }
+        return loaded;
+    }
+
+    private static Location readSpawnLocation(ConfigurationNode node) {
+        if (node.virtual() || node.isNull()) {
             return null;
         }
-        Location spawnLoc = spawn.get();
-        Location playerLoc = player.getLocation();
-        if (spawnLoc.getWorld() == null || !spawnLoc.getWorld().equals(playerLoc.getWorld())) {
-            return null;
+        try {
+            return node.get(Location.class);
+        } catch (SerializationException e) {
+            throw new IllegalStateException("invalid spawn location in Server Configuration", e);
         }
-        return spawnLoc;
     }
 
     /** The configured Spawn Radius. */

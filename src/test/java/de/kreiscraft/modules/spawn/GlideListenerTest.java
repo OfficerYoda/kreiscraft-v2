@@ -1,7 +1,9 @@
 package de.kreiscraft.modules.spawn;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.ArgumentMatchers.anyBoolean;
 import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.Mockito.doReturn;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
@@ -13,11 +15,14 @@ import de.kreiscraft.testsupport.MockScheduler;
 import java.io.IOException;
 import java.nio.file.Path;
 import java.time.Duration;
+import java.util.List;
 import net.kyori.adventure.text.Component;
 import org.bukkit.GameMode;
 import org.bukkit.Location;
 import org.bukkit.Material;
+import org.bukkit.Server;
 import org.bukkit.World;
+import org.bukkit.entity.Player;
 import org.bukkit.event.entity.EntityDamageEvent;
 import org.bukkit.event.entity.EntityToggleGlideEvent;
 import org.bukkit.event.player.PlayerSwapHandItemsEvent;
@@ -618,5 +623,45 @@ class GlideListenerTest {
         PlayerToggleFlightEvent toggle2 = new PlayerToggleFlightEvent(player2, true);
         server.getPluginManager().callEvent(toggle2);
         assertThat(listener.isBoostEligible(player2.getUniqueId())).isTrue();
+    }
+
+    @Test
+    void tickTask_skipsRedundantSetAllowFlight_whenStateAlreadyMatches() {
+        Server mockServer = mock(Server.class);
+        Player inside = mock(Player.class);
+        when(inside.getGameMode()).thenReturn(GameMode.SURVIVAL);
+        when(inside.getWorld()).thenReturn(world);
+        when(inside.getX()).thenReturn(5.0);
+        when(inside.getZ()).thenReturn(5.0);
+        when(inside.getAllowFlight()).thenReturn(true);
+
+        Player outside = mock(Player.class);
+        when(outside.getGameMode()).thenReturn(GameMode.SURVIVAL);
+        when(outside.getWorld()).thenReturn(world);
+        when(outside.getX()).thenReturn(200.0);
+        when(outside.getZ()).thenReturn(200.0);
+        when(outside.getAllowFlight()).thenReturn(false);
+
+        doReturn(List.of(inside, outside)).when(mockServer).getOnlinePlayers();
+
+        MockScheduler localScheduler = new MockScheduler();
+        GlideListener localListener =
+                new GlideListener(service, messages, () -> config, localScheduler, mockServer);
+        try {
+            localScheduler.advance(Duration.ofMillis(250));
+            localScheduler.advance(Duration.ofMillis(250));
+
+            verify(inside, never()).setAllowFlight(anyBoolean());
+            verify(outside, never()).setAllowFlight(anyBoolean());
+
+            when(inside.getAllowFlight()).thenReturn(false);
+            when(outside.getAllowFlight()).thenReturn(true);
+            localScheduler.advance(Duration.ofMillis(250));
+
+            verify(inside).setAllowFlight(true);
+            verify(outside).setAllowFlight(false);
+        } finally {
+            localListener.shutdown();
+        }
     }
 }

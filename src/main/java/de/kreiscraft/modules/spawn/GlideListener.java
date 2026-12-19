@@ -4,6 +4,7 @@ import de.kreiscraft.core.event.PriorityListener;
 import de.kreiscraft.core.message.MessageService;
 import de.kreiscraft.core.scheduler.Scheduler;
 import java.time.Duration;
+import java.util.Collection;
 import java.util.HashSet;
 import java.util.Set;
 import java.util.UUID;
@@ -68,17 +69,26 @@ public final class GlideListener implements PriorityListener {
     // ── repeating task ───────────────────────────────────────────────────────
 
     private void updateFlightPermissions() {
+        Collection<? extends Player> players = server.getOnlinePlayers();
+        if (players.isEmpty()) {
+            return;
+        }
         boolean enabled = configSupply.get().glide().enabled();
-        for (Player player : server.getOnlinePlayers()) {
+        for (Player player : players) {
             if (player.getGameMode() != GameMode.SURVIVAL) {
                 // Creative/adventure players manage their own flight state.
                 continue;
             }
             if (enabled && service.isInGlideZone(player)) {
-                player.setAllowFlight(true);
+                if (!player.getAllowFlight()) {
+                    player.setAllowFlight(true);
+                }
             } else {
-                player.setAllowFlight(false);
-                if (!enabled || !player.isGliding()) {
+                if (player.getAllowFlight()) {
+                    player.setAllowFlight(false);
+                }
+                if ((!flying.isEmpty() || !boostEligible.isEmpty())
+                        && (!enabled || !player.isGliding())) {
                     clearPlayerState(player.getUniqueId());
                 }
             }
@@ -94,7 +104,8 @@ public final class GlideListener implements PriorityListener {
 
     @EventHandler(priority = EventPriority.NORMAL)
     public void onToggleFlight(PlayerToggleFlightEvent event) {
-        if (!configSupply.get().glide().enabled()) {
+        SpawnConfig cfg = configSupply.get();
+        if (!cfg.glide().enabled()) {
             return;
         }
         Player player = event.getPlayer();
@@ -111,7 +122,6 @@ public final class GlideListener implements PriorityListener {
             }
             return;
         }
-        SpawnConfig cfg = configSupply.get();
         event.setCancelled(true);
         UUID uuid = player.getUniqueId();
         flying.add(uuid);
@@ -171,7 +181,8 @@ public final class GlideListener implements PriorityListener {
      */
     @EventHandler(priority = EventPriority.NORMAL)
     public void onToggleSneak(PlayerToggleSneakEvent event) {
-        if (!configSupply.get().glide().enabled()) {
+        SpawnConfig cfg = configSupply.get();
+        if (!cfg.glide().enabled()) {
             return;
         }
         if (!event.isSneaking()) {
@@ -181,7 +192,6 @@ public final class GlideListener implements PriorityListener {
         if (!player.isGliding()) {
             return;
         }
-        SpawnConfig cfg = configSupply.get();
         SpawnConfig.GlideBoostConfig boostCfg = cfg.glideBoost();
         if (!boostCfg.enabled()) {
             return;
