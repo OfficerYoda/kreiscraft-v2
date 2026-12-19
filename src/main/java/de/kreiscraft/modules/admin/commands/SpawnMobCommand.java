@@ -8,6 +8,8 @@ import de.kreiscraft.core.command.SuggestionProviders;
 import de.kreiscraft.core.message.MessageService;
 import io.papermc.paper.command.brigadier.CommandSourceStack;
 import io.papermc.paper.command.brigadier.Commands;
+import org.bukkit.Location;
+import org.bukkit.World;
 import org.bukkit.entity.EntityType;
 import org.bukkit.entity.Player;
 
@@ -23,58 +25,43 @@ public final class SpawnMobCommand {
                                         .hasPermission("kreiscraft.admin.spawnmob"))
                 .then(Commands.argument("entityType", StringArgumentType.word())
                         .suggests(SuggestionProviders.entityTypes("kreiscraft.admin.spawnmob"))
-                        .executes(ctx -> {
-                            Player player = (Player) ctx.getSource().getSender();
-                            String typeName = StringArgumentType.getString(ctx, "entityType");
-                            EntityType type = resolveEntityType(typeName);
-                            if (type == null) {
-                                messages.send(
-                                        player,
-                                        "admin.usage",
-                                        "usage",
-                                        "/spawnmob <entityType> [count]");
-                                return Command.SINGLE_SUCCESS;
-                            }
-                            player.getLocation().getWorld().spawnEntity(player.getLocation(), type);
-                            messages.send(
-                                    player,
-                                    "admin.spawnmob-spawned",
-                                    "count",
-                                    1,
-                                    "entity",
-                                    type.name().toLowerCase());
-                            return Command.SINGLE_SUCCESS;
-                        })
+                        .executes(ctx -> spawn(
+                                messages,
+                                (Player) ctx.getSource().getSender(),
+                                StringArgumentType.getString(ctx, "entityType"),
+                                1))
                         .then(Commands.argument("count", IntegerArgumentType.integer(1, 1024))
-                                .executes(ctx -> {
-                                    Player player = (Player) ctx.getSource().getSender();
-                                    String typeName =
-                                            StringArgumentType.getString(ctx, "entityType");
-                                    int count = IntegerArgumentType.getInteger(ctx, "count");
-                                    EntityType type = resolveEntityType(typeName);
-                                    if (type == null) {
-                                        messages.send(
-                                                player,
-                                                "admin.usage",
-                                                "usage",
-                                                "/spawnmob <entityType> [count]");
-                                        return Command.SINGLE_SUCCESS;
-                                    }
-                                    for (int i = 0; i < count; i++) {
-                                        player.getLocation()
-                                                .getWorld()
-                                                .spawnEntity(player.getLocation(), type);
-                                    }
-                                    messages.send(
-                                            player,
-                                            "admin.spawnmob-spawned",
-                                            "count",
-                                            count,
-                                            "entity",
-                                            type.name().toLowerCase());
-                                    return Command.SINGLE_SUCCESS;
-                                })))
+                                .executes(ctx -> spawn(
+                                        messages,
+                                        (Player) ctx.getSource().getSender(),
+                                        StringArgumentType.getString(ctx, "entityType"),
+                                        IntegerArgumentType.getInteger(ctx, "count")))))
                 .build();
+    }
+
+    private static int spawn(MessageService messages, Player player, String typeName, int count) {
+        EntityType type = resolveEntityType(typeName);
+        if (type == null) {
+            messages.send(
+                    player,
+                    "admin.usage",
+                    "usage",
+                    "/spawnmob <entityType> [count]");
+            return Command.SINGLE_SUCCESS;
+        }
+        Location loc = player.getLocation();
+        World world = loc.getWorld();
+        for (int i = 0; i < count; i++) {
+            world.spawnEntity(loc, type);
+        }
+        messages.send(
+                player,
+                "admin.spawnmob-spawned",
+                "count",
+                count,
+                "entity",
+                type.name().toLowerCase());
+        return Command.SINGLE_SUCCESS;
     }
 
     private static EntityType resolveEntityType(String name) {

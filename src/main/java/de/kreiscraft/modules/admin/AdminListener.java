@@ -8,6 +8,9 @@ import org.bukkit.event.player.PlayerCommandPreprocessEvent;
 
 public final class AdminListener implements PriorityListener {
 
+    private static final String SEED_COMMAND = "/seed";
+    private static final String MINECRAFT_SEED_COMMAND = "/minecraft:seed";
+
     private final MessageService messages;
 
     public AdminListener(MessageService messages) {
@@ -16,11 +19,21 @@ public final class AdminListener implements PriorityListener {
 
     @EventHandler(priority = EventPriority.LOWEST)
     public void onCommand(PlayerCommandPreprocessEvent event) {
-        String command = event.getMessage().toLowerCase().split(" ")[0];
-
-        if ("/seed".equals(command) || "/minecraft:seed".equals(command)) {
+        if (isBlockedSeedCommand(event.getMessage())) {
             event.setCancelled(true);
             messages.send(event.getPlayer(), "admin.seed-blocked");
         }
+    }
+
+    private static boolean isBlockedSeedCommand(String message) {
+        int space = message.indexOf(' ');
+        int length = space < 0 ? message.length() : space;
+        if (length == SEED_COMMAND.length()) {
+            return message.regionMatches(true, 0, SEED_COMMAND, 0, length);
+        }
+        if (length == MINECRAFT_SEED_COMMAND.length()) {
+            return message.regionMatches(true, 0, MINECRAFT_SEED_COMMAND, 0, length);
+        }
+        return false;
     }
 }

@@ -56,13 +56,18 @@ public final class TpsBar implements PriorityListener {
                 || !preferences.preferences(player.getUniqueId()).tpsBarEnabled().orElse(false)) {
             return;
         }
-        Display display = display(player);
-        BossBar bar = BossBar.bossBar(display.title(), display.progress(), display.color(), BossBar.Overlay.NOTCHED_20);
+        ServerSample sample = sampleServer();
+        Component title = renderTitle(player, sample);
+        BossBar bar = BossBar.bossBar(title, sample.progress(), sample.color(), BossBar.Overlay.NOTCHED_20);
         views.put(player.getUniqueId(), new View(player, bar));
         player.showBossBar(bar);
     }
 
     public void tick() {
+        if (views.isEmpty()) {
+            return;
+        }
+        ServerSample sample = null;
         var iterator = views.values().iterator();
         while (iterator.hasNext()) {
             View view = iterator.next();
@@ -70,8 +75,10 @@ public final class TpsBar implements PriorityListener {
                 view.hide();
                 iterator.remove();
             } else {
-                Display display = display(view.player());
-                view.bar().name(display.title()).color(display.color()).progress(display.progress());
+                if (sample == null) {
+                    sample = sampleServer();
+                }
+                updateBar(view, sample);
             }
         }
     }
@@ -94,20 +101,42 @@ public final class TpsBar implements PriorityListener {
         views.clear();
     }
 
-    private Display display(Player player) {
+    private ServerSample sampleServer() {
         TpsBarConfig settings = config.get();
         double tps = Math.min(20.0, server.getTPS()[0]);
         double mspt = server.getAverageTickTime();
-        int ping = player.getPing();
         Health tpsHealth = atLeast(tps, settings.tpsGreenMin(), settings.tpsYellowMin());
         Health msptHealth = atMost(mspt, settings.msptGreenMax(), settings.msptYellowMax());
-        Health pingHealth = atMost(ping, settings.pingGreenMax(), settings.pingYellowMax());
-        Component title = messages.renderFor(player, "admin.tps-bar.title",
-                "tps", tpsHealth.decimal(tps),
-                "mspt", msptHealth.decimal(mspt),
-                "ping", pingHealth.gradient(String.valueOf(ping)));
         double fill = (mspt - settings.msptEmpty()) / (settings.msptFull() - settings.msptEmpty());
-        return new Display(title, msptHealth.barColor, (float) Math.clamp(fill, 0.0, 1.0));
+        return new ServerSample(
+                settings,
+                tpsHealth.decimal(tps),
+                msptHealth.decimal(mspt),
+                msptHealth.barColor,
+                (float) Math.clamp(fill, 0.0, 1.0));
+    }
+
+    private Component renderTitle(Player player, ServerSample sample) {
+        int ping = player.getPing();
+        Health pingHealth = atMost(ping, sample.settings().pingGreenMax(), sample.settings().pingYellowMax());
+        return messages.renderFor(player, "admin.tps-bar.title",
+                "tps", sample.tps(),
+                "mspt", sample.mspt(),
+                "ping", pingHealth.gradient(String.valueOf(ping)));
+    }
+
+    private void updateBar(View view, ServerSample sample) {
+        BossBar bar = view.bar();
+        Component title = renderTitle(view.player(), sample);
+        if (!bar.name().equals(title)) {
+            bar.name(title);
+        }
+        if (bar.color() != sample.color()) {
+            bar.color(sample.color());
+        }
+        if (Float.compare(bar.progress(), sample.progress()) != 0) {
+            bar.progress(sample.progress());
+        }
     }
 
     private static Health atMost(double value, double greenMax, double yellowMax) {
@@ -155,7 +184,8 @@ public final class TpsBar implements PriorityListener {
         }
     }
 
-    private record Display(Component title, BossBar.Color color, float progress) {
+    private record ServerSample(
+            TpsBarConfig settings, Component tps, Component mspt, BossBar.Color color, float progress) {
     }
 
     private record View(Player player, BossBar bar) {

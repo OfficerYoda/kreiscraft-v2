@@ -13,6 +13,9 @@ import java.time.Instant;
 import java.time.ZoneId;
 import java.time.format.DateTimeFormatter;
 import java.time.format.FormatStyle;
+import java.util.Locale;
+import java.util.Map;
+import java.util.concurrent.ConcurrentHashMap;
 import net.kyori.adventure.text.Component;
 import org.bukkit.OfflinePlayer;
 import org.bukkit.Server;
@@ -23,6 +26,8 @@ public final class LastOnlineCommand {
     /** Absolute timestamp rendered in the canonical {@link PlaceholderResolver#zone()}. */
     private static final DateTimeFormatter ABSOLUTE_FMT =
             DateTimeFormatter.ofLocalizedDateTime(FormatStyle.MEDIUM);
+    // ponytail: bounded by active locales x configured zones
+    private static final Map<FormatterKey, DateTimeFormatter> FORMATTERS = new ConcurrentHashMap<>();
 
     private LastOnlineCommand() {}
 
@@ -57,9 +62,7 @@ public final class LastOnlineCommand {
                             ZoneId zone = placeholders.zone();
                             Instant lastSeenInstant = Instant.ofEpochMilli(lastSeen);
                             String when =
-                                    ABSOLUTE_FMT
-                                            .withLocale(messages.localeFor(sender))
-                                            .withZone(zone)
+                                    formatterFor(messages.localeFor(sender), zone)
                                             .format(lastSeenInstant);
                             Relative relative =
                                     relativeSince(lastSeenInstant, placeholders.clock().instant());
@@ -92,6 +95,15 @@ public final class LastOnlineCommand {
             case "days" -> messages.renderFor(sender, "time.relative.days", "count", relative.count());
             default -> Component.empty();
         };
+    }
+
+    private static DateTimeFormatter formatterFor(Locale locale, ZoneId zone) {
+        return FORMATTERS.computeIfAbsent(
+                new FormatterKey(locale, zone),
+                key -> ABSOLUTE_FMT.withLocale(key.locale()).withZone(key.zone()));
+    }
+
+    private record FormatterKey(Locale locale, ZoneId zone) {
     }
 
     /** A relative-duration language key plus the count it renders with. */

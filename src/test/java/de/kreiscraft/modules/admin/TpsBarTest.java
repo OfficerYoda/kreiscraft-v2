@@ -6,6 +6,7 @@ import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.clearInvocations;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
@@ -421,6 +422,51 @@ class TpsBarTest {
         assertThat(bar.color()).isEqualTo(BossBar.Color.YELLOW);
         assertThat(bar.overlay()).isEqualTo(BossBar.Overlay.NOTCHED_20);
         verify(player).showBossBar(bar);
+    }
+
+    @Test
+    void tick_samplesServerMetricsOnceAcrossMultipleViewers() {
+        Player alice = player(10);
+        Player bob = player(20);
+        Player carol = player(30);
+        service.toggle(alice);
+        service.toggle(bob);
+        service.toggle(carol);
+        BossBar aliceBar = shownBar(alice);
+        BossBar bobBar = shownBar(bob);
+        BossBar carolBar = shownBar(carol);
+        when(server.getTPS()).thenReturn(new double[] {19.5});
+        when(server.getAverageTickTime()).thenReturn(25.0);
+        clearInvocations(server);
+
+        service.tick();
+
+        verify(server, times(1)).getTPS();
+        verify(server, times(1)).getAverageTickTime();
+        assertThat(plain(aliceBar)).isEqualTo("19.50 / 25.00 / 10");
+        assertThat(plain(bobBar)).isEqualTo("19.50 / 25.00 / 20");
+        assertThat(plain(carolBar)).isEqualTo("19.50 / 25.00 / 30");
+    }
+
+    @Test
+    void tick_skipsRedundantBarUpdatesWhenMetricsAreUnchanged() {
+        Player player = player(42);
+        service.toggle(player);
+        BossBar bar = shownBar(player);
+        BossBar.Listener listener = mock(BossBar.Listener.class);
+        bar.addListener(listener);
+
+        service.tick();
+
+        verifyNoInteractions(listener);
+
+        when(server.getTPS()).thenReturn(new double[] {18.0});
+        when(server.getAverageTickTime()).thenReturn(45.0);
+        service.tick();
+
+        verify(listener).bossBarNameChanged(eq(bar), any(), any());
+        verify(listener).bossBarColorChanged(bar, BossBar.Color.GREEN, BossBar.Color.YELLOW);
+        verify(listener).bossBarProgressChanged(bar, 12.345f / 50.0f, 45.0f / 50.0f);
     }
 
     private static void assertGradient(List<TextColor> colors, String text, int start, TextColor light,
