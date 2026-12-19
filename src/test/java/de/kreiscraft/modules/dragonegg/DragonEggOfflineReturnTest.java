@@ -496,4 +496,23 @@ class DragonEggOfflineReturnTest {
             verifyNoInteractions(messages, storage);
         }
     }
+
+    @Test
+    void protectionHandlersShortCircuitWithoutResolvingLocationsWhenNoReturnIsPending() {
+        var source = mock(org.bukkit.inventory.Inventory.class);
+        var destination = mock(org.bukkit.inventory.Inventory.class);
+        var move = new org.bukkit.event.inventory.InventoryMoveItemEvent(
+                source, new ItemStack(Material.STONE), destination, true);
+        returns.protectMove(move);
+        assertThat(move.isCancelled()).isFalse();
+        verify(source, never()).getLocation();
+        verify(destination, never()).getLocation();
+
+        var block = mock(org.bukkit.block.Block.class);
+        var explode = new org.bukkit.event.block.BlockExplodeEvent(
+                block, block.getState(), new java.util.ArrayList<>(java.util.List.of(block)), 1.0f,
+                org.bukkit.ExplosionResult.DESTROY);
+        returns.protectBlockExplosion(explode);
+        verify(block, never()).getLocation();
+    }
 }

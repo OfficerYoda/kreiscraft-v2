@@ -95,18 +95,19 @@ public final class DragonEggOfflineReturn implements Listener {
     }
 
     public void join(Player player) throws IOException {
-        if (data.get().returnJournal != null
-                && data.get().returnJournal.carrier.equals(player.getUniqueId().toString())) {
+        var state = data.get();
+        String id = player.getUniqueId().toString();
+        if (state.returnJournal != null && state.returnJournal.carrier.equals(id)) {
             throw new IOException("carrier joined during an unresolved egg return");
         }
         data.flushIfDirty();
-        var notification = data.get().notifications.get(player.getUniqueId().toString());
+        var notification = state.notifications.get(id);
         if (notification != null) {
             messages.send(player, "dragon-egg.offline-return", coordinates(notification));
-            data.update(s -> s.notifications.remove(player.getUniqueId().toString()));
+            data.update(s -> s.notifications.remove(id));
             data.flushIfDirty();
         }
-        if (player.getUniqueId().toString().equals(data.get().offlineCarrier)) {
+        if (id.equals(data.get().offlineCarrier)) {
             clearDeadline();
         }
     }
@@ -115,7 +116,9 @@ public final class DragonEggOfflineReturn implements Listener {
         // A failed flush leaves in-memory changes dirty: persist them before any external effect.
         data.flushIfDirty();
         tracker.refresh();
-        logins.keySet().removeIf(connection -> !connection.isConnected());
+        if (!logins.isEmpty()) {
+            logins.keySet().removeIf(connection -> !connection.isConnected());
+        }
         var s = data.get();
         if (s.returnJournal == null) {
             if (s.offlineDeadline == 0 && s.kind == Custody.PLAYER && offline(UUID.fromString(s.carrier))) {
@@ -416,6 +419,10 @@ public final class DragonEggOfflineReturn implements Listener {
         }
     }
 
+    private boolean hasPendingReturn() {
+        return data.get().returnJournal != null;
+    }
+
     private boolean reserved(Location location) {
         var journal = data.get().returnJournal;
         return journal != null && location != null && journal.destination.equals(
@@ -424,39 +431,44 @@ public final class DragonEggOfflineReturn implements Listener {
 
     @EventHandler(priority = EventPriority.HIGHEST, ignoreCancelled = true)
     public void protectBreak(org.bukkit.event.block.BlockBreakEvent event) {
-        if (reserved(event.getBlock().getLocation())) {
+        if (hasPendingReturn() && reserved(event.getBlock().getLocation())) {
             event.setCancelled(true);
         }
     }
 
     @EventHandler(priority = EventPriority.HIGHEST, ignoreCancelled = true)
     public void protectBurn(org.bukkit.event.block.BlockBurnEvent event) {
-        if (reserved(event.getBlock().getLocation())) {
+        if (hasPendingReturn() && reserved(event.getBlock().getLocation())) {
             event.setCancelled(true);
         }
     }
 
     @EventHandler(priority = EventPriority.HIGHEST, ignoreCancelled = true)
     public void protectOpen(org.bukkit.event.inventory.InventoryOpenEvent event) {
-        if (reserved(event.getInventory().getLocation())) {
+        if (hasPendingReturn() && reserved(event.getInventory().getLocation())) {
             event.setCancelled(true);
         }
     }
 
     @EventHandler(priority = EventPriority.HIGHEST, ignoreCancelled = true)
     public void protectMove(org.bukkit.event.inventory.InventoryMoveItemEvent event) {
-        if (reserved(event.getSource().getLocation()) || reserved(event.getDestination().getLocation())) {
+        if (hasPendingReturn()
+                && (reserved(event.getSource().getLocation()) || reserved(event.getDestination().getLocation()))) {
             event.setCancelled(true);
         }
     }
 
     @EventHandler(priority = EventPriority.HIGHEST, ignoreCancelled = true)
     public void protectEntityExplosion(org.bukkit.event.entity.EntityExplodeEvent event) {
-        event.blockList().removeIf(block -> reserved(block.getLocation()));
+        if (hasPendingReturn()) {
+            event.blockList().removeIf(block -> reserved(block.getLocation()));
+        }
     }
 
     @EventHandler(priority = EventPriority.HIGHEST, ignoreCancelled = true)
     public void protectBlockExplosion(org.bukkit.event.block.BlockExplodeEvent event) {
-        event.blockList().removeIf(block -> reserved(block.getLocation()));
+        if (hasPendingReturn()) {
+            event.blockList().removeIf(block -> reserved(block.getLocation()));
+        }
     }
 }

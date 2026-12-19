@@ -1,7 +1,6 @@
 package de.kreiscraft.modules.dragonegg;
 
 import org.bukkit.entity.Player;
-import org.bukkit.inventory.ItemStack;
 import org.bukkit.potion.PotionEffect;
 import org.bukkit.potion.PotionEffectType;
 
@@ -18,11 +17,12 @@ public final class DragonEggBuffs {
     }
 
     public void update(Player player) {
-        if (!player.isOnline() || player.isDead()) {
+        if (!player.isOnline() || player.isDead() || !tracker.hasActiveIdentity()) {
             return;
         }
-        for (ItemStack item : player.getInventory().getContents()) {
-            if (tracker.isTrackedEgg(item)) {
+        var inventory = player.getInventory();
+        for (int slot = 0; slot < inventory.getSize(); slot++) {
+            if (tracker.isTrackedEgg(inventory.getItem(slot))) {
                 apply(player, PotionEffectType.STRENGTH, 0);
                 apply(player, PotionEffectType.HASTE, 1);
                 return;
