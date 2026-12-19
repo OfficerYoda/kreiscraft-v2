@@ -2,10 +2,13 @@ package de.kreiscraft.modules.status;
 
 import de.kreiscraft.core.event.PriorityListener;
 import de.kreiscraft.core.message.MessageService;
+import java.util.Collection;
+import java.util.Collections;
+import java.util.IdentityHashMap;
+import java.util.Set;
 import java.util.function.Supplier;
 import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.format.NamedTextColor;
-import net.kyori.adventure.text.format.TextColor;
 import net.kyori.adventure.text.minimessage.MiniMessage;
 import net.kyori.adventure.text.minimessage.tag.resolver.Placeholder;
 import org.bukkit.Server;
@@ -18,6 +21,8 @@ import org.bukkit.scoreboard.Scoreboard;
 import org.bukkit.scoreboard.Team;
 
 public final class StatusListener implements PriorityListener {
+
+    private static final MiniMessage MINI_MESSAGE = MiniMessage.miniMessage();
 
     private final StatusService service;
     private final Server server;
@@ -35,31 +40,42 @@ public final class StatusListener implements PriorityListener {
     @EventHandler(priority = EventPriority.HIGH)
     public void onJoin(PlayerJoinEvent event) {
         Player joiner = event.getPlayer();
+        Scoreboard joinerBoard = joiner.getScoreboard();
+        Set<Scoreboard> viewerBoards = Collections.newSetFromMap(new IdentityHashMap<>());
+        Status joinerStatus = null;
         // The joiner's fresh scoreboard needs every online player's representation, and every
         // online player's identity is refreshed so a later join cannot leave a stale name.
         for (Player subject : server.getOnlinePlayers()) {
-            applyIdentity(subject);
-            applyStatusToScoreboard(subject, joiner.getScoreboard());
+            viewerBoards.add(subject.getScoreboard());
+            Status status = service.get(subject.getUniqueId());
+            if (subject.getUniqueId().equals(joiner.getUniqueId())) {
+                joinerStatus = status;
+            }
+            applyIdentity(subject, status);
+            applyStatusToScoreboard(subject, status, joinerBoard);
         }
-        // Every existing scoreboard needs the joining player's representation.
-        for (Player viewer : server.getOnlinePlayers()) {
-            applyStatusToScoreboard(joiner, viewer.getScoreboard());
+        // Every other existing scoreboard needs the joining player's representation.
+        if (joinerStatus != null) {
+            viewerBoards.remove(joinerBoard);
+        } else {
+            joinerStatus = service.get(joiner.getUniqueId());
         }
+        applyStatusToScoreboards(joiner, joinerStatus, viewerBoards);
         if (event.joinMessage() != null) {
-            event.joinMessage(render(config.get().joinFormat(), joiner));
+            event.joinMessage(render(config.get().joinFormat(), joiner, joinerStatus));
         }
     }
 
     @EventHandler(priority = EventPriority.HIGH)
     public void onQuit(PlayerQuitEvent event) {
         if (event.quitMessage() != null) {
-            event.quitMessage(render(config.get().leaveFormat(), event.getPlayer()));
+            Player player = event.getPlayer();
+            event.quitMessage(render(config.get().leaveFormat(), player, service.get(player.getUniqueId())));
         }
     }
 
-    private Component render(String format, Player player) {
-        Status status = service.get(player.getUniqueId());
-        return MiniMessage.miniMessage().deserialize(format
+    private Component render(String format, Player player, Status status) {
+        return MINI_MESSAGE.deserialize(format
                 .replace("<player-prefix>", status.spacedPrefix())
                 .replace("<player-suffix>", status.spacedSuffix()),
                 Placeholder.component("kc-prefix", messages.render("prefix")),
@@ -72,10 +88,9 @@ public final class StatusListener implements PriorityListener {
         if (player == null) {
             return;
         }
-        applyIdentity(player);
-        for (Player viewer : server.getOnlinePlayers()) {
-            applyStatusToScoreboard(player, viewer.getScoreboard());
-        }
+        Status status = service.get(player.getUniqueId());
+        applyIdentity(player, status);
+        applyStatusToScoreboards(player, status, uniqueScoreboards(server.getOnlinePlayers()));
     }
 
     /**
@@ -84,23 +99,76 @@ public final class StatusListener implements PriorityListener {
      * A custom list name replaces the client's scoreboard-team formatting, so it must include
      * the full status too. Teams still format the overhead nametag.
      */
-    private void applyIdentity(Player player) {
-        Status status = service.get(player.getUniqueId());
-        player.displayName(status.displayName(player.getName()));
-        player.playerListName(status.displayName(player.getName()));
+    private static void applyIdentity(Player player, Status status) {
+        Component name = status.displayName(player.getName());
+        if (!name.equals(player.displayName())) {
+            player.displayName(name);
+        }
+        if (!name.equals(player.playerListName())) {
+            player.playerListName(name);
+        }
     }
 
-    private void applyStatusToScoreboard(Player subject, Scoreboard scoreboard) {
-        Status status = service.get(subject.getUniqueId());
-        String teamName = "kc_" + subject.getUniqueId().toString().substring(0, 8);
+    private static Set<Scoreboard> uniqueScoreboards(Collection<? extends Player> players) {
+        Set<Scoreboard> scoreboards = Collections.newSetFromMap(new IdentityHashMap<>());
+        for (Player viewer : players) {
+            scoreboards.add(viewer.getScoreboard());
+        }
+        return scoreboards;
+    }
+
+    private static void applyStatusToScoreboard(Player subject, Status status, Scoreboard scoreboard) {
+        applyTeam(
+                scoreboard,
+                teamName(subject),
+                subject.getName(),
+                status.prefixComponent(),
+                status.suffixComponent(),
+                status.namedColor());
+    }
+
+    private static void applyStatusToScoreboards(
+            Player subject, Status status, Collection<Scoreboard> scoreboards) {
+        if (scoreboards.isEmpty()) {
+            return;
+        }
+        String teamName = teamName(subject);
+        String entry = subject.getName();
+        Component prefix = status.prefixComponent();
+        Component suffix = status.suffixComponent();
+        NamedTextColor color = status.namedColor();
+        for (Scoreboard scoreboard : scoreboards) {
+            applyTeam(scoreboard, teamName, entry, prefix, suffix, color);
+        }
+    }
+
+    private static void applyTeam(
+            Scoreboard scoreboard,
+            String teamName,
+            String entry,
+            Component prefix,
+            Component suffix,
+            NamedTextColor color) {
         Team team = scoreboard.getTeam(teamName);
         if (team == null) {
             team = scoreboard.registerNewTeam(teamName);
         }
-        team.prefix(status.prefixComponent());
-        team.suffix(status.suffixComponent());
-        team.color(NamedTextColor.nearestTo(TextColor.color(status.color() & 0x00FFFFFF)));
-        team.addEntry(subject.getName());
+        if (!prefix.equals(team.prefix())) {
+            team.prefix(prefix);
+        }
+        if (!suffix.equals(team.suffix())) {
+            team.suffix(suffix);
+        }
+        if (!team.hasColor() || !color.equals(team.color())) {
+            team.color(color);
+        }
+        if (!team.hasEntry(entry)) {
+            team.addEntry(entry);
+        }
+    }
+
+    private static String teamName(Player subject) {
+        return "kc_" + subject.getUniqueId().toString().substring(0, 8);
     }
 
 }

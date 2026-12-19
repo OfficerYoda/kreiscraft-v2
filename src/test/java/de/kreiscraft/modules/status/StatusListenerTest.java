@@ -2,18 +2,31 @@ package de.kreiscraft.modules.status;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.atLeastOnce;
+import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.lenient;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import de.kreiscraft.core.message.MessageService;
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.HashSet;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
 import java.util.UUID;
 import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.format.NamedTextColor;
 import net.kyori.adventure.text.minimessage.MiniMessage;
 import net.kyori.adventure.text.minimessage.tag.resolver.Placeholder;
 import net.kyori.adventure.text.serializer.plain.PlainTextComponentSerializer;
+import org.bukkit.Server;
+import org.bukkit.entity.Player;
 import org.bukkit.event.player.PlayerJoinEvent;
 import org.bukkit.event.player.PlayerQuitEvent;
 import org.bukkit.scoreboard.Scoreboard;
@@ -61,7 +74,7 @@ class StatusListenerTest {
         MockBukkit.unmock();
     }
 
-    private static String teamName(PlayerMock player) {
+    private static String teamName(Player player) {
         return "kc_" + player.getUniqueId().toString().substring(0, 8);
     }
 
@@ -299,5 +312,226 @@ class StatusListenerTest {
                 offlineId, Status.defaults(), new Status("<red>X</red>", "", GOLD));
         // Should not throw — offline players are silently skipped
         server.getPluginManager().callEvent(event);
+    }
+
+    @Test
+    void onJoin_sharedScoreboard_deduplicatesTeamAndIdentityUpdates() {
+        Server mockServer = mock(Server.class);
+        List<Player> online = new ArrayList<>();
+        doAnswer(inv -> List.copyOf(online)).when(mockServer).getOnlinePlayers();
+        StatusListener listener = new StatusListener(service, mockServer, () -> config, messages);
+
+        Scoreboard sharedBoard = statefulScoreboard();
+        Player alice = statefulPlayer("Alice", sharedBoard);
+        Player bob = statefulPlayer("Bob", sharedBoard);
+        Player charlie = statefulPlayer("Charlie", sharedBoard);
+
+        online.add(alice);
+        listener.onJoin(new PlayerJoinEvent(alice, (Component) null));
+
+        Team aliceTeam = sharedBoard.getTeam(teamName(alice));
+        assertThat(aliceTeam).isNotNull();
+        verify(aliceTeam, times(1)).prefix(any(Component.class));
+        verify(aliceTeam, never()).suffix(any(Component.class));
+        verify(aliceTeam, times(1)).color(any(NamedTextColor.class));
+        verify(aliceTeam, times(1)).addEntry("Alice");
+        verify(alice, times(1)).displayName(any(Component.class));
+        verify(alice, times(1)).playerListName(any(Component.class));
+
+        online.add(bob);
+        listener.onJoin(new PlayerJoinEvent(bob, (Component) null));
+
+        online.add(charlie);
+        listener.onJoin(new PlayerJoinEvent(charlie, (Component) null));
+        // Repeated join with unchanged status must not trigger redundant setters.
+        listener.onJoin(new PlayerJoinEvent(charlie, (Component) null));
+
+        Team bobTeam = sharedBoard.getTeam(teamName(bob));
+        Team charlieTeam = sharedBoard.getTeam(teamName(charlie));
+        assertThat(bobTeam).isNotNull();
+        assertThat(charlieTeam).isNotNull();
+
+        for (Team team : new Team[] {aliceTeam, bobTeam, charlieTeam}) {
+            verify(team, times(1)).prefix(any(Component.class));
+            verify(team, never()).suffix(any(Component.class));
+            verify(team, times(1)).color(any(NamedTextColor.class));
+            verify(team, times(1)).addEntry(anyString());
+        }
+        for (Player player : new Player[] {alice, bob, charlie}) {
+            verify(player, times(1)).displayName(any(Component.class));
+            verify(player, times(1)).playerListName(any(Component.class));
+        }
+    }
+
+    @Test
+    void onStatusChanged_sharedScoreboard_updatesOnceAndSkipsUnchanged() {
+        Server mockServer = mock(Server.class);
+        List<Player> online = new ArrayList<>();
+        doAnswer(inv -> List.copyOf(online)).when(mockServer).getOnlinePlayers();
+        StatusListener listener = new StatusListener(service, mockServer, () -> config, messages);
+
+        Scoreboard sharedBoard = statefulScoreboard();
+        Player alice = statefulPlayer("Alice", sharedBoard);
+        Player bob = statefulPlayer("Bob", sharedBoard);
+        Player charlie = statefulPlayer("Charlie", sharedBoard);
+        when(mockServer.getPlayer(alice.getUniqueId())).thenReturn(alice);
+        online.addAll(List.of(alice, bob, charlie));
+
+        listener.onJoin(new PlayerJoinEvent(alice, (Component) null));
+        Team aliceTeam = sharedBoard.getTeam(teamName(alice));
+        assertThat(aliceTeam).isNotNull();
+
+        // Prefix-only change: prefix updated once (not 3x for 3 viewers); color/entry untouched.
+        Status prefixChanged = new Status("<red>Admin </red>", "", Status.defaults().color());
+        when(service.get(alice.getUniqueId())).thenReturn(prefixChanged);
+        listener.onStatusChanged(new StatusChangedEvent(alice.getUniqueId(), Status.defaults(), prefixChanged));
+
+        assertThat(plain(aliceTeam.prefix())).isEqualTo("Admin ");
+        assertThat(plain(alice.displayName())).isEqualTo("Admin Alice");
+        verify(aliceTeam, times(2)).prefix(any(Component.class));
+        verify(aliceTeam, never()).suffix(any(Component.class));
+        verify(aliceTeam, times(1)).color(any(NamedTextColor.class));
+        verify(aliceTeam, times(1)).addEntry("Alice");
+        verify(alice, times(2)).displayName(any(Component.class));
+        verify(alice, times(2)).playerListName(any(Component.class));
+
+        // Repeating the same unchanged status triggers zero additional mutations.
+        listener.onStatusChanged(new StatusChangedEvent(alice.getUniqueId(), prefixChanged, prefixChanged));
+        verify(aliceTeam, times(2)).prefix(any(Component.class));
+        verify(aliceTeam, times(1)).color(any(NamedTextColor.class));
+        verify(alice, times(2)).displayName(any(Component.class));
+        verify(alice, times(2)).playerListName(any(Component.class));
+
+        // Suffix and color change: updated once each on the shared scoreboard.
+        Status suffixAndColorChanged = new Status("<red>Admin </red>", " [A]", GOLD);
+        when(service.get(alice.getUniqueId())).thenReturn(suffixAndColorChanged);
+        listener.onStatusChanged(
+                new StatusChangedEvent(alice.getUniqueId(), prefixChanged, suffixAndColorChanged));
+
+        assertThat(plain(aliceTeam.suffix())).isEqualTo(" [A]");
+        assertThat(aliceTeam.color()).isEqualTo(NamedTextColor.GOLD);
+        verify(aliceTeam, times(2)).prefix(any(Component.class));
+        verify(aliceTeam, times(1)).suffix(any(Component.class));
+        verify(aliceTeam, times(2)).color(any(NamedTextColor.class));
+    }
+
+    @Test
+    void onJoinAndStatusChanged_distinctScoreboards_updatesEachUniqueScoreboardOnce() {
+        Server mockServer = mock(Server.class);
+        List<Player> online = new ArrayList<>();
+        doAnswer(inv -> List.copyOf(online)).when(mockServer).getOnlinePlayers();
+        StatusListener listener = new StatusListener(service, mockServer, () -> config, messages);
+
+        Scoreboard boardA = statefulScoreboard();
+        Scoreboard boardB = statefulScoreboard();
+        Player alice = statefulPlayer("Alice", boardA);
+        Player bob = statefulPlayer("Bob", boardB);
+        Player charlie = statefulPlayer("Charlie", boardB);
+        when(mockServer.getPlayer(alice.getUniqueId())).thenReturn(alice);
+
+        online.add(alice);
+        listener.onJoin(new PlayerJoinEvent(alice, (Component) null));
+
+        online.add(bob);
+        listener.onJoin(new PlayerJoinEvent(bob, (Component) null));
+
+        online.add(charlie);
+        listener.onJoin(new PlayerJoinEvent(charlie, (Component) null));
+
+        Status updated = new Status("<gold>Owner </gold>", " [O]", GOLD);
+        when(service.get(alice.getUniqueId())).thenReturn(updated);
+        listener.onStatusChanged(new StatusChangedEvent(alice.getUniqueId(), Status.defaults(), updated));
+
+        for (Scoreboard board : new Scoreboard[] {boardA, boardB}) {
+            Team aliceTeam = board.getTeam(teamName(alice));
+            assertThat(aliceTeam).isNotNull();
+            assertThat(plain(aliceTeam.prefix())).isEqualTo("Owner ");
+            assertThat(plain(aliceTeam.suffix())).isEqualTo(" [O]");
+            assertThat(aliceTeam.color()).isEqualTo(NamedTextColor.GOLD);
+            assertThat(aliceTeam.hasEntry("Alice")).isTrue();
+            verify(aliceTeam, times(2)).prefix(any(Component.class));
+            verify(aliceTeam, times(1)).suffix(any(Component.class));
+            verify(aliceTeam, times(2)).color(any(NamedTextColor.class));
+            verify(aliceTeam, times(1)).addEntry("Alice");
+        }
+    }
+
+    private static Scoreboard statefulScoreboard() {
+        Scoreboard board = mock(Scoreboard.class);
+        Map<String, Team> teams = new HashMap<>();
+        lenient().when(board.getTeam(anyString())).thenAnswer(inv -> teams.get(inv.getArgument(0, String.class)));
+        lenient().when(board.registerNewTeam(anyString())).thenAnswer(inv -> {
+            String name = inv.getArgument(0, String.class);
+            Team team = statefulTeam();
+            teams.put(name, team);
+            return team;
+        });
+        return board;
+    }
+
+    private static Team statefulTeam() {
+        Team team = mock(Team.class);
+        Component[] prefix = {Component.empty()};
+        Component[] suffix = {Component.empty()};
+        NamedTextColor[] color = {null};
+        Set<String> entries = new HashSet<>();
+
+        lenient().when(team.prefix()).thenAnswer(inv -> prefix[0]);
+        lenient().doAnswer(inv -> {
+            prefix[0] = inv.getArgument(0, Component.class);
+            return null;
+        }).when(team).prefix(any(Component.class));
+
+        lenient().when(team.suffix()).thenAnswer(inv -> suffix[0]);
+        lenient().doAnswer(inv -> {
+            suffix[0] = inv.getArgument(0, Component.class);
+            return null;
+        }).when(team).suffix(any(Component.class));
+
+        lenient().when(team.hasColor()).thenAnswer(inv -> color[0] != null);
+        lenient().when(team.color()).thenAnswer(inv -> {
+            if (color[0] == null) {
+                throw new IllegalStateException("Team does not have a color");
+            }
+            return color[0];
+        });
+        lenient().doAnswer(inv -> {
+            color[0] = inv.getArgument(0, NamedTextColor.class);
+            return null;
+        }).when(team).color(any(NamedTextColor.class));
+
+        lenient().when(team.hasEntry(anyString()))
+                .thenAnswer(inv -> entries.contains(inv.getArgument(0, String.class)));
+        lenient().doAnswer(inv -> {
+            entries.add(inv.getArgument(0, String.class));
+            return null;
+        }).when(team).addEntry(anyString());
+
+        return team;
+    }
+
+    private static Player statefulPlayer(String name, Scoreboard scoreboard) {
+        Player player = mock(Player.class);
+        UUID id = UUID.randomUUID();
+        Component[] displayName = {Component.text(name)};
+        Component[] playerListName = {Component.text(name)};
+
+        lenient().when(player.getUniqueId()).thenReturn(id);
+        lenient().when(player.getName()).thenReturn(name);
+        lenient().when(player.getScoreboard()).thenReturn(scoreboard);
+
+        lenient().when(player.displayName()).thenAnswer(inv -> displayName[0]);
+        lenient().doAnswer(inv -> {
+            displayName[0] = inv.getArgument(0, Component.class);
+            return null;
+        }).when(player).displayName(any(Component.class));
+
+        lenient().when(player.playerListName()).thenAnswer(inv -> playerListName[0]);
+        lenient().doAnswer(inv -> {
+            playerListName[0] = inv.getArgument(0, Component.class);
+            return null;
+        }).when(player).playerListName(any(Component.class));
+
+        return player;
     }
 }
