@@ -33,4 +33,23 @@ class AiUsageServiceTest {
             assertThat(stats.cost()).isEqualByComparingTo("0.000123");
         });
     }
+
+    @Test
+    void playerNames_cachesSortedListAndInvalidatesOnUpdate() throws Exception {
+        AiUsageData data = new AiUsageData(temp);
+        data.load();
+        AiUsageService usage = new AiUsageService(data);
+        UUID firstId = UUID.randomUUID();
+        UUID secondId = UUID.randomUUID();
+
+        usage.recordFailure(firstId, "Zoe");
+        usage.recordFailure(secondId, "alex");
+
+        var cached = usage.playerNames();
+        assertThat(cached).containsExactly("alex", "Zoe");
+        assertThat(usage.playerNames()).isSameAs(cached);
+
+        usage.recordFailure(firstId, "Bea");
+        assertThat(usage.playerNames()).containsExactly("alex", "Bea");
+    }
 }

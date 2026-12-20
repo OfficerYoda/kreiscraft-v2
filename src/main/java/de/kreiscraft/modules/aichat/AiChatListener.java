@@ -12,6 +12,9 @@ import org.bukkit.event.Listener;
 
 public final class AiChatListener implements Listener {
 
+    private static final String USE_PERMISSION = "kreiscraft.ai-chat.use";
+    private static final PlainTextComponentSerializer PLAIN_TEXT = PlainTextComponentSerializer.plainText();
+
     private final Supplier<AiChatConfig> config;
     private final AiChatService service;
 
@@ -22,12 +25,18 @@ public final class AiChatListener implements Listener {
 
     @EventHandler(priority = EventPriority.HIGH)
     public void onChat(AsyncChatEvent event) {
-        String msg = PlainTextComponentSerializer.plainText().serialize(event.message());
-
         Player player = event.getPlayer();
-        if (player != null
-                && player.hasPermission("kreiscraft.ai-chat.use")
-                && msg.contains(config.get().aiTrigger())) {
+        if (player == null || !player.hasPermission(USE_PERMISSION)) {
+            return;
+        }
+
+        String trigger = config.get().aiTrigger();
+        if (trigger == null || trigger.isBlank()) {
+            return;
+        }
+
+        String msg = PLAIN_TEXT.serialize(event.message());
+        if (msg.contains(trigger)) {
             service.aiRequest(new MinecraftChatMessage(
                     Instant.now(), ChatSource.PLAYER, player.getName(), msg, player.getUniqueId()));
         }

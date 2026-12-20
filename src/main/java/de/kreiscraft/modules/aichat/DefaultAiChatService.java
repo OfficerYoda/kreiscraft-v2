@@ -28,6 +28,7 @@ public final class DefaultAiChatService implements AiChatService {
     private static final DateTimeFormatter TIME_FORMATTER =
             DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss").withZone(ZoneId.systemDefault());
     private static final MiniMessage MINI_MESSAGE = MiniMessage.miniMessage();
+    private static final PlainTextComponentSerializer PLAIN_TEXT = PlainTextComponentSerializer.plainText();
 
     private final Scheduler scheduler;
     private final MessageService messages;
@@ -68,11 +69,16 @@ public final class DefaultAiChatService implements AiChatService {
 
     @Override
     public synchronized void chatMessage(MinecraftChatMessage message) {
-        chatHistory.addLast(Objects.requireNonNull(message));
-
-        while (chatHistory.size() > config.get().contextMsgCount()) {
+        Objects.requireNonNull(message);
+        int limit = config.get().contextMsgCount();
+        if (limit <= 0) {
+            chatHistory.clear();
+            return;
+        }
+        while (chatHistory.size() >= limit) {
             chatHistory.removeFirst();
         }
+        chatHistory.addLast(message);
     }
 
     @Override
@@ -85,12 +91,14 @@ public final class DefaultAiChatService implements AiChatService {
 
     /** One chat line, {@code [timestamp] [source] sender: content}, used for the prompt and the history. */
     static String formatMessage(MinecraftChatMessage message) {
-        return String.format(
-                "[%s] [%s] %s: %s",
-                TIME_FORMATTER.format(message.timestamp()),
-                message.source(),
-                message.senderName(),
-                message.content());
+        return "["
+                + TIME_FORMATTER.format(message.timestamp())
+                + "] ["
+                + message.source()
+                + "] "
+                + message.senderName()
+                + ": "
+                + message.content();
     }
 
     synchronized String formatChatHistory() {
@@ -104,11 +112,12 @@ public final class DefaultAiChatService implements AiChatService {
     }
 
     private String generateResponse(MinecraftChatMessage request, String userPrompt) {
-        String systemPrompt = systemPrompt();
+        AiChatConfig currentConfig = config.get();
+        String systemPrompt = systemPrompt(currentConfig);
         String response = "";
         try {
             OpenRouterResponse openRouterResponse =
-                    openRouterClient.sendPrompt(config.get().apiKey(), config.get().model(),
+                    openRouterClient.sendPrompt(currentConfig.apiKey(), currentConfig.model(),
                             userPrompt, systemPrompt);
             response = openRouterResponse.content();
             if (usage != null && request.senderId() != null) {
@@ -133,7 +142,10 @@ public final class DefaultAiChatService implements AiChatService {
     }
 
     String systemPrompt() {
-        AiChatConfig currentConfig = config.get();
+        return systemPrompt(config.get());
+    }
+
+    private String systemPrompt(AiChatConfig currentConfig) {
         TagResolver placeholders = TagResolver.builder()
                 .resolver(TagResolver.resolver(
                         "ai-trigger", Tag.selfClosingInserting(Component.text(currentConfig.aiTrigger()))))
@@ -144,8 +156,7 @@ public final class DefaultAiChatService implements AiChatService {
                 .resolver(TagResolver.resolver(
                         "chat-history", Tag.selfClosingInserting(Component.text(formatChatHistory()))))
                 .build();
-        return PlainTextComponentSerializer.plainText()
-                .serialize(MINI_MESSAGE.deserialize(currentConfig.systemPrompt(), placeholders));
+        return PLAIN_TEXT.serialize(MINI_MESSAGE.deserialize(currentConfig.systemPrompt(), placeholders));
     }
 
     void sendResponse(String response) {
