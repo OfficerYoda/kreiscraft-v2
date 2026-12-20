@@ -10,14 +10,18 @@ public final class RebootListener implements PriorityListener {
     @EventHandler(priority = EventPriority.LOWEST)
     public void onCommand(PlayerCommandPreprocessEvent event) {
         String msg = event.getMessage();
-        String lower = msg.toLowerCase();
-        String cmd = lower.split(" ")[0];
+        int space = msg.indexOf(' ');
+        int cmdLen = space < 0 ? msg.length() : space;
 
-        if ("/stop".equals(cmd)
-                || "/restart".equals(cmd)
-                || "/spigot:restart".equals(cmd)
-                || "/minecraft:stop".equals(cmd)) {
+        if (matchesCommand(msg, cmdLen, "/stop")
+                || matchesCommand(msg, cmdLen, "/restart")
+                || matchesCommand(msg, cmdLen, "/spigot:restart")
+                || matchesCommand(msg, cmdLen, "/minecraft:stop")) {
             event.setMessage("/reboot");
         }
+    }
+
+    private static boolean matchesCommand(String msg, int cmdLen, String target) {
+        return cmdLen == target.length() && msg.regionMatches(true, 0, target, 0, cmdLen);
     }
 }

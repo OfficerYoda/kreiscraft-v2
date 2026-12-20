@@ -68,4 +68,36 @@ class RebootListenerTest {
         assertThat(event.isCancelled()).isFalse();
         assertThat(event.getMessage()).isEqualTo("/gamemode survival");
     }
+
+    @Test
+    void matchingCommands_caseInsensitiveAndWithArguments_areRewrittenToReboot() {
+        PlayerMock player = server.addPlayer("alice");
+        for (String cmd : new String[] {
+                "/STOP",
+                "/Stop now",
+                "/stop ",
+                "/ReStArT 30",
+                "/SPIGOT:RESTART now",
+                "/Minecraft:Stop maintenance"
+        }) {
+            PlayerCommandPreprocessEvent event = fireEvent(player, cmd);
+            assertThat(event.getMessage()).as(cmd).isEqualTo("/reboot");
+        }
+    }
+
+    @Test
+    void nonMatchingVariants_areNotRewritten() {
+        PlayerMock player = server.addPlayer("alice");
+        for (String cmd : new String[] {
+                "/stopping",
+                "/restartnow",
+                "/minecraft:restart",
+                "/spigot:stop",
+                " /stop",
+                ""
+        }) {
+            PlayerCommandPreprocessEvent event = fireEvent(player, cmd);
+            assertThat(event.getMessage()).as(cmd).isEqualTo(cmd);
+        }
+    }
 }

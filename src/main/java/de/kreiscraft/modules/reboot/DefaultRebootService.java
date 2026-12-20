@@ -4,6 +4,7 @@ import de.kreiscraft.core.message.MessageService;
 import de.kreiscraft.core.scheduler.Scheduler;
 import de.kreiscraft.platform.PaperPlatform;
 import java.time.Duration;
+import java.util.List;
 import java.util.function.Supplier;
 import net.kyori.adventure.text.Component;
 import net.kyori.adventure.title.Title;
@@ -12,6 +13,9 @@ import org.bukkit.entity.Player;
 import org.bukkit.event.player.PlayerKickEvent;
 
 public final class DefaultRebootService implements RebootService {
+
+    private static final Title.Times TITLE_TIMES =
+            Title.Times.times(Duration.ofMillis(500), Duration.ofSeconds(4), Duration.ofSeconds(1));
 
     private final Scheduler scheduler;
     private final MessageService messages;
@@ -118,27 +122,30 @@ public final class DefaultRebootService implements RebootService {
             return;
         }
 
-        if (config.get().titleSeconds().contains((int) remainingSeconds)) {
-            Title.Times times =
-                    Title.Times.times(Duration.ofMillis(500), Duration.ofSeconds(4), Duration.ofSeconds(1));
-            String seconds = String.valueOf(remainingSeconds);
+        RebootConfig cfg = config.get();
+        boolean showTitle = containsSecond(cfg.titleSeconds(), remainingSeconds);
+        boolean showChat = containsSecond(cfg.chatSeconds(), remainingSeconds);
+        String seconds = (showTitle || showChat) ? String.valueOf(remainingSeconds) : null;
+
+        if (showTitle) {
             for (Player player : platform.server().getOnlinePlayers()) {
+                Object reason = reasonFor(player);
                 Component titleMain = messages.renderFor(
                         player,
                         "reboot.countdown-title",
                         "seconds", seconds,
-                        "reason", reasonFor(player));
+                        "reason", reason);
                 Component titleSub = messages.renderFor(
                         player,
                         "reboot.countdown-subtitle",
-                        "reason", reasonFor(player),
+                        "reason", reason,
                         "seconds", seconds);
-                player.showTitle(Title.title(titleMain, titleSub, times));
+                player.showTitle(Title.title(titleMain, titleSub, TITLE_TIMES));
             }
         }
 
-        if (config.get().chatSeconds().contains((int) remainingSeconds)) {
-            messages.broadcast("reboot.countdown-chat", "seconds", String.valueOf(remainingSeconds));
+        if (showChat) {
+            messages.broadcast("reboot.countdown-chat", "seconds", seconds);
         }
 
         if (remainingSeconds <= 0) {
@@ -160,5 +167,16 @@ public final class DefaultRebootService implements RebootService {
         }
 
         remainingSeconds--;
+    }
+
+    // ponytail: small config list (4-10 entries), linear scan avoids Integer boxing and Set cache state
+    private static boolean containsSecond(List<Integer> list, long target) {
+        for (int i = 0, size = list.size(); i < size; i++) {
+            Integer entry = list.get(i);
+            if (entry != null && entry == target) {
+                return true;
+            }
+        }
+        return false;
     }
 }
