@@ -3,8 +3,10 @@ package de.kreiscraft.modules.combat;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.atLeastOnce;
+import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoMoreInteractions;
 import static org.mockito.Mockito.when;
 
 import de.kreiscraft.core.message.MessageService;
@@ -16,6 +18,7 @@ import java.time.Duration;
 import java.util.List;
 import java.util.UUID;
 import org.bukkit.Server;
+import org.bukkit.entity.Player;
 import org.bukkit.plugin.PluginManager;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -229,5 +232,36 @@ class DefaultCombatServiceTest {
         UUID alice = UUID.randomUUID();
         service.tag(alice, Duration.ofSeconds(20));
         assertThat(service.isInCombat(alice)).isTrue();
+    }
+
+    // --- hasActiveTags ---
+
+    @Test
+    void hasActiveTags_tracksActiveEntries() {
+        assertThat(service.hasActiveTags()).isFalse();
+
+        UUID alice = UUID.randomUUID();
+        service.tag(alice, Duration.ofSeconds(5));
+        assertThat(service.hasActiveTags()).isTrue();
+
+        service.clear(alice);
+        assertThat(service.hasActiveTags()).isFalse();
+    }
+
+    // --- display ---
+
+    @Test
+    void display_chat_sendsWithoutRedundantRender() {
+        UUID alice = UUID.randomUUID();
+        Player player = mock(Player.class);
+        when(server.getPlayer(alice)).thenReturn(player);
+        when(player.isOnline()).thenReturn(true);
+        when(preferences.combatDisplay(alice, CombatDisplay.ACTIONBAR))
+                .thenReturn(CombatDisplay.CHAT);
+
+        service.tag(alice, Duration.ofSeconds(5));
+
+        verify(messages).send(player, "combat.remaining", "seconds", "5");
+        verifyNoMoreInteractions(messages);
     }
 }

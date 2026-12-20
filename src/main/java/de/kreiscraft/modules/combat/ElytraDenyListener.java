@@ -8,7 +8,6 @@ import java.util.function.Supplier;
 import org.bukkit.Material;
 import org.bukkit.NamespacedKey;
 import org.bukkit.Server;
-import org.bukkit.entity.Entity;
 import org.bukkit.entity.Item;
 import org.bukkit.entity.Player;
 import org.bukkit.event.EventHandler;
@@ -72,11 +71,14 @@ public final class ElytraDenyListener implements PriorityListener {
         if (!cfg.disableElytra()) {
             return;
         }
+        if (service instanceof DefaultCombatService d && !d.hasActiveTags()) {
+            return;
+        }
         for (Player player : server.getOnlinePlayers()) {
-            if (isExcludedWorld(player, cfg)) {
+            if (!service.isInCombat(player.getUniqueId()) || isExcludedWorld(player, cfg)) {
                 continue;
             }
-            if (service.isInCombat(player.getUniqueId()) && unequipElytra(player)) {
+            if (unequipElytra(player)) {
                 messages.send(player, "combat.elytra-denied");
             }
         }
@@ -95,15 +97,13 @@ public final class ElytraDenyListener implements PriorityListener {
         if (!event.isGliding()) {
             return; // only intercept start-glide, not stop-glide
         }
-        Entity entity = event.getEntity();
-        if (!(entity instanceof Player player)) {
+        if (!(event.getEntity() instanceof Player player)) {
             return;
         }
-
-        CombatConfig cfg = config.get();
         if (!service.isInCombat(player.getUniqueId())) {
             return;
         }
+        CombatConfig cfg = config.get();
         if (!cfg.disableElytra() || isExcludedWorld(player, cfg)) {
             return;
         }

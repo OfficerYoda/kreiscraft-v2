@@ -25,10 +25,11 @@ public final class CombatListener implements PriorityListener {
 
     @EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true)
     public void onEntityDamageByEntity(EntityDamageByEntityEvent event) {
-        Entity victim = event.getEntity();
+        if (!(event.getEntity() instanceof Player victimPlayer)) {
+            return;
+        }
         Entity damager = event.getDamager();
-
-        if (damager instanceof EnderPearl || !(victim instanceof Player victimPlayer)) {
+        if (damager instanceof EnderPearl) {
             return;
         }
 
@@ -58,12 +59,15 @@ public final class CombatListener implements PriorityListener {
 
     @EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true)
     public void onProjectileHit(ProjectileHitEvent event) {
-        Entity hitEntity = event.getHitEntity();
-        if (event.getEntity() instanceof EnderPearl || !(hitEntity instanceof Player victim)) {
+        if (!(event.getHitEntity() instanceof Player victim)) {
+            return;
+        }
+        Projectile projectile = event.getEntity();
+        if (projectile instanceof EnderPearl) {
             return;
         }
 
-        ProjectileSource shooter = event.getEntity().getShooter();
+        ProjectileSource shooter = projectile.getShooter();
         if (!(shooter instanceof Player attacker)) {
             return;
         }
@@ -73,7 +77,7 @@ public final class CombatListener implements PriorityListener {
         }
 
         CombatConfig cfg = config.get();
-        if (isExcludedWorld(event.getEntity(), cfg)) {
+        if (isExcludedWorld(projectile, cfg)) {
             return;
         }
 

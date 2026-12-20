@@ -1,12 +1,17 @@
 package de.kreiscraft.modules.combat;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.Mockito.atLeastOnce;
+import static org.mockito.Mockito.doReturn;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import de.kreiscraft.core.message.MessageService;
+import de.kreiscraft.platform.PaperPlatform;
 import de.kreiscraft.shared.preferences.CombatDisplay;
+import de.kreiscraft.shared.preferences.PlayerPreferencesService;
 import de.kreiscraft.testsupport.MockScheduler;
 import java.time.Duration;
 import java.util.Arrays;
@@ -14,13 +19,16 @@ import java.util.Collection;
 import java.util.List;
 import java.util.UUID;
 import org.bukkit.Material;
+import org.bukkit.Server;
 import org.bukkit.entity.Item;
+import org.bukkit.entity.Player;
 import org.bukkit.event.entity.EntityDamageEvent;
 import org.bukkit.event.entity.EntityToggleGlideEvent;
 import org.bukkit.event.player.PlayerAttemptPickupItemEvent;
 import org.bukkit.inventory.ItemStack;
 import org.bukkit.persistence.PersistentDataContainer;
 import org.bukkit.persistence.PersistentDataType;
+import org.bukkit.plugin.PluginManager;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -240,6 +248,60 @@ class ElytraDenyListenerTest {
         excludedScheduler.advance(Duration.ofSeconds(1));
 
         assertThat(player.getInventory().getChestplate()).isNotNull();
+    }
+
+    @Test
+    void sweep_noActiveTags_skipsOnlinePlayerScan() {
+        MockScheduler sweepScheduler = new MockScheduler();
+        Server mockServer = mock(Server.class);
+        PluginManager mockPm = mock(PluginManager.class);
+        PaperPlatform mockPlatform = mock(PaperPlatform.class);
+        PlayerPreferencesService mockPrefs = mock(PlayerPreferencesService.class);
+        when(mockPlatform.server()).thenReturn(mockServer);
+        when(mockServer.getPluginManager()).thenReturn(mockPm);
+        doReturn(List.of()).when(mockServer).getOnlinePlayers();
+
+        DefaultCombatService realService = new DefaultCombatService(
+                sweepScheduler, messages, mockPrefs, mockPlatform, () -> config);
+        new ElytraDenyListener(realService, messages, () -> config, sweepScheduler, mockServer);
+
+        sweepScheduler.advance(Duration.ofSeconds(1));
+        verify(mockServer, never()).getOnlinePlayers();
+
+        // Once a player is tagged, the sweep resumes scanning online players.
+        realService.tag(UUID.randomUUID(), Duration.ofSeconds(5));
+        sweepScheduler.advance(Duration.ofMillis(50));
+        verify(mockServer, atLeastOnce()).getOnlinePlayers();
+    }
+
+    @Test
+    void sweep_disableElytraOff_skipsOnlinePlayerScan() {
+        MockScheduler sweepScheduler = new MockScheduler();
+        Server mockServer = mock(Server.class);
+        CombatConfig cfgDisabled = new CombatConfig(
+                Duration.ofSeconds(5), Boolean.FALSE, List.of("Lobby"), CombatDisplay.ACTIONBAR);
+        new ElytraDenyListener(service, messages, () -> cfgDisabled, sweepScheduler, mockServer);
+
+        sweepScheduler.advance(Duration.ofSeconds(1));
+
+        verify(mockServer, never()).getOnlinePlayers();
+    }
+
+    @Test
+    void sweep_playerNotInCombat_doesNotQueryWorld() {
+        MockScheduler sweepScheduler = new MockScheduler();
+        Server mockServer = mock(Server.class);
+        Player mockPlayer = mock(Player.class);
+        UUID uuid = UUID.randomUUID();
+        when(mockPlayer.getUniqueId()).thenReturn(uuid);
+        when(service.isInCombat(uuid)).thenReturn(false);
+        doReturn(List.of(mockPlayer)).when(mockServer).getOnlinePlayers();
+
+        new ElytraDenyListener(service, messages, () -> config, sweepScheduler, mockServer);
+        sweepScheduler.advance(Duration.ofMillis(50));
+
+        verify(service).isInCombat(uuid);
+        verify(mockPlayer, never()).getWorld();
     }
 
     // -------------------------------------------------------------------------

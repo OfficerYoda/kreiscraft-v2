@@ -57,6 +57,11 @@ public final class DefaultCombatService implements CombatService {
     }
 
     @Override
+    public boolean hasActiveTags() {
+        return !state.isEmpty();
+    }
+
+    @Override
     public Duration remaining(UUID uuid) {
         PerPlayerCombat entry = state.get(uuid);
         return entry == null ? Duration.ZERO : Duration.ofSeconds(entry.remainingSeconds);
@@ -64,9 +69,9 @@ public final class DefaultCombatService implements CombatService {
 
     @Override
     public void tag(UUID uuid, Duration duration) {
-        Duration before = remaining(uuid);
         // Cancel any existing countdown before replacing the state.
         PerPlayerCombat existing = state.get(uuid);
+        Duration before = existing == null ? Duration.ZERO : Duration.ofSeconds(existing.remainingSeconds);
         if (existing != null && existing.task != null) {
             existing.task.cancel();
         }
@@ -87,15 +92,14 @@ public final class DefaultCombatService implements CombatService {
 
     @Override
     public void clear(UUID uuid) {
-        PerPlayerCombat entry = state.get(uuid);
+        PerPlayerCombat entry = state.remove(uuid);
         if (entry == null) {
             return;
         }
-        Duration before = remaining(uuid);
+        Duration before = Duration.ofSeconds(entry.remainingSeconds);
         if (entry.task != null) {
             entry.task.cancel();
         }
-        state.remove(uuid);
         fireEvent(new CombatTaggedEvent(uuid, before, Duration.ZERO));
     }
 
@@ -128,13 +132,15 @@ public final class DefaultCombatService implements CombatService {
             return;
         }
         String value = String.valueOf(seconds);
-        Component msg = messages.renderFor(player, "combat.remaining", "seconds", value);
         // No stored preference means the combat module's configured default applies.
         CombatDisplay display = preferences.combatDisplay(uuid, config.get().defaultDisplay());
         switch (display) {
             case CHAT -> messages.send(player, "combat.remaining", "seconds", value);
-            case ACTIONBAR -> player.sendActionBar(msg);
-            case TITLE -> player.showTitle(Title.title(msg, Component.empty()));
+            case ACTIONBAR -> player.sendActionBar(
+                    messages.renderFor(player, "combat.remaining", "seconds", value));
+            case TITLE -> player.showTitle(Title.title(
+                    messages.renderFor(player, "combat.remaining", "seconds", value),
+                    Component.empty()));
         }
     }
 
