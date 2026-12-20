@@ -65,18 +65,24 @@ public final class DragonEggModule implements Module {
         ctx.services().publish(DragonEggTracker.class, tracker);
         server.addRecipe(compass.recipe());
         task = ctx.scheduler().runRepeating(Duration.ofSeconds(5), Duration.ofSeconds(5), () -> {
+            boolean refreshed = false;
             try {
-                processOfflineReturn();
+                refreshed = processOfflineReturn();
             } finally {
-                tracker.sample();
+                if (refreshed) {
+                    tracker.recordSample();
+                } else {
+                    tracker.sample();
+                }
                 server.getOnlinePlayers().forEach(compass::updateInventory);
             }
         });
     }
 
-    private void processOfflineReturn() {
+    private boolean processOfflineReturn() {
         try {
             offlineReturn.tick();
+            return true;
         } catch (IOException e) {
             throw new ModuleException("failed to return offline dragon egg; custody retained for recovery", e);
         }

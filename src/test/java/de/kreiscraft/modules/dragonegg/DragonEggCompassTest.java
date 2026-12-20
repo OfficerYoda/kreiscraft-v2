@@ -141,4 +141,33 @@ class DragonEggCompassTest {
         assertThat(player.nextActionBar()).isEqualTo(unavailable);
         assertThat(player.nextMessage()).isNull();
     }
+
+    @Test
+    void unchangedCompassSkipsInventorySlotRewriteUntilTargetChanges() {
+        var player = server.addPlayer();
+        ItemStack tracking = compass.recipe().getResult();
+        assertThat(compass.update(tracking)).isFalse();
+        player.getInventory().setItem(0, tracking);
+        var spiedInventory = org.mockito.Mockito.spy(player.getInventory());
+        var spiedPlayer = org.mockito.Mockito.spy(player);
+        org.mockito.Mockito.doReturn(spiedInventory).when(spiedPlayer).getInventory();
+
+        compass.updateInventory(spiedPlayer);
+        org.mockito.Mockito.verify(spiedInventory, org.mockito.Mockito.never())
+                .setItem(org.mockito.ArgumentMatchers.anyInt(), org.mockito.ArgumentMatchers.any());
+
+        var block = server.getWorld("world").getBlockAt(30, 70, 40);
+        block.setType(Material.DRAGON_EGG);
+        tracker.claimBlock(block);
+        tracker.sample();
+        compass.updateInventory(spiedPlayer);
+        org.mockito.Mockito.verify(spiedInventory, org.mockito.Mockito.times(1))
+                .setItem(org.mockito.ArgumentMatchers.eq(0), org.mockito.ArgumentMatchers.any());
+        assertThat(((CompassMeta) player.getInventory().getItem(0).getItemMeta()).getLodestone())
+                .isEqualTo(block.getLocation());
+
+        compass.updateInventory(spiedPlayer);
+        org.mockito.Mockito.verify(spiedInventory, org.mockito.Mockito.times(1))
+                .setItem(org.mockito.ArgumentMatchers.eq(0), org.mockito.ArgumentMatchers.any());
+    }
 }

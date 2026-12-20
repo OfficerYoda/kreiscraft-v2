@@ -336,4 +336,21 @@ class DragonEggTrackerTest {
         assertThat(tracker.holdsTrackedEgg(player)).isTrue();
         assertThat(tracker.ping().orElseThrow().position().x()).isEqualTo(7);
     }
+
+    @Test
+    void unchangedContainerRefreshDoesNotDirtyPersistedData() throws Exception {
+        var world = server.getWorld("world");
+        var block = world.getBlockAt(24, 70, 24);
+        block.setType(Material.BARREL);
+        var container = (org.bukkit.block.Container) block.getState();
+        container.getInventory().setItem(0, new ItemStack(Material.DRAGON_EGG));
+        assertThat(tracker.observeInventory(container.getInventory())).isTrue();
+        data.flushIfDirty();
+
+        var file = folder.resolve("data/dragon-egg.yml");
+        java.nio.file.Files.delete(file);
+        tracker.refresh();
+        data.flushIfDirty();
+        assertThat(java.nio.file.Files.exists(file)).isFalse();
+    }
 }

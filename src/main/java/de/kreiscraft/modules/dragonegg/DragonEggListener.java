@@ -1,10 +1,14 @@
 package de.kreiscraft.modules.dragonegg;
 
 import de.kreiscraft.core.scheduler.Scheduler;
-import de.kreiscraft.shared.inventory.ItemContents;
+import de.kreiscraft.modules.dragonegg.DragonEggData.Custody;
 import java.time.Duration;
-import java.util.Objects;
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.IdentityHashMap;
 import java.util.List;
+import java.util.Objects;
+import java.util.Set;
 import org.bukkit.Chunk;
 import org.bukkit.GameMode;
 import org.bukkit.Location;
@@ -12,6 +16,7 @@ import org.bukkit.Material;
 import org.bukkit.Server;
 import org.bukkit.block.Block;
 import org.bukkit.block.BlockFace;
+import org.bukkit.block.data.BlockData;
 import org.bukkit.entity.EnderDragon;
 import org.bukkit.entity.Entity;
 import org.bukkit.entity.FallingBlock;
@@ -34,25 +39,25 @@ import org.bukkit.event.entity.EntityPickupItemEvent;
 import org.bukkit.event.entity.EntityRemoveEvent;
 import org.bukkit.event.entity.ItemMergeEvent;
 import org.bukkit.event.entity.ItemSpawnEvent;
-import org.bukkit.event.inventory.PrepareItemCraftEvent;
+import org.bukkit.event.inventory.ClickType;
+import org.bukkit.event.inventory.InventoryAction;
 import org.bukkit.event.inventory.InventoryClickEvent;
-import org.bukkit.event.inventory.InventoryDragEvent;
-import org.bukkit.event.inventory.InventoryOpenEvent;
 import org.bukkit.event.inventory.InventoryCloseEvent;
+import org.bukkit.event.inventory.InventoryDragEvent;
 import org.bukkit.event.inventory.InventoryMoveItemEvent;
+import org.bukkit.event.inventory.InventoryOpenEvent;
 import org.bukkit.event.inventory.InventoryPickupItemEvent;
 import org.bukkit.event.inventory.InventoryType;
-import org.bukkit.event.inventory.InventoryAction;
-import org.bukkit.event.inventory.ClickType;
-import org.bukkit.event.world.ChunkUnloadEvent;
-import org.bukkit.inventory.Inventory;
-import org.bukkit.inventory.InventoryHolder;
+import org.bukkit.event.inventory.PrepareItemCraftEvent;
 import org.bukkit.event.player.PlayerInteractEvent;
 import org.bukkit.event.player.PlayerJoinEvent;
 import org.bukkit.event.player.PlayerQuitEvent;
 import org.bukkit.event.world.ChunkLoadEvent;
+import org.bukkit.event.world.ChunkUnloadEvent;
 import org.bukkit.event.world.EntitiesLoadEvent;
 import org.bukkit.event.world.WorldLoadEvent;
+import org.bukkit.inventory.Inventory;
+import org.bukkit.inventory.InventoryHolder;
 import org.bukkit.inventory.ItemStack;
 import org.bukkit.persistence.PersistentDataType;
 
@@ -61,7 +66,10 @@ public final class DragonEggListener implements Listener {
     private final DragonEggTracker tracker;
     private final DragonEggCompass compass;
     private final Scheduler scheduler;
+    private final Set<Inventory> pendingInventories = Collections.newSetFromMap(new IdentityHashMap<>());
+    private BlockData dragonEggData;
     private Location pendingDrop;
+    private boolean refreshScheduled;
     private boolean active = true;
 
     public DragonEggListener(Server server, DragonEggTracker tracker, DragonEggCompass compass, Scheduler scheduler) {
@@ -69,6 +77,13 @@ public final class DragonEggListener implements Listener {
         this.tracker = tracker;
         this.compass = compass;
         this.scheduler = scheduler;
+    }
+
+    private BlockData dragonEggData() {
+        if (dragonEggData == null) {
+            dragonEggData = Material.DRAGON_EGG.createBlockData();
+        }
+        return dragonEggData;
     }
 
     public void start() {
@@ -86,34 +101,45 @@ public final class DragonEggListener implements Listener {
 
     public void stop() {
         active = false;
+        refreshScheduled = false;
+        pendingInventories.clear();
     }
 
     private void discoverEntity(Entity entity) {
         if (entity instanceof Item item) {
-            tracker.trackItem(item);
-            ItemStack stack = item.getItemStack();
-            if (compass.isTrackingCompass(stack)) {
-                compass.update(stack);
-                item.setItemStack(stack);
-            }
+            discoverItem(item, item.getItemStack());
         } else if (entity instanceof FallingBlock falling) {
-            String id = falling.getPersistentDataContainer().get(DragonEggTracker.EGG_KEY, PersistentDataType.STRING);
-            if (tracker.matchesIdentity(id)) {
-                tracker.trackFalling(falling);
+            if (tracker.hasActiveIdentity()) {
+                String id = falling.getPersistentDataContainer().get(DragonEggTracker.EGG_KEY,
+                        PersistentDataType.STRING);
+                if (tracker.matchesIdentity(id)) {
+                    tracker.trackFalling(falling);
+                }
             }
-        } else if (entity instanceof InventoryHolder holder) {
+        } else if (entity instanceof InventoryHolder holder && !tracker.isDestroyed()) {
             tracker.observeInventory(holder.getInventory());
         }
     }
 
+    private void discoverItem(Item item, ItemStack stack) {
+        tracker.trackItem(item, stack);
+        if (compass.isTrackingCompass(stack) && compass.update(stack)) {
+            item.setItemStack(stack);
+        }
+    }
+
     private void discoverChunk(Chunk chunk) {
+        if (!tracker.shouldScanChunkContainers(chunk)) {
+            return;
+        }
         // ponytail: discover loaded tile inventories on lifecycle/transfer events, never load chunks or scan worlds each tick.
         for (var state : chunk.getTileEntities()) {
-            if (state instanceof org.bukkit.block.Container container) {
-                tracker.observeInventory(DragonEggTracker.containerInventory(container));
+            if (state instanceof org.bukkit.block.Container container
+                    && tracker.observeInventory(DragonEggTracker.containerInventory(container))) {
+                return;
             }
         }
-        if (tracker.claimed() || !chunk.contains(Material.DRAGON_EGG.createBlockData())) {
+        if (tracker.claimed() || !chunk.contains(dragonEggData())) {
             return;
         }
         // ponytail: only the first egg-containing loaded chunk is scanned, not the whole world.
@@ -130,32 +156,50 @@ public final class DragonEggListener implements Listener {
 
     @EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true)
     public void onPlace(BlockPlaceEvent event) {
-        if (tracker.claim(event.getItemInHand())) {
-            tracker.trackBlock(event.getBlockPlaced());
-        }
-        later(() -> {
-            if (event.getBlockPlaced().getState() instanceof org.bukkit.block.Container container) {
-                tracker.observeInventory(DragonEggTracker.containerInventory(container));
+        ItemStack hand = event.getItemInHand();
+        if (hand.getType() == Material.DRAGON_EGG) {
+            if (tracker.claim(hand)) {
+                tracker.trackBlock(event.getBlockPlaced());
             }
-        });
+            return;
+        }
+        if (DragonEggTracker.containsDragonEgg(hand)) {
+            Block placed = event.getBlockPlaced();
+            later(() -> {
+                if (placed.getState() instanceof org.bukkit.block.Container container) {
+                    tracker.observeInventory(DragonEggTracker.containerInventory(container));
+                }
+            });
+        }
     }
 
     @EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true)
     public void onTeleport(BlockFromToEvent event) {
-        if (tracker.isTrackedBlock(event.getBlock()) || tracker.claimBlock(event.getBlock())) {
+        Block block = event.getBlock();
+        if (block.getType() != Material.DRAGON_EGG) {
+            return;
+        }
+        if (tracker.isTrackedBlock(block) || tracker.claimBlock(block)) {
             tracker.trackBlock(event.getToBlock());
         }
     }
 
     @EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true)
     public void onFalling(EntityChangeBlockEvent event) {
+        Material to = event.getTo();
+        if (to != Material.AIR && to != Material.DRAGON_EGG) {
+            return;
+        }
         if (!(event.getEntity() instanceof FallingBlock falling)) {
             return;
         }
-        if (event.getTo() == Material.AIR
-                && (tracker.isTrackedBlock(event.getBlock()) || tracker.claimBlock(event.getBlock()))) {
-            tracker.trackFalling(falling);
-        } else if (event.getTo() == Material.DRAGON_EGG && tracker.isTrackedEntity(falling)) {
+        if (to == Material.AIR) {
+            Block block = event.getBlock();
+            if (block.getType() == Material.DRAGON_EGG
+                    && (tracker.isTrackedBlock(block) || tracker.claimBlock(block))) {
+                tracker.trackFalling(falling);
+            }
+        } else if (tracker.isTrackedEntity(falling)) {
             tracker.trackBlock(event.getBlock());
         }
     }
@@ -167,21 +211,28 @@ public final class DragonEggListener implements Listener {
             if (stack.getType() == Material.DRAGON_EGG) {
                 tracker.mark(stack);
                 event.getItemDrop().setItemStack(stack);
-                tracker.trackItem(event.getItemDrop());
+                tracker.trackItem(event.getItemDrop(), stack);
             }
         }
     }
 
     @EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true)
     public void onBreak(BlockBreakEvent event) {
-        if (tracker.isTrackedBlock(event.getBlock()) || tracker.claimBlock(event.getBlock())) {
-            if (!event.isDropItems() || event.getPlayer().getGameMode() == GameMode.CREATIVE) {
-                tracker.destroy();
-            } else {
-                awaitDrop(event.getBlock());
+        Block block = event.getBlock();
+        if (block.getType() == Material.DRAGON_EGG) {
+            if (tracker.isTrackedBlock(block) || tracker.claimBlock(block)) {
+                if (!event.isDropItems() || event.getPlayer().getGameMode() == GameMode.CREATIVE) {
+                    tracker.destroy();
+                } else {
+                    awaitDrop(block);
+                }
             }
+            scheduleRefresh();
+            return;
         }
-        later(tracker::refresh);
+        if (tracker.isTrackedContainerBlock(block)) {
+            scheduleRefresh();
+        }
     }
 
     private void awaitDrop(Block block) {
@@ -199,24 +250,28 @@ public final class DragonEggListener implements Listener {
     @EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true)
     public void onSpawn(ItemSpawnEvent event) {
         Item item = event.getEntity();
-        Location spawnedAt = item.getLocation();
+        ItemStack stack = item.getItemStack();
         // ponytail: correlate vanilla block drops only within their source block and tick;
         // use a source-aware drop event if Paper adds one for pistons/explosions.
-        if (item.getItemStack().getType() == Material.DRAGON_EGG && pendingDrop != null
-                && pendingDrop.getWorld().equals(item.getWorld())
-                && pendingDrop.getBlockX() == spawnedAt.getBlockX()
-                && pendingDrop.getBlockY() == spawnedAt.getBlockY()
-                && pendingDrop.getBlockZ() == spawnedAt.getBlockZ()) {
-            ItemStack stack = item.getItemStack();
-            tracker.mark(stack);
-            item.setItemStack(stack);
-            pendingDrop = null;
+        if (pendingDrop != null && stack.getType() == Material.DRAGON_EGG
+                && pendingDrop.getWorld().equals(item.getWorld())) {
+            Location spawnedAt = item.getLocation();
+            if (pendingDrop.getBlockX() == spawnedAt.getBlockX()
+                    && pendingDrop.getBlockY() == spawnedAt.getBlockY()
+                    && pendingDrop.getBlockZ() == spawnedAt.getBlockZ()) {
+                tracker.mark(stack);
+                item.setItemStack(stack);
+                pendingDrop = null;
+            }
         }
-        discoverEntity(item);
+        discoverItem(item, stack);
     }
 
     @EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true)
     public void onPickup(EntityPickupItemEvent event) {
+        if (!tracker.hasActiveIdentity()) {
+            return;
+        }
         if (tracker.containsTrackedEgg(event.getItem().getItemStack())) {
             if (event.getEntity() instanceof Player player && event.getRemaining() == 0) {
                 tracker.trackHolder(player);
@@ -248,12 +303,28 @@ public final class DragonEggListener implements Listener {
 
     @EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true)
     public void onEntityExplosion(EntityExplodeEvent event) {
-        event.blockList().stream().filter(tracker::isTrackedBlock).findFirst().ifPresent(this::awaitDrop);
+        if (!tracker.hasTrackedBlock()) {
+            return;
+        }
+        for (Block block : event.blockList()) {
+            if (tracker.isTrackedBlock(block)) {
+                awaitDrop(block);
+                return;
+            }
+        }
     }
 
     @EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true)
     public void onBlockExplosion(BlockExplodeEvent event) {
-        event.blockList().stream().filter(tracker::isTrackedBlock).findFirst().ifPresent(this::awaitDrop);
+        if (!tracker.hasTrackedBlock()) {
+            return;
+        }
+        for (Block block : event.blockList()) {
+            if (tracker.isTrackedBlock(block)) {
+                awaitDrop(block);
+                return;
+            }
+        }
     }
 
     @EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true)
@@ -267,6 +338,9 @@ public final class DragonEggListener implements Listener {
     }
 
     private void pistonDrop(Block piston, BlockFace direction, List<Block> moved) {
+        if (!tracker.hasTrackedBlock()) {
+            return;
+        }
         // Destroyed blocks are not necessarily in Bukkit's moved-block list.
         Block front = piston.getRelative(direction);
         if (tracker.isTrackedBlock(front)) {
@@ -334,17 +408,17 @@ public final class DragonEggListener implements Listener {
             return;
         }
         boolean top = event.getRawSlot() >= 0 && event.getRawSlot() < event.getView().getTopInventory().getSize();
-        boolean incoming = top && ItemContents.containsDragonEgg(event.getCursor());
+        boolean incoming = top && DragonEggTracker.containsDragonEgg(event.getCursor());
         if (top && event.getClick() == ClickType.NUMBER_KEY && event.getHotbarButton() >= 0) {
-            incoming |= ItemContents
+            incoming |= DragonEggTracker
                     .containsDragonEgg(event.getWhoClicked().getInventory().getItem(event.getHotbarButton()));
         }
         if (top && event.getClick() == ClickType.SWAP_OFFHAND) {
-            incoming |= ItemContents.containsDragonEgg(event.getWhoClicked().getInventory().getItemInOffHand());
+            incoming |= DragonEggTracker.containsDragonEgg(event.getWhoClicked().getInventory().getItemInOffHand());
         }
         incoming |= !top && event.getClickedInventory() != null
                 && event.getAction() == InventoryAction.MOVE_TO_OTHER_INVENTORY
-                && ItemContents.containsDragonEgg(event.getCurrentItem());
+                && DragonEggTracker.containsDragonEgg(event.getCurrentItem());
         if (incoming) {
             event.setCancelled(true);
             if (event.getWhoClicked() instanceof Player player) {
@@ -358,7 +432,7 @@ public final class DragonEggListener implements Listener {
         if (event.getView().getTopInventory().getType() == InventoryType.ENDER_CHEST
                 && event.getNewItems().entrySet().stream().anyMatch(entry -> entry.getKey() >= 0
                         && entry.getKey() < event.getView().getTopInventory().getSize()
-                        && ItemContents.containsDragonEgg(entry.getValue()))) {
+                        && DragonEggTracker.containsDragonEgg(entry.getValue()))) {
             event.setCancelled(true);
             if (event.getWhoClicked() instanceof Player player) {
                 compass.rejectEnderChest(player);
@@ -374,62 +448,134 @@ public final class DragonEggListener implements Listener {
         });
     }
 
-    private void inventoriesChanged(Inventory source, Inventory destination) {
-        later(() -> {
-            tracker.observeInventory(source);
-            tracker.observeInventory(destination);
+    private void scheduleRefresh() {
+        if (refreshScheduled) {
+            return;
+        }
+        refreshScheduled = true;
+        scheduler.runLater(Duration.ofMillis(50), () -> {
+            refreshScheduled = false;
+            if (!active) {
+                pendingInventories.clear();
+                return;
+            }
+            if (!pendingInventories.isEmpty()) {
+                var inventories = new ArrayList<>(pendingInventories);
+                pendingInventories.clear();
+                for (Inventory inventory : inventories) {
+                    tracker.observeInventory(inventory);
+                }
+            }
             tracker.refresh();
         });
     }
 
+    private void inventoriesChanged(Inventory source, Inventory destination) {
+        if (source != null) {
+            pendingInventories.add(source);
+        }
+        if (destination != null) {
+            pendingInventories.add(destination);
+        }
+        scheduleRefresh();
+    }
+
+    private static boolean clickInvolvesEgg(InventoryClickEvent event) {
+        if (DragonEggTracker.containsDragonEgg(event.getCursor())
+                || DragonEggTracker.containsDragonEgg(event.getCurrentItem())) {
+            return true;
+        }
+        ClickType click = event.getClick();
+        if (click == ClickType.NUMBER_KEY && event.getHotbarButton() >= 0) {
+            return DragonEggTracker
+                    .containsDragonEgg(event.getWhoClicked().getInventory().getItem(event.getHotbarButton()));
+        }
+        if (click == ClickType.SWAP_OFFHAND) {
+            return DragonEggTracker.containsDragonEgg(event.getWhoClicked().getInventory().getItemInOffHand());
+        }
+        return click == ClickType.UNKNOWN;
+    }
+
+    private static boolean dragInvolvesEgg(InventoryDragEvent event) {
+        ItemStack oldCursor = event.getOldCursor();
+        if (oldCursor != null && !oldCursor.getType().isAir()) {
+            return DragonEggTracker.containsDragonEgg(oldCursor);
+        }
+        for (ItemStack item : event.getNewItems().values()) {
+            if (DragonEggTracker.containsDragonEgg(item)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
     @EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true)
     public void onInventoryClick(InventoryClickEvent event) {
-        inventoriesChanged(event.getView().getBottomInventory(), event.getView().getTopInventory());
+        if (clickInvolvesEgg(event)) {
+            inventoriesChanged(event.getView().getBottomInventory(), event.getView().getTopInventory());
+        }
     }
 
     @EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true)
     public void onInventoryDrag(InventoryDragEvent event) {
-        inventoriesChanged(event.getView().getBottomInventory(), event.getView().getTopInventory());
+        if (dragInvolvesEgg(event)) {
+            inventoriesChanged(event.getView().getBottomInventory(), event.getView().getTopInventory());
+        }
     }
 
     @EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true)
     public void onInventoryOpen(InventoryOpenEvent event) {
-        tracker.observeInventory(event.getInventory());
+        if (!tracker.isDestroyed()) {
+            tracker.observeInventory(event.getInventory());
+        }
     }
 
     @EventHandler(priority = EventPriority.MONITOR)
     public void onInventoryClose(InventoryCloseEvent event) {
+        if (tracker.isDestroyed()) {
+            return;
+        }
+        Custody kind = tracker.custody();
+        if (tracker.claimed() && kind != Custody.UNKNOWN && kind != Custody.CONTAINER
+                && kind != Custody.INVENTORY_ENTITY
+                && !tracker.isTrackedPlayer(event.getPlayer())
+                && !DragonEggTracker.containsDragonEgg(event.getPlayer().getItemOnCursor())) {
+            return;
+        }
         inventoriesChanged(event.getView().getBottomInventory(), event.getInventory());
     }
 
     @EventHandler(priority = EventPriority.HIGHEST, ignoreCancelled = true)
     public void protectEnderChestMove(InventoryMoveItemEvent event) {
         if (event.getDestination().getType() == InventoryType.ENDER_CHEST
-                && ItemContents.containsDragonEgg(event.getItem())) {
+                && DragonEggTracker.containsDragonEgg(event.getItem())) {
             event.setCancelled(true);
         }
     }
 
     @EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true)
     public void onInventoryMove(InventoryMoveItemEvent event) {
-        inventoriesChanged(event.getSource(), event.getDestination());
+        if (DragonEggTracker.containsDragonEgg(event.getItem())) {
+            inventoriesChanged(event.getSource(), event.getDestination());
+        }
     }
 
     @EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true)
     public void onInventoryPickup(InventoryPickupItemEvent event) {
-        if (tracker.containsTrackedEgg(event.getItem().getItemStack())) {
+        ItemStack stack = event.getItem().getItemStack();
+        if (!DragonEggTracker.containsDragonEgg(stack)) {
+            return;
+        }
+        if (tracker.containsTrackedEgg(stack)) {
             tracker.trackInventory(event.getInventory());
         }
-        later(() -> {
-            tracker.observeInventory(event.getInventory());
-            tracker.refresh();
-        });
+        inventoriesChanged(event.getInventory(), null);
     }
 
     @EventHandler(priority = EventPriority.HIGHEST, ignoreCancelled = true)
     public void protectEnderChestPickup(InventoryPickupItemEvent event) {
         if (event.getInventory().getType() == InventoryType.ENDER_CHEST
-                && ItemContents.containsDragonEgg(event.getItem().getItemStack())) {
+                && DragonEggTracker.containsDragonEgg(event.getItem().getItemStack())) {
             event.setCancelled(true);
         }
     }
@@ -450,8 +596,7 @@ public final class DragonEggListener implements Listener {
     @EventHandler
     public void onCraft(PrepareItemCraftEvent event) {
         ItemStack result = event.getInventory().getResult();
-        if (compass.isTrackingCompass(result)) {
-            compass.update(result);
+        if (compass.isTrackingCompass(result) && compass.update(result)) {
             event.getInventory().setResult(result);
         }
     }

@@ -310,4 +310,83 @@ class DragonEggListenerTest {
         var meta = (org.bukkit.inventory.meta.CompassMeta) compass.recipe().getResult().getItemMeta();
         assertThat(meta.getLodestone()).isEqualTo(drop.getLocation());
     }
+
+    @Test
+    void idleBlockHopperAndChunkEventsSkipSchedulingAndTileScans() {
+        var scheduler = org.mockito.Mockito.spy(new de.kreiscraft.testsupport.MockScheduler());
+        var fastListener = new DragonEggListener(server, tracker,
+                new DragonEggCompass(server, tracker, mock(MessageService.class), now::get), scheduler);
+        var world = server.getWorld("world");
+        var player = server.addPlayer();
+        ItemStack egg = new ItemStack(Material.DRAGON_EGG);
+        tracker.claim(egg);
+        player.getInventory().setItem(0, egg);
+        tracker.trackHolder(player);
+
+        var stoneBlock = world.getBlockAt(5, 70, 5);
+        stoneBlock.setType(Material.STONE);
+        fastListener.onBreak(new org.bukkit.event.block.BlockBreakEvent(stoneBlock, player));
+        fastListener.onPlace(new org.bukkit.event.block.BlockPlaceEvent(stoneBlock, stoneBlock.getState(), stoneBlock,
+                new ItemStack(Material.STONE), player, true, org.bukkit.inventory.EquipmentSlot.HAND));
+
+        var water = world.getBlockAt(6, 70, 5);
+        water.setType(Material.WATER);
+        fastListener.onTeleport(new BlockFromToEvent(water, world.getBlockAt(7, 70, 5)));
+
+        var hopperBlock = world.getBlockAt(10, 70, 5);
+        hopperBlock.setType(Material.HOPPER);
+        var barrelBlock = world.getBlockAt(11, 70, 5);
+        barrelBlock.setType(Material.BARREL);
+        var hopperInv = ((org.bukkit.block.Container) hopperBlock.getState()).getInventory();
+        var barrelInv = ((org.bukkit.block.Container) barrelBlock.getState()).getInventory();
+        fastListener.onInventoryMove(new org.bukkit.event.inventory.InventoryMoveItemEvent(
+                hopperInv, new ItemStack(Material.COBBLESTONE), barrelInv, true));
+        var cobbleDrop = world.dropItem(new Location(world, 10, 71, 5), new ItemStack(Material.COBBLESTONE));
+        fastListener.onInventoryPickup(
+                new org.bukkit.event.inventory.InventoryPickupItemEvent(hopperInv, cobbleDrop));
+
+        var view = player.openInventory(barrelInv);
+        player.setItemOnCursor(new ItemStack(Material.STONE));
+        fastListener.onInventoryClick(new org.bukkit.event.inventory.InventoryClickEvent(view,
+                org.bukkit.event.inventory.InventoryType.SlotType.CONTAINER, 0,
+                org.bukkit.event.inventory.ClickType.LEFT, org.bukkit.event.inventory.InventoryAction.PLACE_ALL));
+
+        org.mockito.Mockito.verify(scheduler, org.mockito.Mockito.never())
+                .runLater(org.mockito.ArgumentMatchers.any(), org.mockito.ArgumentMatchers.any());
+
+        var chunk = org.mockito.Mockito.spy(world.getChunkAt(3, 3));
+        fastListener.onChunkLoad(new org.bukkit.event.world.ChunkLoadEvent(chunk, false));
+        fastListener.onChunkUnload(new org.bukkit.event.world.ChunkUnloadEvent(chunk, false));
+        org.mockito.Mockito.verify(chunk, org.mockito.Mockito.never()).getTileEntities();
+    }
+
+    @Test
+    void multipleEggTransfersInSameTickCoalesceIntoASingleScheduledRefresh() {
+        var scheduler = org.mockito.Mockito.spy(new de.kreiscraft.testsupport.MockScheduler());
+        var coalesced = new DragonEggListener(server, tracker,
+                new DragonEggCompass(server, tracker, mock(MessageService.class), now::get), scheduler);
+        var world = server.getWorld("world");
+        var firstBlock = world.getBlockAt(10, 70, 8);
+        firstBlock.setType(Material.HOPPER);
+        var secondBlock = world.getBlockAt(11, 70, 8);
+        secondBlock.setType(Material.HOPPER);
+        var thirdBlock = world.getBlockAt(12, 70, 8);
+        thirdBlock.setType(Material.BARREL);
+        var first = ((org.bukkit.block.Container) firstBlock.getState()).getInventory();
+        var second = ((org.bukkit.block.Container) secondBlock.getState()).getInventory();
+        var third = ((org.bukkit.block.Container) thirdBlock.getState()).getInventory();
+        ItemStack egg = new ItemStack(Material.DRAGON_EGG);
+        tracker.claim(egg);
+
+        coalesced.onInventoryMove(new org.bukkit.event.inventory.InventoryMoveItemEvent(first, egg, second, true));
+        coalesced.onInventoryMove(new org.bukkit.event.inventory.InventoryMoveItemEvent(second, egg, third, true));
+        third.setItem(0, egg);
+
+        org.mockito.Mockito.verify(scheduler, org.mockito.Mockito.times(1))
+                .runLater(org.mockito.ArgumentMatchers.any(), org.mockito.ArgumentMatchers.any());
+
+        scheduler.advance(java.time.Duration.ofMillis(50));
+        tracker.sample();
+        assertThat(tracker.ping().orElseThrow().position().x()).isEqualTo(12);
+    }
 }
