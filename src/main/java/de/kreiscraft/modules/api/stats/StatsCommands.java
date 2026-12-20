@@ -6,12 +6,9 @@ import io.papermc.paper.command.brigadier.CommandSourceStack;
 import java.nio.file.Path;
 import java.time.Clock;
 import java.time.Duration;
-import java.util.ArrayList;
-import java.util.List;
 import java.util.function.Consumer;
 import org.bukkit.Bukkit;
 import org.bukkit.Server;
-import org.bukkit.World;
 import org.bukkit.entity.Player;
 
 /** Wires the Bukkit-facing pieces of {@code /stats reset}. */
@@ -49,25 +46,12 @@ public final class StatsCommands {
                 ctx.messages()).node();
     }
 
-    private static List<Path> worldFolders(Server server) {
-        List<Path> candidates = new ArrayList<>();
-        List<World> worlds = server.getWorlds();
-        if (!worlds.isEmpty()) {
-            World main = worlds.get(0);
-            candidates.add(main.getWorldFolder().toPath());
-            candidates.add(server.getWorldContainer().toPath().resolve(main.getName()));
-        } else {
-            candidates.add(server.getWorldContainer().toPath().resolve("world"));
-        }
-        return candidates;
-    }
-
     private static Path statsDirectory(Server server) {
-        return OfflineStatsFiles.locate(worldFolders(server));
+        return OfflineStatsFiles.locate(OfflineStatsFiles.worldFolders(server));
     }
 
     private static Path advancementsDirectory(Server server) {
-        return OfflineAdvancementFiles.locate(worldFolders(server));
+        return OfflineAdvancementFiles.locate(OfflineStatsFiles.worldFolders(server));
     }
 
     @SuppressWarnings("deprecation")

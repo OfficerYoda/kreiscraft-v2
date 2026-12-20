@@ -1,12 +1,15 @@
 package de.kreiscraft.modules.api.stats;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
 import java.util.stream.Stream;
@@ -162,5 +165,85 @@ class OfflineStatsFilesTest {
 
         assertThat(OfflineStatsFiles.locate(List.of(first, dir.resolve("second"))))
                 .isEqualTo(first.resolve("players/stats"));
+    }
+
+    @Test
+    void readsAllTrackedCategoriesAndRenamedCustomKeysFromJson() throws Exception {
+        Files.writeString(file(ALICE), """
+                {
+                  "stats": {
+                    "minecraft:custom": {
+                      "minecraft:play_time": 72000,
+                      "minecraft:deaths": 3,
+                      "minecraft:drop": 14,
+                      "minecraft:open_chest": 22,
+                      "minecraft:enchant_item": 5,
+                      "minecraft:walk_one_cm": 5000,
+                      "minecraft:ignored_custom": 999
+                    },
+                    "minecraft:mined": {
+                      "minecraft:stone": 40,
+                      "minecraft:oak_log": 6
+                    },
+                    "minecraft:used": {
+                      "minecraft:cobblestone": 30,
+                      "minecraft:totem_of_undying": 1
+                    },
+                    "minecraft:crafted": {
+                      "minecraft:stick": 8,
+                      "minecraft:removed_legacy_item": 99
+                    },
+                    "minecraft:picked_up": {
+                      "minecraft:dirt": 12,
+                      "minecraft:removed_legacy_item": 50
+                    },
+                    "minecraft:killed": {
+                      "minecraft:zombie": 7
+                    }
+                  },
+                  "DataVersion": 4325
+                }
+                """);
+
+        RawStats raw = OfflineStatsFiles.read(dir, ALICE, Set.of("minecraft:stick", "minecraft:dirt"));
+
+        assertThat(raw.counter(VanillaStat.PLAY_ONE_MINUTE)).isEqualTo(72_000L);
+        assertThat(raw.counter(VanillaStat.DEATHS)).isEqualTo(3L);
+        assertThat(raw.counter(VanillaStat.DROP_COUNT)).isEqualTo(14L);
+        assertThat(raw.counter(VanillaStat.CHEST_OPENED)).isEqualTo(22L);
+        assertThat(raw.counter(VanillaStat.ITEM_ENCHANTED)).isEqualTo(5L);
+        assertThat(raw.counter(VanillaStat.WALK_ONE_CM)).isEqualTo(5_000L);
+        assertThat(raw.mined()).containsEntry("minecraft:stone", 40L).containsEntry("minecraft:oak_log", 6L);
+        assertThat(raw.used()).containsEntry("minecraft:cobblestone", 30L)
+                .containsEntry("minecraft:totem_of_undying", 1L);
+        assertThat(raw.crafted()).containsOnly(Map.entry("minecraft:stick", 8L));
+        assertThat(raw.pickedUp()).containsOnly(Map.entry("minecraft:dirt", 12L));
+        assertThat(raw.killed()).containsOnly(Map.entry("minecraft:zombie", 7L));
+    }
+
+    @Test
+    void missingStatsFileReadsAsEmpty() throws Exception {
+        RawStats raw = OfflineStatsFiles.read(dir, ALICE, Set.of());
+
+        assertThat(raw.counters()).isEmpty();
+        assertThat(raw.mined()).isEmpty();
+        assertThat(raw.used()).isEmpty();
+        assertThat(raw.crafted()).isEmpty();
+        assertThat(raw.pickedUp()).isEmpty();
+        assertThat(raw.killed()).isEmpty();
+    }
+
+    @Test
+    void corruptStatsFileThrowsIOException() throws Exception {
+        Files.writeString(file(ALICE), "{not valid json");
+
+        assertThatThrownBy(() -> OfflineStatsFiles.read(dir, ALICE, Set.of())).isInstanceOf(IOException.class);
+    }
+
+    @Test
+    void nonObjectStatsFieldThrowsIOException() throws Exception {
+        Files.writeString(file(ALICE), "{\"stats\":[]}");
+
+        assertThatThrownBy(() -> OfflineStatsFiles.read(dir, ALICE, Set.of())).isInstanceOf(IOException.class);
     }
 }

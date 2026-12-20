@@ -2,6 +2,7 @@ package de.kreiscraft.modules.api.stats;
 
 import java.time.Clock;
 import java.util.Map;
+import java.util.UUID;
 import org.bukkit.OfflinePlayer;
 import org.bukkit.Server;
 import org.bukkit.entity.Player;
@@ -73,6 +74,35 @@ public final class StatsCollector implements Listener {
         if (!paused && event.getBreeder() instanceof Player breeder) {
             service.animalBred(breeder.getUniqueId(), event.getEntityType().getKey().toString());
         }
+    }
+
+    /** Lightweight metadata captured on the main thread so offline stats JSON can be read off-thread. */
+    record OfflineMetadata(UUID uuid, String name, long firstJoinedAt, long lastSeenAt) {
+    }
+
+    /** Captures the immutable schema needed for off-thread offline file reads. Call on the main thread. */
+    BukkitStatReader.OfflineSchema offlineSchema() {
+        return reader.offlineSchema();
+    }
+
+    /**
+     * Extracts metadata of an offline player without calling {@code OfflinePlayer#getStatistic}.
+     * Returns {@code null} for someone who never played or has no name. Call on the main thread.
+     */
+    OfflineMetadata offlineMetadata(OfflinePlayer player) {
+        String name = player.getName();
+        if (name == null || !player.hasPlayedBefore()) {
+            return null;
+        }
+        long firstPlayed = player.getFirstPlayed();
+        long now = 0L;
+        if (firstPlayed <= 0) {
+            now = clock.millis();
+            firstPlayed = now;
+        }
+        long lastSeen = player.getLastSeen();
+        long lastSeenAt = lastSeen > 0 ? lastSeen : (now > 0 ? now : clock.millis());
+        return new OfflineMetadata(player.getUniqueId(), name, firstPlayed, lastSeenAt);
     }
 
     /**

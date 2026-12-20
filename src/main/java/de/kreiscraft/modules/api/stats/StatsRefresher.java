@@ -1,12 +1,15 @@
 package de.kreiscraft.modules.api.stats;
 
 import de.kreiscraft.core.scheduler.Scheduler;
+import java.io.IOException;
+import java.nio.file.Path;
 import java.time.Clock;
 import java.time.Duration;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Iterator;
 import java.util.List;
+import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.logging.Level;
 import java.util.logging.Logger;
 import org.bukkit.OfflinePlayer;
@@ -14,8 +17,11 @@ import org.bukkit.Server;
 import org.bukkit.entity.Player;
 
 /**
- * Keeps stats current without anyone rejoining. Runs on the main thread (Bukkit stat calls need it)
- * and hands plain values to {@link StatsService}.
+ * Keeps stats current without anyone rejoining. Online players are read on the main thread (their
+ * live {@code ServerStatsCounter} is in memory), while offline players' {@code <uuid>.json} files
+ * are parsed once off the main thread via {@link OfflineStatsFiles} to avoid Paper's per-call file
+ * re-parsing in {@code CraftOfflinePlayer#getStatistic}. Plain values are handed to
+ * {@link StatsService}.
  *
  * <ul>
  *   <li>A <b>sweep</b> re-reads every known player at startup and every {@code sweep-hours}, at most
@@ -40,7 +46,7 @@ final class StatsRefresher {
     private final Logger logger;
     private final Clock clock;
     private final List<Scheduler.Task> timers = new ArrayList<>();
-    private Scheduler.Task sweepTask;
+    private ActiveSweep activeSweep;
     private Scheduler.Task onlineTask;
     private boolean sweepReported;
     private boolean paused;
@@ -102,9 +108,9 @@ final class StatsRefresher {
     }
 
     private void cancelInFlight() {
-        if (sweepTask != null) {
-            sweepTask.cancel();
-            sweepTask = null;
+        if (activeSweep != null) {
+            activeSweep.cancel();
+            activeSweep = null;
         }
         if (onlineTask != null) {
             onlineTask.cancel();
@@ -113,7 +119,7 @@ final class StatsRefresher {
     }
 
     private void startSweep() {
-        if (stopped || paused || sweepTask != null) {
+        if (stopped || paused || activeSweep != null) {
             return;
         }
         Iterator<OfflinePlayer> roster;
@@ -124,28 +130,101 @@ final class StatsRefresher {
             finishSweep();
             return;
         }
-        sweepTask = scheduler.runRepeating(TICK, TICK, () -> sweepBatch(roster));
+        ActiveSweep sweep = new ActiveSweep(roster);
+        activeSweep = sweep;
+        sweep.tickTask = scheduler.runRepeating(TICK, TICK, () -> sweepBatch(sweep));
     }
 
-    private void sweepBatch(Iterator<OfflinePlayer> roster) {
-        List<StatsService.RawPlayerRefresh> batch = new ArrayList<>();
+    private void sweepBatch(ActiveSweep sweep) {
+        if (sweep.cancelled.get()) {
+            return;
+        }
+        if (!sweep.initialized) {
+            sweep.initialized = true;
+            sweep.statsDir = OfflineStatsFiles.locateExisting(server);
+            if (sweep.statsDir != null) {
+                sweep.schema = collector.offlineSchema();
+            }
+        }
+        List<StatsService.RawPlayerRefresh> syncBatch = new ArrayList<>();
+        List<StatsCollector.OfflineMetadata> offlineBatch = new ArrayList<>();
         long deadline = clock.millis() + TICK_BUDGET_MILLIS;
         int limit = config.batchSize();
-        for (int read = 0; read < limit && roster.hasNext(); read++) {
-            StatsService.RawPlayerRefresh refresh = readQuietly(roster.next());
-            if (refresh != null) {
-                batch.add(refresh);
+        for (int read = 0; read < limit && sweep.roster.hasNext(); read++) {
+            OfflinePlayer player = sweep.roster.next();
+            if (sweep.statsDir == null || player.isOnline()) {
+                StatsService.RawPlayerRefresh refresh = readQuietly(player);
+                if (refresh != null) {
+                    syncBatch.add(refresh);
+                }
+            } else {
+                StatsCollector.OfflineMetadata meta = readOfflineMetadataQuietly(player);
+                if (meta != null) {
+                    offlineBatch.add(meta);
+                }
             }
             if (clock.millis() >= deadline) {
                 break;
             }
         }
-        service.rawPlayersRefreshed(batch);
-        if (!roster.hasNext()) {
-            sweepTask.cancel();
-            sweepTask = null;
-            finishSweep();
+        service.rawPlayersRefreshed(syncBatch);
+        if (!sweep.roster.hasNext()) {
+            sweep.rosterExhausted = true;
+            if (sweep.tickTask != null) {
+                sweep.tickTask.cancel();
+                sweep.tickTask = null;
+            }
         }
+        if (!offlineBatch.isEmpty()) {
+            sweep.pendingAsyncBatches++;
+            scheduler.runAsync(() -> readOfflineBatchAsync(sweep, offlineBatch));
+        } else if (sweep.rosterExhausted && sweep.pendingAsyncBatches == 0) {
+            completeSweep(sweep);
+        }
+    }
+
+    private void readOfflineBatchAsync(ActiveSweep sweep, List<StatsCollector.OfflineMetadata> batch) {
+        List<StatsService.RawPlayerRefresh> results = new ArrayList<>(batch.size());
+        for (StatsCollector.OfflineMetadata meta : batch) {
+            if (sweep.cancelled.get()) {
+                return;
+            }
+            try {
+                RawStats raw = OfflineStatsFiles.read(sweep.statsDir, meta.uuid(), sweep.schema.validItems());
+                results.add(new StatsService.RawPlayerRefresh(meta.uuid(), meta.name(), meta.firstJoinedAt(),
+                        meta.lastSeenAt(), raw, sweep.schema.mapper()));
+            } catch (IOException | RuntimeException e) {
+                logger.log(Level.WARNING, "stats: could not read statistics of " + meta.uuid(), e);
+            }
+        }
+        if (sweep.cancelled.get()) {
+            return;
+        }
+        scheduler.runOnMain(() -> offlineBatchDone(sweep, results));
+    }
+
+    private void offlineBatchDone(ActiveSweep sweep, List<StatsService.RawPlayerRefresh> results) {
+        if (sweep.cancelled.get() || activeSweep != sweep) {
+            return;
+        }
+        List<StatsService.RawPlayerRefresh> stillOffline = new ArrayList<>(results.size());
+        for (StatsService.RawPlayerRefresh refresh : results) {
+            if (server.getPlayer(refresh.uuid()) == null) {
+                stillOffline.add(refresh);
+            }
+        }
+        service.rawPlayersRefreshed(stillOffline);
+        sweep.pendingAsyncBatches--;
+        if (sweep.rosterExhausted && sweep.pendingAsyncBatches == 0) {
+            completeSweep(sweep);
+        }
+    }
+
+    private void completeSweep(ActiveSweep sweep) {
+        if (activeSweep == sweep) {
+            activeSweep = null;
+        }
+        finishSweep();
     }
 
     private void finishSweep() {
@@ -218,6 +297,38 @@ final class StatsRefresher {
         } catch (RuntimeException e) {
             logger.log(Level.WARNING, "stats: could not read statistics of " + player.getUniqueId(), e);
             return null;
+        }
+    }
+
+    private StatsCollector.OfflineMetadata readOfflineMetadataQuietly(OfflinePlayer player) {
+        try {
+            return collector.offlineMetadata(player);
+        } catch (RuntimeException e) {
+            logger.log(Level.WARNING, "stats: could not read statistics of " + player.getUniqueId(), e);
+            return null;
+        }
+    }
+
+    private static final class ActiveSweep {
+        final Iterator<OfflinePlayer> roster;
+        final AtomicBoolean cancelled = new AtomicBoolean();
+        boolean initialized;
+        Path statsDir;
+        BukkitStatReader.OfflineSchema schema;
+        Scheduler.Task tickTask;
+        boolean rosterExhausted;
+        int pendingAsyncBatches;
+
+        ActiveSweep(Iterator<OfflinePlayer> roster) {
+            this.roster = roster;
+        }
+
+        void cancel() {
+            cancelled.set(true);
+            if (tickTask != null) {
+                tickTask.cancel();
+                tickTask = null;
+            }
         }
     }
 }

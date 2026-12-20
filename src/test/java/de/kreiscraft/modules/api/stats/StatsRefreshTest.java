@@ -8,22 +8,27 @@ import static org.mockito.Mockito.mockingDetails;
 import static org.mockito.Mockito.when;
 
 import de.kreiscraft.core.event.EventBus;
+import de.kreiscraft.core.scheduler.Scheduler;
 import de.kreiscraft.testsupport.MockScheduler;
 import io.javalin.Javalin;
 import io.javalin.json.JavalinJackson;
 import io.javalin.testtools.JavalinTest;
+import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
 import java.time.ZoneOffset;
+import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Queue;
 import java.util.UUID;
 import java.util.logging.Logger;
 import org.bukkit.OfflinePlayer;
 import org.bukkit.Server;
 import org.bukkit.Statistic;
+import org.bukkit.World;
 import org.bukkit.entity.Player;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -356,5 +361,203 @@ class StatsRefreshTest {
         assertThat(reads(players)).isEqualTo(2);
         tick(2);
         assertThat(reads(players)).isEqualTo(4);
+    }
+
+    @Test
+    void offlinePlayersAreReadFromJsonOffThreadWithoutCallingGetStatistic() throws Exception {
+        Path worldDir = Files.createDirectories(dir.resolve("world"));
+        Path statsDir = Files.createDirectories(worldDir.resolve("players/stats"));
+        World world = mock(World.class);
+        when(world.getWorldFolder()).thenReturn(worldDir.toFile());
+        when(world.getName()).thenReturn("world");
+        when(server.getWorlds()).thenReturn(List.of(world));
+        when(server.getWorldContainer()).thenReturn(dir.toFile());
+
+        OfflinePlayer veteran = offline(1, "Veteran", 0, 0);
+        Files.writeString(statsDir.resolve(veteran.getUniqueId() + ".json"), """
+                {"stats":{"minecraft:custom":{"minecraft:play_time":72000,"minecraft:deaths":4},
+                "minecraft:mined":{"minecraft:stone":15}},"DataVersion":4325}""");
+        Player alice = online(2, "Alice", 1_200, 1);
+        doReturn(List.of(alice)).when(server).getOnlinePlayers();
+        doReturn(new OfflinePlayer[] {veteran, alice}).when(server).getOfflinePlayers();
+
+        DeferredAsyncScheduler asyncScheduler = new DeferredAsyncScheduler();
+        feature = StatsFeature.start(new StatsConfig(true, 60, 5, 24, null, null), dir,
+                server, asyncScheduler, mock(EventBus.class), Logger.getLogger("test"),
+                Clock.fixed(NOW, ZoneOffset.UTC));
+
+        // First tick reads Alice (online) synchronously and queues Veteran's JSON read async.
+        asyncScheduler.advance(TICK);
+        feature.awaitIdle();
+        assertThat(reads(veteran)).isZero();
+        assertThat(reads(alice)).isEqualTo(1);
+        // Sweep must not finish until the queued async offline batch completes.
+        assertThat(asyncScheduler.pendingAsync()).isEqualTo(1);
+        asyncScheduler.advance(StatsService.DEFAULT_REBUILD_DELAY);
+        feature.awaitIdle();
+        assertThat(feature.snapshots().current()).isNull();
+
+        // Completing the async batch publishes Veteran's JSON stats and finishes the sweep.
+        asyncScheduler.runAllAsync();
+        feature.awaitIdle();
+        asyncScheduler.advance(StatsService.DEFAULT_REBUILD_DELAY);
+        feature.awaitIdle();
+
+        assertThat(reads(veteran)).isZero();
+        PlayerSummary vet = summary("Veteran");
+        assertThat(vet.online()).isFalse();
+        assertThat(vet.playtimeSeconds()).isEqualTo(3600L);
+        assertThat(vet.deaths()).isEqualTo(4);
+        assertThat(summary("Alice").playtimeSeconds()).isEqualTo(60L);
+    }
+
+    @Test
+    void corruptOfflineJsonSkipsOnlyThatPlayer() throws Exception {
+        Path worldDir = Files.createDirectories(dir.resolve("world"));
+        Path statsDir = Files.createDirectories(worldDir.resolve("players/stats"));
+        World world = mock(World.class);
+        when(world.getWorldFolder()).thenReturn(worldDir.toFile());
+        when(world.getName()).thenReturn("world");
+        when(server.getWorlds()).thenReturn(List.of(world));
+        when(server.getWorldContainer()).thenReturn(dir.toFile());
+
+        OfflinePlayer broken = offline(1, "Broken", 0, 0);
+        OfflinePlayer fine = offline(2, "Fine", 0, 0);
+        Files.writeString(statsDir.resolve(broken.getUniqueId() + ".json"), "{corrupt");
+        Files.writeString(statsDir.resolve(fine.getUniqueId() + ".json"),
+                "{\"stats\":{\"minecraft:custom\":{\"minecraft:deaths\":2}},\"DataVersion\":4325}");
+        doReturn(new OfflinePlayer[] {broken, fine}).when(server).getOfflinePlayers();
+
+        start(60, 5, 24);
+        tick(1);
+        settle();
+
+        assertThat(feature.snapshots().current().summaries()).extracting(PlayerSummary::name)
+                .containsExactly("Fine");
+        assertThat(summary("Fine").deaths()).isEqualTo(2);
+    }
+
+    @Test
+    void stoppingDuringInFlightAsyncSweepDiscardsStaleResults() throws Exception {
+        Path worldDir = Files.createDirectories(dir.resolve("world"));
+        Path statsDir = Files.createDirectories(worldDir.resolve("players/stats"));
+        World world = mock(World.class);
+        when(world.getWorldFolder()).thenReturn(worldDir.toFile());
+        when(world.getName()).thenReturn("world");
+        when(server.getWorlds()).thenReturn(List.of(world));
+        when(server.getWorldContainer()).thenReturn(dir.toFile());
+
+        OfflinePlayer veteran = offline(1, "Veteran", 0, 0);
+        Files.writeString(statsDir.resolve(veteran.getUniqueId() + ".json"),
+                "{\"stats\":{\"minecraft:custom\":{\"minecraft:deaths\":2}},\"DataVersion\":4325}");
+        doReturn(new OfflinePlayer[] {veteran}).when(server).getOfflinePlayers();
+
+        DeferredAsyncScheduler asyncScheduler = new DeferredAsyncScheduler();
+        feature = StatsFeature.start(new StatsConfig(true, 60, 5, 24, null, null), dir,
+                server, asyncScheduler, mock(EventBus.class), Logger.getLogger("test"),
+                Clock.fixed(NOW, ZoneOffset.UTC));
+
+        asyncScheduler.advance(TICK);
+        assertThat(asyncScheduler.pendingAsync()).isEqualTo(1);
+
+        feature.stop();
+        // Running the abandoned async task after stop must not throw or publish a snapshot.
+        asyncScheduler.runAllAsync();
+        assertThat(feature.snapshots().current()).isNull();
+    }
+
+    @Test
+    void playerWhoJoinsDuringInFlightAsyncSweepIsNotOverwrittenWithStaleOfflineStats() throws Exception {
+        Path worldDir = Files.createDirectories(dir.resolve("world"));
+        Path statsDir = Files.createDirectories(worldDir.resolve("players/stats"));
+        World world = mock(World.class);
+        when(world.getWorldFolder()).thenReturn(worldDir.toFile());
+        when(world.getName()).thenReturn("world");
+        when(server.getWorlds()).thenReturn(List.of(world));
+        when(server.getWorldContainer()).thenReturn(dir.toFile());
+
+        OfflinePlayer veteran = offline(1, "Veteran", 0, 0);
+        Files.writeString(statsDir.resolve(veteran.getUniqueId() + ".json"),
+                "{\"stats\":{\"minecraft:custom\":{\"minecraft:deaths\":99}},\"DataVersion\":4325}");
+        doReturn(new OfflinePlayer[] {veteran}).when(server).getOfflinePlayers();
+
+        DeferredAsyncScheduler asyncScheduler = new DeferredAsyncScheduler();
+        feature = StatsFeature.start(new StatsConfig(true, 60, 5, 24, null, null), dir,
+                server, asyncScheduler, mock(EventBus.class), Logger.getLogger("test"),
+                Clock.fixed(NOW, ZoneOffset.UTC));
+
+        asyncScheduler.advance(TICK);
+        assertThat(asyncScheduler.pendingAsync()).isEqualTo(1);
+
+        // Veteran logs in before the async offline read finishes.
+        Player joined = online(1, "Veteran", 20, 1);
+        when(server.getPlayer(veteran.getUniqueId())).thenReturn(joined);
+        feature.collector().playerOnline(joined);
+
+        asyncScheduler.runAllAsync();
+        feature.awaitIdle();
+        asyncScheduler.advance(StatsService.DEFAULT_REBUILD_DELAY);
+        feature.awaitIdle();
+
+        assertThat(summary("Veteran").online()).isTrue();
+        assertThat(summary("Veteran").deaths()).isZero();
+    }
+
+    /** MockScheduler variant that queues {@link #runAsync} tasks so tests control async completion order. */
+    private static final class DeferredAsyncScheduler implements Scheduler {
+        private final MockScheduler delegate = new MockScheduler();
+        private final Queue<Runnable> asyncQueue = new ArrayDeque<>();
+
+        @Override
+        public Task runOnMain(Runnable task) {
+            return delegate.runOnMain(task);
+        }
+
+        @Override
+        public Task runAsync(Runnable task) {
+            asyncQueue.add(task);
+            return new Task() {
+                private boolean cancelled;
+
+                @Override
+                public void cancel() {
+                    cancelled = true;
+                }
+
+                @Override
+                public boolean isCancelled() {
+                    return cancelled;
+                }
+            };
+        }
+
+        @Override
+        public Task runLater(Duration delay, Runnable task) {
+            return delegate.runLater(delay, task);
+        }
+
+        @Override
+        public Task runRepeating(Duration delay, Duration period, Runnable task) {
+            return delegate.runRepeating(delay, period, task);
+        }
+
+        @Override
+        public boolean isMainThread() {
+            return true;
+        }
+
+        void advance(Duration duration) {
+            delegate.advance(duration);
+        }
+
+        int pendingAsync() {
+            return asyncQueue.size();
+        }
+
+        void runAllAsync() {
+            while (!asyncQueue.isEmpty()) {
+                asyncQueue.poll().run();
+            }
+        }
     }
 }

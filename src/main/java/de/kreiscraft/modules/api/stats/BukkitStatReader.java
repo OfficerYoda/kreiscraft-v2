@@ -41,6 +41,16 @@ final class BukkitStatReader {
     record RawReading(RawStats raw, StatsMapper mapper) {
     }
 
+    /** Immutable item catalog and mapper captured on the main thread for off-thread offline file reads. */
+    record OfflineSchema(Set<String> validItems, StatsMapper mapper) {
+    }
+
+    /** Resolves and returns the immutable schema needed to read offline stats JSON off-thread. Call on the main thread. */
+    OfflineSchema offlineSchema() {
+        Resolved r = resolved();
+        return new OfflineSchema(r.validItemIds, r.mapper);
+    }
+
     /** Reads and maps one player's statistics. Call on the main thread. */
     StatsReading read(OfflinePlayer player) {
         RawReading reading = readRaw(player);
@@ -158,6 +168,7 @@ final class BukkitStatReader {
                 blockIdList.toArray(String[]::new),
                 items.toArray(Material[]::new),
                 itemIdList.toArray(String[]::new),
+                Set.copyOf(itemIdList),
                 usedItems.toArray(Material[]::new),
                 usedItemIdList.toArray(String[]::new),
                 entities.toArray(EntityType[]::new),
@@ -184,7 +195,7 @@ final class BukkitStatReader {
     }
 
     private record Resolved(VanillaStat[] counterKeys, Statistic[] counterStats, Material[] blocks, String[] blockIds,
-            Material[] items, String[] itemIds, Material[] usedItems, String[] usedItemIds, EntityType[] entities,
-            String[] entityIds, StatsMapper mapper) {
+            Material[] items, String[] itemIds, Set<String> validItemIds, Material[] usedItems, String[] usedItemIds,
+            EntityType[] entities, String[] entityIds, StatsMapper mapper) {
     }
 }
