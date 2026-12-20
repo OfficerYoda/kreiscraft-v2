@@ -38,20 +38,28 @@ public final class DragonEggCompass {
     }
 
     public boolean isTrackingCompass(ItemStack item) {
-        return item != null && item.getType() == Material.COMPASS
+        return item != null && item.getType() == Material.COMPASS && item.hasItemMeta()
                 && item.getPersistentDataContainer().has(KEY, PersistentDataType.BYTE);
     }
 
-    public void update(ItemStack item) {
+    public boolean update(ItemStack item) {
         if (!isTrackingCompass(item)) {
-            return;
+            return false;
         }
+        return applyTarget(item, resolveTarget());
+    }
+
+    private Location resolveTarget() {
         Location target = tracker.ping().map(p -> p.position().location(server)).orElse(null);
         if (target == null && !server.getWorlds().isEmpty()) {
             var world = server.getWorlds().getFirst();
             // An out-of-bounds lodestone makes the client spin, even in the Overworld.
             target = new Location(world, 0, world.getMinHeight() - 1, 0);
         }
+        return target;
+    }
+
+    private static boolean applyTarget(ItemStack item, Location target) {
         CompassMeta meta = (CompassMeta) item.getItemMeta();
         if (!Objects.equals(meta.getLodestone(), target) || meta.isLodestoneTracked()
                 || !meta.hasEnchantmentGlintOverride() || !meta.getEnchantmentGlintOverride()) {
@@ -59,7 +67,9 @@ public final class DragonEggCompass {
             meta.setLodestoneTracked(false);
             meta.setEnchantmentGlintOverride(true);
             item.setItemMeta(meta);
+            return true;
         }
+        return false;
     }
 
     public void report(Player player, ItemStack item) {
@@ -92,17 +102,28 @@ public final class DragonEggCompass {
 
     public void updateInventory(Player player) {
         var inventory = player.getInventory();
+        Location target = null;
+        boolean resolved = false;
         for (int slot = 0; slot < inventory.getSize(); slot++) {
             ItemStack item = inventory.getItem(slot);
             if (isTrackingCompass(item)) {
-                update(item);
-                inventory.setItem(slot, item);
+                if (!resolved) {
+                    target = resolveTarget();
+                    resolved = true;
+                }
+                if (applyTarget(item, target)) {
+                    inventory.setItem(slot, item);
+                }
             }
         }
         ItemStack cursor = player.getItemOnCursor();
         if (isTrackingCompass(cursor)) {
-            update(cursor);
-            player.setItemOnCursor(cursor);
+            if (!resolved) {
+                target = resolveTarget();
+            }
+            if (applyTarget(cursor, target)) {
+                player.setItemOnCursor(cursor);
+            }
         }
     }
 }
