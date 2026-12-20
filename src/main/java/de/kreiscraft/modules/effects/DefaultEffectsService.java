@@ -1,5 +1,6 @@
 package de.kreiscraft.modules.effects;
 
+import de.kreiscraft.shared.preferences.PlayerPreferences;
 import de.kreiscraft.shared.preferences.PlayerPreferencesService;
 import java.util.Optional;
 import java.util.UUID;
@@ -53,6 +54,18 @@ public final class DefaultEffectsService implements EffectsService {
     @Override
     public Optional<Particle> selectedParticle(UUID playerId) {
         return preferences.preferences(playerId).effectsParticle();
+    }
+
+    /**
+     * Returns the particle to emit for {@code playerId}, or {@code null} when effects are disabled
+     * or no particle has been explicitly selected. Reads preferences once per call.
+     */
+    Particle activeParticle(UUID playerId) {
+        PlayerPreferences prefs = preferences.preferences(playerId);
+        if (!prefs.effectsEnabled().orElse(defaultEnabled)) {
+            return null;
+        }
+        return prefs.effectsParticle().orElse(null);
     }
 
     @Override

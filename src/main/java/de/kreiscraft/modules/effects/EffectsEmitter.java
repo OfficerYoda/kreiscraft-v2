@@ -2,7 +2,7 @@ package de.kreiscraft.modules.effects;
 
 import de.kreiscraft.core.scheduler.Scheduler;
 import java.time.Duration;
-import java.util.Optional;
+import java.util.Collection;
 import java.util.function.Supplier;
 import org.bukkit.Location;
 import org.bukkit.Particle;
@@ -59,13 +59,14 @@ public final class EffectsEmitter {
     }
 
     private void emit() {
+        Collection<? extends Player> online = server.getOnlinePlayers();
+        if (online.isEmpty()) {
+            return;
+        }
         EffectsConfig cfg = config.get();
-        for (Player player : server.getOnlinePlayers()) {
-            if (!service.isEnabled(player.getUniqueId())) {
-                continue;
-            }
-            Optional<Particle> particle = service.selectedParticle(player.getUniqueId());
-            if (particle.isEmpty()) {
+        for (Player player : online) {
+            Particle particle = service.activeParticle(player.getUniqueId());
+            if (particle == null) {
                 continue;
             }
             Location location = player.getLocation();
@@ -74,7 +75,7 @@ public final class EffectsEmitter {
             // and data is null — correct for data-less particles.
             player.getWorld()
                     .<Void>spawnParticle(
-                            particle.get(),
+                            particle,
                             location,
                             cfg.count(),
                             cfg.offsetX(),

@@ -147,4 +147,24 @@ class DefaultEffectsServiceTest {
         assertThat(svc.isEnabled(a)).isFalse();
         assertThat(svc.isEnabled(b)).isTrue();
     }
+
+    @Test
+    void activeParticle_respectsEnabledStateAndSelection() {
+        UUID id = UUID.randomUUID();
+        DefaultEffectsService enabledDefault = service();
+        DefaultEffectsService disabledDefault =
+                new DefaultEffectsService(preferences, () -> config, false);
+
+        assertThat(enabledDefault.activeParticle(id)).isNull();
+
+        preferences.setEffectsParticle(id, Particle.FLAME);
+        assertThat(enabledDefault.activeParticle(id)).isEqualTo(Particle.FLAME);
+        assertThat(disabledDefault.activeParticle(id)).isNull();
+
+        preferences.setEffectsEnabled(id, false);
+        assertThat(enabledDefault.activeParticle(id)).isNull();
+
+        preferences.setEffectsEnabled(id, true);
+        assertThat(disabledDefault.activeParticle(id)).isEqualTo(Particle.FLAME);
+    }
 }

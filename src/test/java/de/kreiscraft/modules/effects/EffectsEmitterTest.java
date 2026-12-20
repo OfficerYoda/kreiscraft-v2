@@ -1,5 +1,6 @@
 package de.kreiscraft.modules.effects;
 
+import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyDouble;
 import static org.mockito.ArgumentMatchers.anyInt;
@@ -11,11 +12,14 @@ import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
+import de.kreiscraft.shared.preferences.PlayerPreferences;
+import de.kreiscraft.shared.preferences.PlayerPreferencesService;
 import de.kreiscraft.testsupport.InMemoryPlayerPreferencesService;
 import de.kreiscraft.testsupport.MockScheduler;
 import java.time.Duration;
 import java.util.List;
 import java.util.UUID;
+import java.util.concurrent.atomic.AtomicInteger;
 import org.bukkit.Location;
 import org.bukkit.Particle;
 import org.bukkit.Server;
@@ -175,5 +179,69 @@ class EffectsEmitterTest {
                         anyDouble(),
                         any(),
                         org.mockito.ArgumentMatchers.anyBoolean());
+    }
+
+    @Test
+    void emit_whenNoPlayersOnline_shortCircuitsWithoutReadingConfig() {
+        when(server.getOnlinePlayers()).thenAnswer(invocation -> List.of());
+        EffectsConfig cfg = config(Particle.HAPPY_VILLAGER, true);
+        AtomicInteger configReads = new AtomicInteger();
+        DefaultEffectsService service = new DefaultEffectsService(preferences, () -> cfg, true);
+        EffectsEmitter emitter =
+                new EffectsEmitter(
+                        service,
+                        () -> {
+                            configReads.incrementAndGet();
+                            return cfg;
+                        },
+                        server,
+                        scheduler,
+                        cfg.schedule());
+
+        scheduler.advance(Duration.ZERO);
+
+        assertThat(configReads.get()).isZero();
+        verify(world, never())
+                .<Void>spawnParticle(
+                        any(Particle.class),
+                        any(Location.class),
+                        anyInt(),
+                        anyDouble(),
+                        anyDouble(),
+                        anyDouble(),
+                        anyDouble(),
+                        any(),
+                        org.mockito.ArgumentMatchers.anyBoolean());
+        emitter.disable();
+    }
+
+    @Test
+    void emit_readsPreferencesOncePerOnlinePlayer() {
+        PlayerPreferencesService prefs = mock(PlayerPreferencesService.class);
+        when(prefs.preferences(playerId))
+                .thenReturn(
+                        PlayerPreferences.empty()
+                                .withEffectsEnabled(true)
+                                .withEffectsParticle(Particle.FLAME));
+        EffectsConfig cfg = config(Particle.HAPPY_VILLAGER, true);
+        DefaultEffectsService service = new DefaultEffectsService(prefs, () -> cfg, true);
+        EffectsEmitter emitter =
+                new EffectsEmitter(service, () -> cfg, server, scheduler, cfg.schedule());
+
+        scheduler.advance(Duration.ZERO);
+
+        verify(prefs, times(1)).preferences(playerId);
+        verify(world, times(1))
+                .<Void>spawnParticle(
+                        eq(Particle.FLAME),
+                        any(Location.class),
+                        anyInt(),
+                        anyDouble(),
+                        anyDouble(),
+                        anyDouble(),
+                        anyDouble(),
+                        isNull(),
+                        eq(true));
+        emitter.disable();
     }
 }
