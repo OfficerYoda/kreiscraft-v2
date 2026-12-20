@@ -17,6 +17,7 @@ public final class MotdListener implements Listener {
 
     private final Supplier<MotdConfig> config;
     private final RandomGenerator random;
+    private volatile Cache cache;
 
     public MotdListener(Supplier<MotdConfig> config, RandomGenerator random) {
         this.config = config;
@@ -32,8 +33,28 @@ public final class MotdListener implements Listener {
     Optional<Component> pick() {
         List<String> messages = config.get().messages();
         if (messages.isEmpty()) {
+            if (cache != null) {
+                cache = null;
+            }
             return Optional.empty();
         }
-        return Optional.of(MINI_MESSAGE.deserialize(messages.get(random.nextInt(messages.size()))));
+        Component[] parsed = parsedFor(messages);
+        return Optional.of(parsed[random.nextInt(parsed.length)]);
+    }
+
+    private Component[] parsedFor(List<String> messages) {
+        Cache snapshot = cache;
+        if (snapshot != null && snapshot.raw() == messages) {
+            return snapshot.parsed();
+        }
+        Component[] parsed = new Component[messages.size()];
+        for (int i = 0; i < messages.size(); i++) {
+            parsed[i] = MINI_MESSAGE.deserialize(messages.get(i));
+        }
+        cache = new Cache(messages, parsed);
+        return parsed;
+    }
+
+    private record Cache(List<String> raw, Component[] parsed) {
     }
 }

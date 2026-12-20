@@ -75,6 +75,24 @@ class MotdListenerTest {
         assertThat(listener.pick()).map(MotdListenerTest::plain).contains("top\nbottom");
     }
 
+    @Test
+    void repeatedPingsReuseParsedComponentsUntilConfigChanges() {
+        AtomicReference<MotdConfig> config =
+                new AtomicReference<>(new MotdConfig(List.of("<red>first", "<blue>second")));
+        MotdListener listener = new MotdListener(config::get, fixed(0));
+
+        Component first = listener.pick().orElseThrow();
+        assertThat(listener.pick().orElseThrow()).isSameAs(first);
+
+        config.set(new MotdConfig(List.of()));
+        assertThat(listener.pick()).isEmpty();
+
+        config.set(new MotdConfig(List.of("<green>updated")));
+        Component updated = listener.pick().orElseThrow();
+        assertThat(plain(updated)).isEqualTo("updated");
+        assertThat(listener.pick().orElseThrow()).isSameAs(updated);
+    }
+
     private static boolean contains(Component component, Class<? extends Component> type) {
         if (type.isInstance(component)) {
             return true;
