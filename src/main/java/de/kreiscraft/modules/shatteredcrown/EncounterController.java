@@ -77,15 +77,18 @@ public final class EncounterController implements Listener, AutoCloseable, Encou
     private final Server server;
     private final DragonBattleAccess battles;
     private ShatteredCrownConfig nextConfig;
+    private NamespacedKey nextWorldKey;
     private ShatteredCrownConfig config;
     private final Scheduler scheduler;
     private final MessageService messages;
+    private final boolean externalRecovery;
     private AttackDamage attackDamage;
 
     private record AttackDamage(Player player, EnderDragon source, AttackFamily attack) {
     }
 
-    private final List<Mob> defenders = new ArrayList<>();
+    private final Set<Mob> defenders = new java.util.LinkedHashSet<>();
+    private List<Location> batchOccupied;
     private final java.util.Map<UUID, Anchor> combatOwners = new java.util.HashMap<>();
     private final Set<UUID> groundedArrows = new HashSet<>();
     private final java.util.Map<UUID, org.bukkit.event.entity.EntityRemoveEvent.Cause> removalCauses =
@@ -231,21 +234,40 @@ public final class EncounterController implements Listener, AutoCloseable, Encou
         if (closed) {
             return 0;
         }
-        World world = dragon == null ? server.getWorld(NamespacedKey.fromString(nextConfig.worldKey()))
-                : dragon.getWorld();
+        World world = dragon == null ? server.getWorld(nextWorldKey) : dragon.getWorld();
+        if (world == null || unavailableWorlds.contains(world.getUID())) {
+            return 0;
+        }
         // Paper's world entity roster omits connected dead players awaiting respawn.
-        return world == null || unavailableWorlds.contains(world.getUID()) ? 0
-                : (int) server.getOnlinePlayers().stream().filter(player -> player.getWorld().equals(world)).count();
+        int count = 0;
+        for (Player player : server.getOnlinePlayers()) {
+            if (player.getWorld().equals(world)) {
+                count++;
+            }
+        }
+        return count;
     }
 
     public int combatPopulation() {
         return arena == null ? 0 : (int) dragon.getWorld().getPlayers().stream().filter(arena::participant).count();
     }
 
+    private boolean isManagedWorld(World world) {
+        return world != null && world.getEnvironment() == World.Environment.THE_END
+                && nextWorldKey.equals(world.getKey());
+    }
+
+    private boolean hasCandidateDragon(World world) {
+        if (!isManagedWorld(world) || unavailableWorlds.contains(world.getUID())) {
+            return false;
+        }
+        var battle = battles.battle(world);
+        return battle != null && battle.getEnderDragon() != null
+                && !battle.getEnderDragon().getUniqueId().equals(completed);
+    }
+
     private void recordEntry(World world) {
-        if (!closed && dragon == null && entryPopulation == 0 && world != null
-                && world.getKey().toString().equals(nextConfig.worldKey())
-                && world.getEnvironment() == World.Environment.THE_END
+        if (!closed && dragon == null && entryPopulation == 0 && isManagedWorld(world)
                 && !unavailableWorlds.contains(world.getUID())) {
             populationWorld = world.getUID();
             entryPopulation = server.getOnlinePlayers().size();
@@ -512,21 +534,31 @@ public final class EncounterController implements Listener, AutoCloseable, Encou
     public EncounterController(Server server, DragonBattleAccess battles,
             ShatteredCrownConfig config, Scheduler scheduler, MessageService messages,
             java.util.random.RandomGenerator random) {
+        this(server, battles, config, scheduler, messages, random, false);
+    }
+
+    EncounterController(Server server, DragonBattleAccess battles,
+            ShatteredCrownConfig config, Scheduler scheduler, MessageService messages,
+            java.util.random.RandomGenerator random, boolean externalRecovery) {
         this.random = java.util.Objects.requireNonNull(random);
         this.server = server;
         this.battles = battles;
         this.config = config;
         this.nextConfig = config;
+        this.nextWorldKey = NamespacedKey.fromString(config.worldKey());
         this.scheduler = scheduler;
         this.messages = messages;
+        this.externalRecovery = externalRecovery;
     }
 
     public void start() {
         if (closed) {
             return;
         }
-        server.getWorlds().forEach(world -> world.getEntities().forEach(this::recoverStale));
-        World occupied = server.getWorld(NamespacedKey.fromString(nextConfig.worldKey()));
+        if (!externalRecovery) {
+            server.getWorlds().forEach(world -> world.getEntities().forEach(this::recoverStale));
+        }
+        World occupied = server.getWorld(nextWorldKey);
         if (occupied != null && scalingPopulation() > 0) {
             recordEntry(occupied);
         }
@@ -542,6 +574,7 @@ public final class EncounterController implements Listener, AutoCloseable, Encou
             entryPopulation = 0;
         }
         nextConfig = next;
+        nextWorldKey = NamespacedKey.fromString(next.worldKey());
         retryDelay = 0;
     }
 
@@ -578,13 +611,14 @@ public final class EncounterController implements Listener, AutoCloseable, Encou
             return;
         }
         config = nextConfig;
-        World world = server.getWorld(NamespacedKey.fromString(config.worldKey()));
-        if (world == null || scalingPopulation() == 0) {
+        World world = server.getWorld(nextWorldKey);
+        int population = world == null ? 0 : scalingPopulation();
+        if (world == null || population == 0) {
             populationWorld = null;
             entryPopulation = 0;
         }
         if (world == null || unavailableWorlds.contains(world.getUID())
-                || world.getEnvironment() != World.Environment.THE_END || scalingPopulation() == 0) {
+                || world.getEnvironment() != World.Environment.THE_END || population == 0) {
             return;
         }
         recordEntry(world);
@@ -839,6 +873,9 @@ public final class EncounterController implements Listener, AutoCloseable, Encou
 
     @EventHandler(priority = EventPriority.MONITOR)
     public void onDamageAccepted(EntityDamageEvent event) {
+        if (dragon == null && damageReservations.isEmpty() && explosionReservations.isEmpty()) {
+            return;
+        }
         damageReservations.remove(event);
         Double reserved = explosionReservations.remove(event);
         if (reserved != null && !event.isCancelled() && explosionBuckets != null) {
@@ -1048,6 +1085,8 @@ public final class EncounterController implements Listener, AutoCloseable, Encou
         targets.forEach(player -> {
             player.playSound(lane.center, Sound.ENTITY_ENDER_DRAGON_GROWL, 0.7f, 1.4f);
         });
+        // Keep the display valid for flight/scope watchdogs without showing warning or lifetime countdowns.
+        lane.indicator.text(Component.empty());
         drawLane(lane);
         final Scheduler.Task[] refresh = new Scheduler.Task[1];
         refresh[0] = laneWork.repeating(Duration.ofMillis(250), Duration.ofMillis(250), () -> {
@@ -1117,6 +1156,7 @@ public final class EncounterController implements Listener, AutoCloseable, Encou
                 // Void columns still get a locked warning; no invented floor, bounded cleanup below.
                 return ground == null ? feet : ground;
             }).toList();
+            var participants = grounds.isEmpty() ? List.<Player>of() : attackParticipants();
             int[] remaining = {grounds.size()};
             for (Location ground : grounds) {
                 EncounterWork shot = owner.child(() -> {
@@ -1125,7 +1165,7 @@ public final class EncounterController implements Listener, AutoCloseable, Encou
                     }
                 });
                 shot.run(() -> {
-                    warnBombardment(ground, shot);
+                    warnBombardment(ground, shot, participants);
                     shot.later(seconds(config.bombardmentWarningSeconds()),
                             () -> resolveBombardment(ground, source, shot));
                 });
@@ -1172,7 +1212,7 @@ public final class EncounterController implements Listener, AutoCloseable, Encou
         shot.close();
     }
 
-    private void warnBombardment(Location ground, EncounterWork shot) {
+    private void warnBombardment(Location ground, EncounterWork shot, List<Player> participants) {
         TextDisplay warning = ground.getWorld().spawn(ground.clone().add(0, 1.5, 0), TextDisplay.class);
         shot.own(warning, "rain-warning");
         battles.faceWarningToViewer(warning);
@@ -1180,10 +1220,12 @@ public final class EncounterController implements Listener, AutoCloseable, Encou
             throw new IllegalStateException("Bombardment warning unavailable");
         }
         warning.text(Component.empty());
-        drawBombardment(ground);
+        Location[] ring = bombardmentRing(ground);
+        drawBombardment(ring);
         drawFallingBombardment(ground, 0);
-        attackParticipants()
-                .forEach(player -> player.playSound(ground, Sound.ENTITY_ENDER_DRAGON_GROWL, 0.7f, 1.4f));
+        for (Player player : participants) {
+            player.playSound(ground, Sound.ENTITY_ENDER_DRAGON_GROWL, 0.7f, 1.4f);
+        }
         int[] pulses = {0};
         Scheduler.Task refresh = shot.repeating(Duration.ofMillis(50), Duration.ofMillis(50), () -> {
             if (!warning.isValid()) {
@@ -1191,7 +1233,7 @@ public final class EncounterController implements Listener, AutoCloseable, Encou
                 return;
             }
             if (++pulses[0] % 5 == 0) {
-                drawBombardment(ground);
+                drawBombardment(ring);
             }
             drawFallingBombardment(ground, pulses[0] * 0.05 / config.bombardmentWarningSeconds());
         });
@@ -1271,7 +1313,9 @@ public final class EncounterController implements Listener, AutoCloseable, Encou
             }
             marks.put(target.getUniqueId(), mark);
             final double[] age = {0};
-            Component timer = preyTimer(config.preyCountdownSeconds());
+            String initialLabel = preyTimerLabel(config.preyCountdownSeconds());
+            final String[] lastLabel = {initialLabel};
+            Component timer = Component.text(initialLabel, NamedTextColor.GOLD);
             mark.text(timer);
             target.sendActionBar(timer);
             target.playSound(target.getLocation(), Sound.ENTITY_ENDER_DRAGON_GROWL, 0.7f, 1.4f);
@@ -1279,6 +1323,8 @@ public final class EncounterController implements Listener, AutoCloseable, Encou
             final int[] pulses = {0};
             final boolean[] circleLocked = {false};
             final Location[] lockedGround = {null};
+            final Location[] lockedMarkPos = {null};
+            final HuntArea[] lockedArea = {null};
             refresh[0] = owner.repeating(Duration.ofMillis(50), Duration.ofMillis(50), () -> {
                 if (!isParticipant(target) || !mark.isValid()) {
                     cancelMark(target);
@@ -1290,20 +1336,41 @@ public final class EncounterController implements Listener, AutoCloseable, Encou
                 if (!circleLocked[0] && remaining <= 1.0000001) {
                     circleLocked[0] = true;
                     Location ground = arena.groundBelow(target.getLocation());
-                    lockedGround[0] = ground == null ? null : ground.clone();
+                    if (ground != null) {
+                        lockedGround[0] = ground.clone();
+                        lockedMarkPos[0] = lockedGround[0].clone().add(0, 2.5, 0);
+                        lockedArea[0] = new HuntArea(lockedGround[0], config.poolRadius());
+                    }
                 }
                 if (!circleLocked[0]) {
-                    mark.teleport(target.getLocation().add(0, 2.5, 0));
-                } else if (lockedGround[0] != null) {
-                    mark.teleport(lockedGround[0].clone().add(0, 2.5, 0));
+                    if (!target.getWorld().equals(mark.getWorld()) || target.getX() != mark.getX()
+                            || target.getY() + 2.5 != mark.getY() || target.getZ() != mark.getZ()) {
+                        mark.teleport(target.getLocation().add(0, 2.5, 0));
+                    }
+                } else if (lockedMarkPos[0] != null) {
+                    Location desired = lockedMarkPos[0];
+                    if (!desired.getWorld().equals(mark.getWorld()) || desired.getX() != mark.getX()
+                            || desired.getY() != mark.getY() || desired.getZ() != mark.getZ()) {
+                        mark.teleport(desired);
+                    }
                 }
                 if (++pulses[0] % 2 == 0) {
-                    Component nextTimer = preyTimer(remaining);
-                    mark.text(nextTimer);
-                    target.sendActionBar(nextTimer);
-                    Location ground = circleLocked[0] ? lockedGround[0] : arena.groundBelow(target.getLocation());
-                    if (ground != null) {
-                        drawAreaRing(new HuntArea(ground, config.poolRadius()), Particle.FLAME);
+                    String nextLabel = preyTimerLabel(remaining);
+                    if (!nextLabel.equals(lastLabel[0])) {
+                        lastLabel[0] = nextLabel;
+                        Component nextTimer = Component.text(nextLabel, NamedTextColor.GOLD);
+                        mark.text(nextTimer);
+                        target.sendActionBar(nextTimer);
+                    }
+                    if (circleLocked[0]) {
+                        if (lockedArea[0] != null) {
+                            drawAreaRing(lockedArea[0], Particle.FLAME);
+                        }
+                    } else {
+                        Location ground = arena.groundBelow(target.getLocation());
+                        if (ground != null) {
+                            drawAreaRing(new HuntArea(ground, config.poolRadius()), Particle.FLAME);
+                        }
                     }
                 }
             });
@@ -1417,24 +1484,31 @@ public final class EncounterController implements Listener, AutoCloseable, Encou
         return !poolWork.isClosed();
     }
 
-    private void drawAreaRing(HuntArea area, Particle particle) {
-        dragon.getWorld().getPlayers().stream().filter(arena::participant).limit(64).forEach(player -> {
-            for (int point = 0; point < 32; point++) {
-                double angle = area.direction - area.halfAngle + point * area.halfAngle * 2 / 31;
-                CrownParticles.spawn(player, particle, area.point(angle, area.radius).add(0, 0.15, 0),
-                        1, 0, 0, 0, 0);
-            }
-            if (area.halfAngle != Math.PI) {
-                for (int point = 0; point <= 8; point++) {
-                    for (double side : new double[] {-area.halfAngle, area.halfAngle}) {
-                        CrownParticles.spawn(player, particle,
-                                area.point(area.direction + side, area.radius * point / 8)
-                                        .add(0, 0.15, 0),
-                                1, 0, 0, 0, 0);
-                    }
+    private List<Player> particleViewers(World world) {
+        List<Player> players = world.getPlayers();
+        List<Player> viewers = new ArrayList<>(Math.min(players.size(), 64));
+        for (Player player : players) {
+            if (arena.participant(player)) {
+                viewers.add(player);
+                if (viewers.size() == 64) {
+                    break;
                 }
             }
-        });
+        }
+        return viewers;
+    }
+
+    private void drawAreaRing(HuntArea area, Particle particle) {
+        List<Player> viewers = particleViewers(dragon.getWorld());
+        if (viewers.isEmpty()) {
+            return;
+        }
+        Location[] points = area.ringPoints();
+        for (Player player : viewers) {
+            for (Location spot : points) {
+                CrownParticles.spawn(player, particle, spot, 1, 0, 0, 0, 0);
+            }
+        }
     }
 
     private void dive(BreathLane lane, Player target, EncounterWork owner) {
@@ -1482,6 +1556,8 @@ public final class EncounterController implements Listener, AutoCloseable, Encou
         if (owner.isClosed()) {
             return;
         }
+        // Keep the display valid for flight/scope watchdogs without showing warning or lifetime countdowns.
+        lane.indicator.text(Component.empty());
         drawLane(lane);
         attackTargets().forEach(player -> player.playSound(lane.center, Sound.ENTITY_ENDER_DRAGON_GROWL, 0.7f, 1.4f));
         Location origin = source.getLocation();
@@ -1677,17 +1753,19 @@ public final class EncounterController implements Listener, AutoCloseable, Encou
             // ponytail: reuse the existing six-block local terrain projection.
             double previous = tick[0] * maxRadius / durationTicks;
             double radius = ++tick[0] * maxRadius / durationTicks;
-            var viewers = source.getWorld().getPlayers().stream().filter(arena::participant).limit(64).toList();
             if (tick[0] == 1 || tick[0] % 2 == 0) {
-                int points = Math.max(16, (int) Math.ceil(2 * Math.PI * radius));
-                for (int point = 0; point < points; point++) {
-                    double angle = point * 2 * Math.PI / points;
-                    Location ground = shockwaveGround(center,
-                            center.clone().add(Math.cos(angle) * radius, 0, Math.sin(angle) * radius));
-                    if (ground != null) {
-                        ground.add(0, 0.15, 0);
-                        for (Player viewer : viewers) {
-                            CrownParticles.spawn(viewer, Particle.DUST, ground, 1, 0, 0, 0, 0);
+                List<Player> viewers = particleViewers(source.getWorld());
+                if (!viewers.isEmpty()) {
+                    int points = Math.max(16, (int) Math.ceil(2 * Math.PI * radius));
+                    for (int point = 0; point < points; point++) {
+                        double angle = point * 2 * Math.PI / points;
+                        Location ground = shockwaveGround(center, center.getX() + Math.cos(angle) * radius,
+                                center.getZ() + Math.sin(angle) * radius);
+                        if (ground != null) {
+                            ground.add(0, 0.15, 0);
+                            for (Player viewer : viewers) {
+                                CrownParticles.spawn(viewer, Particle.DUST, ground, 1, 0, 0, 0, 0);
+                            }
                         }
                     }
                 }
@@ -1704,7 +1782,7 @@ public final class EncounterController implements Listener, AutoCloseable, Encou
                 if (distance < previous - 0.3 || distance > radius + 0.3 || distance >= maxRadius) {
                     continue;
                 }
-                Location ground = shockwaveGround(center, feet);
+                Location ground = shockwaveGround(center, feet.getX(), feet.getZ());
                 if (ground != null && feet.getY() >= ground.getY() - 0.3 && feet.getY() <= ground.getY() + 0.6
                         && hit.add(player.getUniqueId())) {
                     double amount = config.sweepDamage() * config.smashShockwaveDamagePercentage() / 100
@@ -1725,13 +1803,12 @@ public final class EncounterController implements Listener, AutoCloseable, Encou
         });
     }
 
-    private Location shockwaveGround(Location center, Location spot) {
-        if (!spot.getWorld().isChunkLoaded(spot.getBlockX() >> 4, spot.getBlockZ() >> 4)) {
+    private Location shockwaveGround(Location center, double x, double z) {
+        World world = center.getWorld();
+        if (!world.isChunkLoaded(Location.locToBlock(x) >> 4, Location.locToBlock(z) >> 4)) {
             return null;
         }
-        Location reference = spot.clone();
-        reference.setY(center.getY());
-        Location ground = AttackSurface.column(reference, 6, 6);
+        Location ground = AttackSurface.column(new Location(world, x, center.getY(), z), 6, 6);
         return ground != null && arena.contains(ground) ? ground : null;
     }
 
@@ -1837,6 +1914,10 @@ public final class EncounterController implements Listener, AutoCloseable, Encou
 
     @EventHandler(priority = EventPriority.HIGHEST, ignoreCancelled = true)
     public void onFlightPush(io.papermc.paper.event.entity.EntityKnockbackEvent event) {
+        if (dragon == null && combatOwners.isEmpty() && anchors.isEmpty()
+                && (!(event.getEntity() instanceof Player) || !isManagedWorld(event.getEntity().getWorld()))) {
+            return;
+        }
         if (event instanceof io.papermc.paper.event.entity.EntityPushedByEntityAttackEvent pushed) {
             Entity source = pushed.getPushedBy() instanceof ComplexEntityPart part ? part.getParent()
                     : pushed.getPushedBy();
@@ -1849,8 +1930,12 @@ public final class EncounterController implements Listener, AutoCloseable, Encou
     }
 
     private void drawPool(HuntArea pool) {
+        List<Player> viewers = particleViewers(dragon.getWorld());
+        if (viewers.isEmpty()) {
+            return;
+        }
         // Resample a uniform filled disk each refresh so particles don't form persistent columns.
-        List<Location> points = new ArrayList<>();
+        List<Location> points = new ArrayList<>(64);
         var random = ThreadLocalRandom.current();
         for (int point = 0; point < 64; point++) {
             double radius = pool.radius * Math.sqrt(random.nextDouble());
@@ -1859,11 +1944,11 @@ public final class EncounterController implements Listener, AutoCloseable, Encou
                 points.add(spot.add(0, 0.35, 0));
             }
         }
-        dragon.getWorld().getPlayers().stream().filter(arena::participant).limit(64).forEach(player -> {
+        for (Player player : viewers) {
             for (Location spot : points) {
                 CrownParticles.spawn(player, Particle.DRAGON_BREATH, spot, 1, 0, 0.15, 0, 0);
             }
-        });
+        }
     }
 
     private void warnSweep() {
@@ -1955,49 +2040,57 @@ public final class EncounterController implements Listener, AutoCloseable, Encou
     }
 
     private void drawLane(BreathLane lane) {
-        // Keep the display valid for flight/scope watchdogs without showing warning or lifetime countdowns.
-        lane.indicator.text(Component.empty());
         if (!config.movementAttacks() && debugAttack != DebugAttack.DIVE) {
             return;
         }
-        dragon.getWorld().getPlayers().stream().filter(arena::participant).limit(64).forEach(player -> {
-            int steps = (int) Math.ceil(lane.length);
-            for (int point = 0; point <= steps; point++) {
-                double along = -lane.length / 2 + point * lane.length / steps;
-                for (double across : new double[] {-lane.width / 2, lane.width / 2}) {
-                    Location edge = lane.point(along, across);
-                    if (lane.surface != null && lane.surface.project(edge) == null) {
-                        continue; // Never invent a floating warning above a hole.
-                    }
-                    CrownParticles.spawn(player, Particle.FLAME, edge.add(0, 0.15, 0), 1, 0, 0, 0, 0);
-                }
+        List<Player> viewers = particleViewers(dragon.getWorld());
+        if (viewers.isEmpty()) {
+            return;
+        }
+        Location[] edges = lane.edgePoints();
+        for (Player player : viewers) {
+            for (Location edge : edges) {
+                CrownParticles.spawn(player, Particle.FLAME, edge, 1, 0, 0, 0, 0);
             }
-        });
+        }
     }
 
-    private void drawBombardment(Location impact) {
-        dragon.getWorld().getPlayers().stream().filter(arena::participant).limit(64).forEach(player -> {
-            for (int point = 0; point < 32; point++) {
-                double angle = point * Math.PI * 2 / 32;
-                CrownParticles.spawn(player, Particle.FLAME,
-                        impact.clone().add(Math.cos(angle) * config.bombardmentRadius(),
-                                0.15, Math.sin(angle) * config.bombardmentRadius()),
-                        1, 0, 0, 0, 0);
+    private Location[] bombardmentRing(Location impact) {
+        double radius = config.bombardmentRadius();
+        Location[] ring = new Location[32];
+        for (int point = 0; point < 32; point++) {
+            double angle = point * Math.PI * 2 / 32;
+            ring[point] = impact.clone().add(Math.cos(angle) * radius, 0.15, Math.sin(angle) * radius);
+        }
+        return ring;
+    }
+
+    private void drawBombardment(Location[] ring) {
+        List<Player> viewers = particleViewers(dragon.getWorld());
+        if (viewers.isEmpty()) {
+            return;
+        }
+        for (Player player : viewers) {
+            for (Location spot : ring) {
+                CrownParticles.spawn(player, Particle.FLAME, spot, 1, 0, 0, 0, 0);
             }
-        });
+        }
     }
 
     private void drawFallingBombardment(Location impact, double progress) {
+        List<Player> viewers = particleViewers(dragon.getWorld());
+        if (viewers.isEmpty()) {
+            return;
+        }
         double top = Math.min(impact.getY() + BOMBARDMENT_CEILING, impact.getWorld().getMaxHeight() - 1);
         Location flame = impact.clone();
         flame.setY(top + (impact.getY() + 0.5 - top) * Math.min(1, progress));
         // ponytail: cosmetic tube; impact resolution is the single damage path.
-        dragon.getWorld().getPlayers().stream().filter(arena::participant).limit(64)
-                .forEach(player -> {
-                    CrownParticles.spawn(player, Particle.FLAME, flame, 8, 0.15, 0.15, 0.15, 0);
-                    // Dust appears immediately; portal particles grow slowly into view.
-                    CrownParticles.spawn(player, Particle.DUST, flame, 2, 0.15, 0.15, 0.15, 0);
-                });
+        for (Player player : viewers) {
+            CrownParticles.spawn(player, Particle.FLAME, flame, 8, 0.15, 0.15, 0.15, 0);
+            // Dust appears immediately; portal particles grow slowly into view.
+            CrownParticles.spawn(player, Particle.DUST, flame, 2, 0.15, 0.15, 0.15, 0);
+        }
     }
 
     private void stopBombardments() {
@@ -2022,22 +2115,42 @@ public final class EncounterController implements Listener, AutoCloseable, Encou
     @EventHandler(priority = EventPriority.MONITOR)
     public void onWorldLoad(WorldLoadEvent event) {
         unavailableWorlds.remove(event.getWorld().getUID());
-        event.getWorld().getEntities().forEach(this::recoverStale);
+        if (!externalRecovery) {
+            event.getWorld().getEntities().forEach(this::recoverStale);
+        }
     }
 
     @EventHandler(priority = EventPriority.MONITOR)
     public void onEntitiesLoad(EntitiesLoadEvent event) {
-        event.getEntities().forEach(this::recoverStale);
+        if (!externalRecovery) {
+            event.getEntities().forEach(this::recoverStale);
+        }
     }
 
     private void recoverStale(Entity entity) {
         EncounterRecovery.recover(entity, owns(entity));
     }
 
+    private Anchor findAnchor(Entity entity) {
+        if (entity == null || anchors.isEmpty()) {
+            return null;
+        }
+        for (Anchor anchor : anchors) {
+            if (entity.equals(anchor.crystal)) {
+                return anchor;
+            }
+        }
+        return null;
+    }
+
     boolean owns(Entity entity) {
-        return entity.equals(dragon)
-                || anchors.stream().anyMatch(anchor -> entity.equals(anchor.crystal)) || defenders.contains(entity)
-                || work != null && work.owns(entity) || attackWork != null && attackWork.owns(entity);
+        if (dragon == null) {
+            return false;
+        }
+        if (entity.equals(dragon) || defenders.contains(entity) || findAnchor(entity) != null) {
+            return true;
+        }
+        return work != null && work.owns(entity) || attackWork != null && attackWork.owns(entity);
     }
 
     /** Registers a persistent encounter-owned entity for cleanup and restart discovery. */
@@ -2162,11 +2275,26 @@ public final class EncounterController implements Listener, AutoCloseable, Encou
         return work;
     }
 
+    private List<Location> snapshotOccupied() {
+        List<Location> occupied = new ArrayList<>(anchors.size() + defenders.size());
+        for (Anchor objective : anchors) {
+            occupied.add(objective.home);
+        }
+        for (Mob mob : defenders) {
+            if (mob.isValid() && !mob.isDead()) {
+                occupied.add(mob.getLocation());
+            }
+        }
+        return occupied;
+    }
+
     private Location defenderSite(Anchor anchor) {
-        var occupied = java.util.stream.Stream.concat(anchors.stream().map(objective -> objective.home),
-                defenders.stream().filter(mob -> mob.isValid() && !mob.isDead()).map(Mob::getLocation)).toList();
-        return arena.defenderSite(anchor.home, anchor.spawnIndex++, anchor.spawnCount,
-                occupied);
+        List<Location> occupied = batchOccupied != null ? batchOccupied : snapshotOccupied();
+        Location site = arena.defenderSite(anchor.home, anchor.spawnIndex++, anchor.spawnCount, occupied);
+        if (batchOccupied != null) {
+            batchOccupied.add(site);
+        }
+        return site;
     }
 
     private EnderCrystal spawnAnchor(Location ground) {
@@ -2282,7 +2410,11 @@ public final class EncounterController implements Listener, AutoCloseable, Encou
     }
 
     private int living() {
-        return anchors.stream().mapToInt(anchor -> anchor.wave.size()).sum();
+        int total = 0;
+        for (Anchor anchor : anchors) {
+            total += anchor.wave.size();
+        }
+        return total;
     }
 
     /** Releases queued defenders into free slots, then targets the new ones at once. */
@@ -2316,18 +2448,26 @@ public final class EncounterController implements Listener, AutoCloseable, Encou
      * still has a queue, so an Anchor that finishes early donates its share to the rest.
      */
     private void releaseQueued() {
-        while (true) {
-            Anchor next = null;
-            for (Anchor anchor : anchors) {
-                if (!anchor.pending.isEmpty() && (next == null || anchor.wave.size() < next.wave.size())) {
-                    next = anchor;
+        List<Location> previousBatch = batchOccupied;
+        try {
+            while (true) {
+                Anchor next = null;
+                for (Anchor anchor : anchors) {
+                    if (!anchor.pending.isEmpty() && (next == null || anchor.wave.size() < next.wave.size())) {
+                        next = anchor;
+                    }
                 }
+                // Wait for room rather than skipping ahead, so a three-mob tower is never starved by single mobs.
+                if (next == null || next.pending.peek().size() > config.maxDefenders() - living()) {
+                    return;
+                }
+                if (batchOccupied == null) {
+                    batchOccupied = snapshotOccupied();
+                }
+                next.pending.poll().spawn().run();
             }
-            // Wait for room rather than skipping ahead, so a three-mob tower is never starved by single mobs.
-            if (next == null || next.pending.peek().size() > config.maxDefenders() - living()) {
-                return;
-            }
-            next.pending.poll().spawn().run();
+        } finally {
+            batchOccupied = previousBatch;
         }
     }
 
@@ -2392,7 +2532,13 @@ public final class EncounterController implements Listener, AutoCloseable, Encou
             return;
         }
         if (cycleQueue.isEmpty()) {
-            anchors.stream().flatMap(anchor -> anchor.wave.stream()).filter(Mob::isValid).forEach(cycleQueue::add);
+            for (Anchor anchor : anchors) {
+                for (Mob defender : anchor.wave) {
+                    if (defender.isValid()) {
+                        cycleQueue.add(defender);
+                    }
+                }
+            }
             sliceSize = (cycleQueue.size() + TARGET_CYCLE_TICKS - 1) / TARGET_CYCLE_TICKS;
         }
         if (cycleQueue.isEmpty()) {
@@ -2657,12 +2803,22 @@ public final class EncounterController implements Listener, AutoCloseable, Encou
                 + " removal=" + removalCauses.get(mob.getUniqueId());
     }
 
-    /** Remembers why an owned defender vanished without dying, so recovery can report it. */
+    /** Remembers why an owned defender vanished without dying, and prunes removed owned projectiles. */
     @EventHandler(priority = EventPriority.MONITOR)
     public void onDefenderRemoved(org.bukkit.event.entity.EntityRemoveEvent event) {
-        if (event.getEntity() instanceof Mob && combatOwners.containsKey(event.getEntity().getUniqueId())
+        if (combatOwners.isEmpty()) {
+            return;
+        }
+        Entity entity = event.getEntity();
+        UUID id = entity.getUniqueId();
+        if (entity instanceof Mob && combatOwners.containsKey(id)
                 && event.getCause() != org.bukkit.event.entity.EntityRemoveEvent.Cause.DEATH) {
-            removalCauses.put(event.getEntity().getUniqueId(), event.getCause());
+            removalCauses.put(id, event.getCause());
+        } else if (entity instanceof Projectile && combatOwners.remove(id) != null) {
+            if (waveWork != null && !waveWork.isClosed()) {
+                waveWork.forget(entity);
+            }
+            groundedArrows.remove(id);
         }
     }
 
@@ -2693,8 +2849,7 @@ public final class EncounterController implements Listener, AutoCloseable, Encou
             return arena.protectedArrival(location);
         }
         World world = location.getWorld();
-        if (world == null || !world.getKey().toString().equals(nextConfig.worldKey())
-                || world.getEnvironment() != World.Environment.THE_END) {
+        if (!isManagedWorld(world)) {
             return false;
         }
         var battle = battles.battle(world);
@@ -2704,7 +2859,14 @@ public final class EncounterController implements Listener, AutoCloseable, Encou
 
     @EventHandler(priority = EventPriority.HIGHEST, ignoreCancelled = true)
     public void onDamage(EntityDamageEvent event) {
-        Entity target = event.getEntity() instanceof ComplexEntityPart part ? part.getParent() : event.getEntity();
+        Entity rawTarget = event.getEntity();
+        if (dragon == null && combatOwners.isEmpty() && anchors.isEmpty()
+                && (!isManagedWorld(rawTarget.getWorld())
+                        || !(rawTarget instanceof Player || rawTarget instanceof EnderDragon
+                                || rawTarget instanceof ComplexEntityPart))) {
+            return;
+        }
+        Entity target = rawTarget instanceof ComplexEntityPart part ? part.getParent() : rawTarget;
         Entity direct = event instanceof EntityDamageByEntityEvent byEntity ? byEntity.getDamager()
                 : event.getDamageSource().getDirectEntity();
         Entity source = event.getDamageSource().getCausingEntity();
@@ -2745,7 +2907,7 @@ public final class EncounterController implements Listener, AutoCloseable, Encou
         if (dragon == null) {
             return;
         }
-        Anchor objective = anchors.stream().filter(anchor -> target.equals(anchor.crystal)).findFirst().orElse(null);
+        Anchor objective = findAnchor(target);
         boolean enemy = target.equals(dragon) || objective != null || ownsCombatant(target);
         if (enemy && (protectedSource(source) || protectedSource(direct)
                 || protectedSource(event.getDamageSource().getDirectEntity()))) {
@@ -2795,8 +2957,7 @@ public final class EncounterController implements Listener, AutoCloseable, Encou
 
     private boolean isManagedDragon(EnderDragon candidate) {
         World world = candidate.getWorld();
-        if (!world.getKey().toString().equals(nextConfig.worldKey())
-                || world.getEnvironment() != World.Environment.THE_END || unavailableWorlds.contains(world.getUID())) {
+        if (!isManagedWorld(world) || unavailableWorlds.contains(world.getUID())) {
             return false;
         }
         var battle = battles.battle(world);
@@ -2824,7 +2985,7 @@ public final class EncounterController implements Listener, AutoCloseable, Encou
     private boolean encounterEnemy(Entity entity) {
         Entity target = entity instanceof ComplexEntityPart part ? part.getParent() : entity;
         return target.equals(dragon) || target instanceof EnderDragon candidate && isManagedDragon(candidate)
-                || ownsCombatant(target) || anchors.stream().anyMatch(anchor -> target.equals(anchor.crystal));
+                || ownsCombatant(target) || findAnchor(target) != null;
     }
 
     private boolean combatAlly(Entity entity) {
@@ -2892,7 +3053,7 @@ public final class EncounterController implements Listener, AutoCloseable, Encou
 
     @EventHandler(priority = EventPriority.LOWEST)
     public void onCombatLaunch(ProjectileLaunchEvent event) {
-        if (event.getEntity().getShooter() instanceof Entity source) {
+        if (!combatOwners.isEmpty() && event.getEntity().getShooter() instanceof Entity source) {
             inheritOwnership(event.getEntity(), source);
         }
     }
@@ -2922,6 +3083,9 @@ public final class EncounterController implements Listener, AutoCloseable, Encou
 
     @EventHandler(priority = EventPriority.LOWEST)
     public void onCombatSpawn(EntitySpawnEvent event) {
+        if (combatOwners.isEmpty()) {
+            return;
+        }
         Entity entity = event.getEntity();
         if (entity instanceof Projectile projectile && projectile.getShooter() instanceof Entity source) {
             inheritOwnership(entity, source);
@@ -2953,14 +3117,14 @@ public final class EncounterController implements Listener, AutoCloseable, Encou
 
     @EventHandler(priority = EventPriority.HIGHEST, ignoreCancelled = true)
     public void onIgnite(BlockIgniteEvent event) {
-        if (anchors.stream().anyMatch(anchor -> anchor.crystal.equals(event.getIgnitingEntity()))) {
+        if (findAnchor(event.getIgnitingEntity()) != null) {
             event.setCancelled(true);
         }
     }
 
     @EventHandler(priority = EventPriority.HIGHEST, ignoreCancelled = true)
     public void onTransform(EntityTransformEvent event) {
-        if (defenders.contains(event.getEntity())) {
+        if (!defenders.isEmpty() && defenders.contains(event.getEntity())) {
             event.setCancelled(true);
         }
     }
@@ -3034,7 +3198,8 @@ public final class EncounterController implements Listener, AutoCloseable, Encou
     /** Defenders and their mounts drop no items or equipment; vanilla experience is kept. */
     @EventHandler(priority = EventPriority.HIGHEST)
     public void onDefenderDrops(EntityDeathEvent event) {
-        if (!event.getDrops().isEmpty() && combatOwners.containsKey(event.getEntity().getUniqueId())) {
+        if (!combatOwners.isEmpty() && !event.getDrops().isEmpty()
+                && combatOwners.containsKey(event.getEntity().getUniqueId())) {
             event.getDrops().clear();
         }
     }
@@ -3053,19 +3218,31 @@ public final class EncounterController implements Listener, AutoCloseable, Encou
 
     @EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true)
     public void onMove(PlayerMoveEvent event) {
-        if (!event.getFrom().getWorld().equals(event.getTo().getWorld())) {
-            recordEntry(event.getTo().getWorld());
+        World fromWorld = event.getFrom().getWorld();
+        World toWorld = event.getTo().getWorld();
+        if (!fromWorld.equals(toWorld)) {
+            recordEntry(toWorld);
         }
-        if (dragon == null && event.getTo().getWorld().getKey().toString().equals(nextConfig.worldKey())) {
-            discoverSoon();
+        if (dragon == null && entryDiscovery == null && hasCandidateDragon(toWorld)) {
+            var mode = event.getPlayer().getGameMode();
+            if (mode == org.bukkit.GameMode.SURVIVAL || mode == org.bukkit.GameMode.ADVENTURE) {
+                discoverSoon();
+            }
         }
         if (arena != null) {
-            if (!arena.participantAt(event.getPlayer(), event.getTo(), event.getPlayer().getGameMode())) {
-                cancelMark(event.getPlayer());
-                clearDefenderTargets(event.getPlayer());
+            Player player = event.getPlayer();
+            boolean toParticipant = arena.participantAt(player, event.getTo(), player.getGameMode());
+            if (!toParticipant) {
+                if (!marks.isEmpty()) {
+                    cancelMark(player);
+                }
+                if (!defenders.isEmpty() && arena.participantAt(player, event.getFrom(), player.getGameMode())) {
+                    clearDefenderTargets(player);
+                }
             }
-            updateAbsence(event.getPlayer(),
-                    arena.participantAt(event.getPlayer(), event.getTo(), event.getPlayer().getGameMode()));
+            if (toParticipant || fromWorld.equals(dragon.getWorld()) || toWorld.equals(dragon.getWorld())) {
+                updateAbsence(player, toParticipant);
+            }
         }
     }
 
@@ -3083,20 +3260,26 @@ public final class EncounterController implements Listener, AutoCloseable, Encou
 
     @EventHandler(priority = EventPriority.MONITOR)
     public void onJoin(org.bukkit.event.player.PlayerJoinEvent event) {
-        recordEntry(event.getPlayer().getWorld());
-        discoverSoon();
+        World world = event.getPlayer().getWorld();
+        recordEntry(world);
+        if (dragon == null && entryDiscovery == null && isManagedWorld(world)) {
+            discoverSoon();
+        }
     }
 
     @EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true)
     public void onGameMode(PlayerGameModeChangeEvent event) {
-        discoverSoon();
+        Player player = event.getPlayer();
+        if (dragon == null && entryDiscovery == null && isManagedWorld(player.getWorld())) {
+            discoverSoon();
+        }
         if (arena != null) {
-            if (!arena.participantAt(event.getPlayer(), event.getPlayer().getLocation(), event.getNewGameMode())) {
-                cancelMark(event.getPlayer());
-                clearDefenderTargets(event.getPlayer());
+            boolean participates = arena.participantAt(player, player.getLocation(), event.getNewGameMode());
+            if (!participates) {
+                cancelMark(player);
+                clearDefenderTargets(player);
             }
-            updateAbsence(event.getPlayer(),
-                    arena.participantAt(event.getPlayer(), event.getPlayer().getLocation(), event.getNewGameMode()));
+            updateAbsence(player, participates);
         }
     }
 
@@ -3113,12 +3296,14 @@ public final class EncounterController implements Listener, AutoCloseable, Encou
         }
     }
 
-    private static Component preyTimer(double remaining) {
-        return Component.text(String.format(java.util.Locale.ROOT, "%.1fs", Math.max(0, remaining)),
-                NamedTextColor.GOLD);
+    private static String preyTimerLabel(double remaining) {
+        return String.format(java.util.Locale.ROOT, "%.1fs", Math.max(0, remaining));
     }
 
     private void clearDefenderTargets(Player player) {
+        if (defenders.isEmpty()) {
+            return;
+        }
         for (Mob mob : List.copyOf(defenders)) {
             if (!mob.isValid()) {
                 continue;
@@ -3138,8 +3323,15 @@ public final class EncounterController implements Listener, AutoCloseable, Encou
         if (dragon == null) {
             return;
         }
-        boolean occupied = participates || dragon.getWorld().getPlayers().stream()
-                .anyMatch(player -> !player.equals(changed) && arena.participant(player));
+        boolean occupied = participates;
+        if (!occupied) {
+            for (Player player : dragon.getWorld().getPlayers()) {
+                if (!player.equals(changed) && arena.participant(player)) {
+                    occupied = true;
+                    break;
+                }
+            }
+        }
         if (occupied) {
             if (absence != null) {
                 absence.cancel();

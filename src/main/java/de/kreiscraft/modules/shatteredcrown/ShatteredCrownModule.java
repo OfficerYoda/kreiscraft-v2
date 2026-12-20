@@ -42,8 +42,8 @@ public final class ShatteredCrownModule implements Module {
             if (encounter != null) {
                 return;
             }
-            encounter =
-                    new EncounterController(ctx.plugin().getServer(), battles, config, ctx.scheduler(), ctx.messages());
+            encounter = new EncounterController(ctx.plugin().getServer(), battles, config, ctx.scheduler(),
+                    ctx.messages(), java.util.random.RandomGenerator.getDefault(), true);
             ctx.services().publish(EncounterService.class, encounter);
             ctx.events().register(encounter);
             encounter.start();

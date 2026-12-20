@@ -135,8 +135,15 @@ final class EncounterArena {
 
     private boolean separated(Location site, List<Location> occupied) {
         // ponytail: spawn-time linear scan; use a spatial index only if large rosters make setup slow.
-        return occupied.stream().noneMatch(other -> site.getWorld().equals(other.getWorld())
-                && horizontalSquared(other, site.getX(), site.getZ()) < 9 - 0.000001);
+        World world = site.getWorld();
+        double x = site.getX();
+        double z = site.getZ();
+        for (Location other : occupied) {
+            if (world.equals(other.getWorld()) && horizontalSquared(other, x, z) < 9 - 0.000001) {
+                return false;
+            }
+        }
+        return true;
     }
 
     boolean inBombardment(Location location, Location impact, double radius) {
@@ -154,12 +161,21 @@ final class EncounterArena {
 
     private boolean walkable(Location location) {
         // Check a normal player's body width, not just a point slipping through diagonal corners.
-        for (double x : new double[] {-0.35, 0, 0.35}) {
-            for (double z : new double[] {-0.35, 0, 0.35}) {
-                Location spot = location.clone().add(x, 0, z);
-                if (!contains(spot) || protectedArrival(spot)
-                        || !spot.getBlock().getRelative(0, -1, 0).getType().isSolid()
-                        || !spot.getBlock().isEmpty() || !spot.getBlock().getRelative(0, 1, 0).isEmpty()) {
+        World world = location.getWorld();
+        int by = location.getBlockY();
+        for (int ix = -1; ix <= 1; ix++) {
+            double ox = ix * 0.35;
+            for (int iz = -1; iz <= 1; iz++) {
+                double oz = iz * 0.35;
+                Location spot = location.clone().add(ox, 0, oz);
+                if (!contains(spot) || protectedArrival(spot)) {
+                    return false;
+                }
+                int bx = spot.getBlockX();
+                int bz = spot.getBlockZ();
+                if (!world.getBlockAt(bx, by - 1, bz).getType().isSolid()
+                        || !world.getBlockAt(bx, by, bz).isEmpty()
+                        || !world.getBlockAt(bx, by + 1, bz).isEmpty()) {
                     return false;
                 }
             }
@@ -271,10 +287,20 @@ final class EncounterArena {
     }
 
     private List<AreaEffectCloud> nearbyBreath(Location location, double horizontal, double vertical) {
-        return location.getWorld().getNearbyEntities(location, horizontal, vertical, horizontal).stream()
-                .filter(entity -> entity instanceof AreaEffectCloud cloud && cloud.isValid()
-                        && cloud.getParticle() == Particle.DRAGON_BREATH)
-                .map(entity -> (AreaEffectCloud) entity).limit(33).toList();
+        var matched = location.getWorld().getNearbyEntities(location, horizontal, vertical, horizontal,
+                entity -> entity instanceof AreaEffectCloud cloud && cloud.isValid()
+                        && cloud.getParticle() == Particle.DRAGON_BREATH);
+        if (matched.isEmpty()) {
+            return List.of();
+        }
+        List<AreaEffectCloud> clouds = new ArrayList<>(Math.min(matched.size(), 33));
+        for (var entity : matched) {
+            clouds.add((AreaEffectCloud) entity);
+            if (clouds.size() == 33) {
+                break;
+            }
+        }
+        return clouds;
     }
 
     boolean atPodium(Location dragon) {
