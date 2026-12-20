@@ -4,7 +4,6 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
-import static org.mockito.Mockito.atLeastOnce;
 import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
@@ -26,12 +25,14 @@ import java.io.StringReader;
 import java.time.Duration;
 import java.util.Collection;
 import java.util.List;
+import java.util.UUID;
 import java.util.logging.Logger;
 import net.kyori.adventure.text.Component;
 import org.bukkit.Server;
 import org.bukkit.entity.Player;
 import org.bukkit.event.Listener;
 import org.bukkit.event.player.PlayerJoinEvent;
+import org.bukkit.event.player.PlayerQuitEvent;
 import org.bukkit.plugin.java.JavaPlugin;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -107,8 +108,10 @@ class TablistModuleTest {
     @Test
     @SuppressWarnings("unchecked")
     void tick_refreshesEveryOnlinePlayerOnTheConfiguredInterval() {
+        when(alice.getUniqueId()).thenReturn(UUID.fromString("00000000-0000-0000-0000-000000000001"));
+        when(bob.getUniqueId()).thenReturn(UUID.fromString("00000000-0000-0000-0000-000000000002"));
         when(server.getOnlinePlayers()).thenReturn((Collection) List.of(alice, bob));
-        when(resolver.resolveString(any(), any())).thenReturn("x");
+        when(resolver.resolveString(any(), any())).thenReturn("t1", "t1", "t2", "t2");
 
         enable(BasicConfigurationNode.root(OPTS));
         scheduler.advance(Duration.ofMillis(1)); // the task's immediate first run
@@ -134,9 +137,25 @@ class TablistModuleTest {
 
     @Test
     @SuppressWarnings("unchecked")
-    void onConfigReload_swapsTemplatesButKeepsTheOriginalInterval() {
+    void onQuit_clearsCachedPresentationSoRejoinRefreshesImmediately() {
+        when(alice.getUniqueId()).thenReturn(UUID.fromString("00000000-0000-0000-0000-000000000001"));
         when(server.getOnlinePlayers()).thenReturn((Collection) List.of(alice));
-        when(resolver.resolveString(any(), eq(alice))).thenReturn("x");
+
+        enable(yaml("update-interval: 20t\nheader: \"static header\"\nfooter: \"static footer\"\n"));
+        TablistListener listener = capturedListener();
+        listener.onJoin(new PlayerJoinEvent(alice, Component.empty()));
+        verify(alice, times(1)).sendPlayerListHeaderAndFooter(any(), any());
+
+        listener.onQuit(new PlayerQuitEvent(alice, Component.empty(), PlayerQuitEvent.QuitReason.DISCONNECTED));
+        scheduler.advance(Duration.ofMillis(1));
+        verify(alice, times(2)).sendPlayerListHeaderAndFooter(any(), any());
+    }
+
+    @Test
+    @SuppressWarnings("unchecked")
+    void onConfigReload_swapsTemplatesButKeepsTheOriginalInterval() {
+        when(alice.getUniqueId()).thenReturn(UUID.fromString("00000000-0000-0000-0000-000000000001"));
+        when(server.getOnlinePlayers()).thenReturn((Collection) List.of(alice));
 
         enable(yaml("update-interval: 20t\nheader: \"old header\"\nfooter: \"old footer\"\n"));
         module.onConfigReload(
@@ -147,10 +166,11 @@ class TablistModuleTest {
         scheduler.advance(Duration.ofMillis(1));
         scheduler.advance(Duration.ofMillis(20 * 50L));
 
-        verify(resolver, atLeastOnce()).resolveString(eq("new header"), eq(alice));
-        verify(resolver, atLeastOnce()).resolveString(eq("new footer"), eq(alice));
-        verify(resolver, never()).resolveString(eq("old header"), eq(alice));
-        verify(resolver, never()).resolveString(eq("old footer"), eq(alice));
+        verify(server, times(2)).getOnlinePlayers();
+        verify(alice, times(1)).sendPlayerListHeaderAndFooter(
+                eq(Component.text("new header")), eq(Component.text("new footer")));
+        verify(alice, never()).sendPlayerListHeaderAndFooter(
+                eq(Component.text("old header")), eq(Component.text("old footer")));
         verify(logger)
                 .warning(eq(
                         "[tablist] update-interval changed; restart required for new interval to take effect."));
@@ -169,7 +189,7 @@ class TablistModuleTest {
     @SuppressWarnings("unchecked")
     void disable_cancelsTheGlobalTask() {
         when(server.getOnlinePlayers()).thenReturn((Collection) List.of(alice));
-        when(resolver.resolveString(any(), eq(alice))).thenReturn("x");
+        when(resolver.resolveString(any(), any())).thenReturn("x");
 
         enable(BasicConfigurationNode.root(OPTS));
         scheduler.advance(Duration.ofMillis(1));

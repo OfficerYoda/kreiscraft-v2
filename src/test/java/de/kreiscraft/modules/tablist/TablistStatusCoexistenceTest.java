@@ -51,7 +51,6 @@ class TablistStatusCoexistenceTest {
     void setUp() {
         server = MockBukkit.mock();
         plugin = MockBukkit.createMockPlugin();
-        when(resolver.resolveString(any(), any())).thenReturn("resolved");
         when(messages.render("prefix")).thenReturn(Component.text("[Kreiscraft]"));
     }
 

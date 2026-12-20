@@ -51,6 +51,9 @@ public final class TablistModule implements Module {
             task.cancel();
             task = null;
         }
+        if (updater != null) {
+            updater.clear();
+        }
     }
 
     @Override
