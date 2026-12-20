@@ -21,4 +21,16 @@ class ParticlePickerTest {
                 .allMatch(particle -> particle.getDataType() == Void.class)
                 .doesNotContain(Particle.DUST, Particle.BLOCK);
     }
+
+    @Test
+    void searchPreservesParticleEnumOrder() {
+        var expected = java.util.Arrays.stream(Particle.values())
+                .filter(particle -> particle.getDataType() == Void.class)
+                .toList();
+        assertThat(ParticlePicker.particles("")).containsExactlyElementsOf(expected);
+        assertThat(ParticlePicker.particles("flame"))
+                .containsExactlyElementsOf(expected.stream()
+                        .filter(particle -> particle.name().contains("FLAME"))
+                        .toList());
+    }
 }

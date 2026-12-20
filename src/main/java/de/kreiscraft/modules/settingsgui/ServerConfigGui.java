@@ -5,11 +5,15 @@ import de.kreiscraft.core.config.ConfigField;
 import de.kreiscraft.core.config.ServerConfigSchema;
 import de.kreiscraft.core.message.MessageService;
 import de.kreiscraft.shared.preferences.PlayerLanguage;
+import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.TreeMap;
 import java.util.function.Consumer;
+import java.util.regex.Pattern;
 import java.util.stream.Collectors;
 import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.format.NamedTextColor;
@@ -54,6 +58,9 @@ public final class ServerConfigGui {
     /** First slot used for a category or field entry. */
     static final int FIRST_ENTRY_SLOT = 0;
 
+    private static final Pattern WORD_SPLIT = Pattern.compile("[-_]");
+    private static final List<Object> CORE_LANGUAGE_PATH = List.of("core", "language");
+
     /** Navigation callback used by the Server Configuration pages. */
     public interface Navigator {
 
@@ -85,7 +92,8 @@ public final class ServerConfigGui {
 
     /** The category keys declared by the schema, in stable order. */
     static List<String> categories(ServerConfigSchema schema) {
-        return schema.guiExposed().stream()
+        return schema.fields().stream()
+                .filter(ConfigField::guiExposed)
                 .map(ServerConfigGui::categoryOf)
                 .distinct()
                 .sorted()
@@ -99,8 +107,8 @@ public final class ServerConfigGui {
 
     /** The GUI-exposed fields in one category, in stable order. */
     static List<ConfigField> fieldsIn(ServerConfigSchema schema, String category) {
-        return schema.guiExposed().stream()
-                .filter(field -> categoryOf(field).equals(category))
+        return schema.fields().stream()
+                .filter(field -> field.guiExposed() && categoryOf(field).equals(category))
                 .toList();
     }
 
@@ -126,16 +134,20 @@ public final class ServerConfigGui {
             return SLOT_MODULE_ENABLED;
         }
         int row = 0;
-        for (List<ConfigField> group : fieldGroups(schema, category).values()) {
+        for (List<ConfigField> group : fieldGroups(fieldsIn(schema, category)).values()) {
             int column = group.indexOf(field);
             if (column >= 0) {
-                int slot = row * 9 + column;
-                // Larger categories use InvUI pagination in buildCategory.
-                return slot >= SLOT_MODULE_ENABLED ? slot + 1 : slot;
+                return groupSlot(row, column);
             }
             row++;
         }
         throw new IllegalArgumentException("Field is not in category " + category);
+    }
+
+    private static int groupSlot(int row, int column) {
+        int slot = row * 9 + column;
+        // Larger categories use InvUI pagination in buildCategory.
+        return slot >= SLOT_MODULE_ENABLED ? slot + 1 : slot;
     }
 
     /** Builds the category-list page. */
@@ -145,10 +157,24 @@ public final class ServerConfigGui {
             Player player,
             Navigator navigator) {
         Gui gui = Gui.empty(9, 6);
-        List<String> categories = categories(editor.schema());
-        for (int index = 0; index < categories.size(); index++) {
-            String category = categories.get(index);
-            gui.setItem(entrySlot(index), categoryItem(editor, messages, navigator, category));
+        Map<String, Integer> fieldCounts = new TreeMap<>();
+        Map<String, ConfigField> toggles = new HashMap<>();
+        for (ConfigField field : editor.schema().fields()) {
+            if (field.guiExposed()) {
+                fieldCounts.merge(categoryOf(field), 1, Integer::sum);
+            }
+            if (isModuleEnabled(field)) {
+                toggles.putIfAbsent(categoryOf(field), field);
+            }
+        }
+        int index = 0;
+        for (Map.Entry<String, Integer> entry : fieldCounts.entrySet()) {
+            String category = entry.getKey();
+            ConfigField toggle = toggles.get(category);
+            int count = entry.getValue() - (toggle != null ? 1 : 0);
+            gui.setItem(
+                    entrySlot(index++),
+                    categoryItem(editor, messages, navigator, category, count, toggle));
         }
         gui.setItem(SLOT_BACK, backItem(messages, navigator, false));
         return gui;
@@ -162,7 +188,6 @@ public final class ServerConfigGui {
             Navigator navigator,
             ServerConfigSession session,
             String category) {
-        Gui gui = Gui.empty(9, 6);
         List<ConfigField> fields = fieldsIn(editor.schema(), category);
         if (fields.size() > 52) {
             var pages = xyz.xenondevs.invui.gui.PagedGui.itemsBuilder()
@@ -182,10 +207,23 @@ public final class ServerConfigGui {
             pages.setItem(SLOT_BACK, backItem(messages, navigator, true));
             return pages;
         }
+        Gui gui = Gui.empty(9, 6);
+        int row = 0;
+        for (List<ConfigField> group : fieldGroups(fields).values()) {
+            for (int column = 0; column < group.size(); column++) {
+                ConfigField field = group.get(column);
+                gui.setItem(
+                        groupSlot(row, column),
+                        fieldItem(editor, messages, navigator, session, field, category));
+            }
+            row++;
+        }
         for (ConfigField field : fields) {
-            gui.setItem(
-                    fieldSlot(editor.schema(), category, field),
-                    fieldItem(editor, messages, navigator, session, field, category));
+            if (isModuleEnabled(field)) {
+                gui.setItem(
+                        SLOT_MODULE_ENABLED,
+                        fieldItem(editor, messages, navigator, session, field, category));
+            }
         }
         gui.setItem(SLOT_BACK, backItem(messages, navigator, true));
         return gui;
@@ -222,23 +260,30 @@ public final class ServerConfigGui {
 
     /** The language key for a field label. */
     static String fieldKey(ConfigField field) {
-        return "server-config.field." + labelSlug(field);
+        return fieldKey(labelSlug(field));
+    }
+
+    private static String fieldKey(String slug) {
+        return "server-config.field." + slug;
     }
 
     private static AbstractItem categoryItem(
-            ServerConfigService editor, MessageService messages, Navigator navigator, String category) {
+            ServerConfigService editor,
+            MessageService messages,
+            Navigator navigator,
+            String category,
+            int count,
+            ConfigField toggle) {
         return new AbstractItem() {
             @Override
             public ItemProvider getItemProvider(Player viewer) {
-                int count =
-                        fieldsIn(editor.schema(), category).size()
-                                - (moduleToggle(editor.schema(), category).isPresent() ? 1 : 0);
                 Component name = messages.renderFor(viewer, categoryKey(category))
                         .color(NamedTextColor.WHITE)
                         .append(Component.text(" (" + count + ")")
                                 .color(NamedTextColor.DARK_GRAY));
 
-                if (!categoryEnabled(editor, category)) {
+                Object current = toggle == null ? null : editor.current(toggle);
+                if (current != null && !Boolean.TRUE.equals(current)) {
                     name = name.append(messages.renderFor(viewer, "server-config.category-disabled"));
                 }
 
@@ -360,13 +405,11 @@ public final class ServerConfigGui {
         return field.moduleEnabled();
     }
 
-    private static Map<String, List<ConfigField>> fieldGroups(
-            ServerConfigSchema schema, String category) {
+    private static Map<String, List<ConfigField>> fieldGroups(List<ConfigField> fields) {
         Map<String, List<ConfigField>> groups = new LinkedHashMap<>();
-        for (ConfigField field : fieldsIn(schema, category)) {
+        for (ConfigField field : fields) {
             if (!isModuleEnabled(field)) {
-                groups.computeIfAbsent(groupOf(field), ignored -> new java.util.ArrayList<>())
-                        .add(field);
+                groups.computeIfAbsent(groupOf(field), ignored -> new ArrayList<>()).add(field);
             }
         }
         return groups;
@@ -423,7 +466,8 @@ public final class ServerConfigGui {
 
     /** The localized label for a field. */
     static Component label(ConfigField field, MessageService messages, Player viewer) {
-        if (labelSlug(field).equals("module-enabled")) {
+        String slug = labelSlug(field);
+        if (slug.equals("module-enabled")) {
             return messages.renderFor(
                     viewer,
                     "server-config.field.module-enabled",
@@ -431,7 +475,7 @@ public final class ServerConfigGui {
                     humanize(String.valueOf(field.path().get(1))))
                     .colorIfAbsent(NamedTextColor.GRAY);
         }
-        return messages.renderFor(viewer, fieldKey(field)).colorIfAbsent(NamedTextColor.GRAY);
+        return messages.renderFor(viewer, fieldKey(slug)).colorIfAbsent(NamedTextColor.GRAY);
     }
 
     /** The current value rendered for display. */
@@ -466,7 +510,7 @@ public final class ServerConfigGui {
             ConfigField field, Object current, MessageService messages, Player viewer) {
         Component displayName = name(field, current, messages, viewer);
         ItemStack stack;
-        if (field.path().equals(List.of("core", "language"))) {
+        if (field.path().equals(CORE_LANGUAGE_PATH)) {
             PlayerLanguage language = PlayerLanguage.fromCode(String.valueOf(current))
                     .orElse(PlayerLanguage.DE);
             stack = SettingsGui.flagHead(language, displayName);
@@ -517,7 +561,7 @@ public final class ServerConfigGui {
 
     /** Turns a module id such as {@code chat-format} into {@code Chat Format}. */
     static String humanize(String id) {
-        String[] words = id.split("[-_]");
+        String[] words = WORD_SPLIT.split(id);
         StringBuilder out = new StringBuilder();
         for (String word : words) {
             if (word.isEmpty()) {

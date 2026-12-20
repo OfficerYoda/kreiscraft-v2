@@ -1,5 +1,6 @@
 package de.kreiscraft.modules.settingsgui;
 
+import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
 import java.util.Locale;
@@ -18,14 +19,25 @@ import xyz.xenondevs.invui.window.AnvilWindow;
 /** Searchable particle choices shared by Player Settings and Server Configuration. */
 final class ParticlePicker {
 
+    private static final List<Particle> VOID_PARTICLES =
+            Arrays.stream(Particle.values())
+                    .filter(particle -> particle.getDataType() == Void.class)
+                    .toList();
+
     private ParticlePicker() {}
 
     static List<Particle> particles(String search) {
+        if (search.isEmpty()) {
+            return VOID_PARTICLES;
+        }
         String query = search.toUpperCase(Locale.ROOT);
-        return Arrays.stream(Particle.values())
-                .filter(particle -> particle.getDataType() == Void.class)
-                .filter(particle -> particle.name().contains(query))
-                .toList();
+        List<Particle> matches = new ArrayList<>();
+        for (Particle particle : VOID_PARTICLES) {
+            if (particle.name().contains(query)) {
+                matches.add(particle);
+            }
+        }
+        return List.copyOf(matches);
     }
 
     static void open(

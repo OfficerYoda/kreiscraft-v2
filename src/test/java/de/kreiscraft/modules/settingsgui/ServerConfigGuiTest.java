@@ -669,6 +669,30 @@ class ServerConfigGuiTest {
         assertThat(navigator.openedSettingsRoot).isTrue();
     }
 
+    @Test
+    void buildCategory_matchesFieldSlotForEveryNonPaginatedCategory() {
+        for (String category : ServerConfigGui.categories(editor.schema())) {
+            List<ConfigField> fields = ServerConfigGui.fieldsIn(editor.schema(), category);
+            if (fields.size() > 52) {
+                continue;
+            }
+            Gui gui = category(category);
+            for (ConfigField field : fields) {
+                int slot = slotOf(category, field);
+                assertThat(gui.getItem(slot))
+                        .as("category %s field %s at slot %s", category, field.path(), slot)
+                        .isNotNull();
+            }
+        }
+    }
+
+    @Test
+    void humanize_splitsHyphensAndUnderscores() {
+        assertThat(ServerConfigGui.humanize("chat-format")).isEqualTo("Chat Format");
+        assertThat(ServerConfigGui.humanize("world_mgmt")).isEqualTo("World Mgmt");
+        assertThat(ServerConfigGui.humanize("--edge__case-")).isEqualTo("Edge Case");
+    }
+
     private static List<TextColor> textRunColors(ItemStack stack) {
         List<TextColor> colors = new ArrayList<>();
         collectTextRunColors(stack.getItemMeta().displayName(), Style.empty(), colors);

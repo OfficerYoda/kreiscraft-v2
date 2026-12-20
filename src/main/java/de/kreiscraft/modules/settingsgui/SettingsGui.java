@@ -12,6 +12,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
 import java.util.function.Consumer;
+import java.util.regex.Pattern;
 import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.TextComponent;
 import net.kyori.adventure.text.format.Style;
@@ -55,6 +56,12 @@ public final class SettingsGui {
             "eyJ0ZXh0dXJlcyI6eyJTS0lOIjp7InVybCI6Imh0dHA6Ly90ZXh0dXJlcy5taW5lY3JhZnQubmV0L3RleHR1"
                     + "cmUvODc5ZDk5ZDljNDY0NzRlMjcxM2E3ZTg0YTk1ZTRjZTdlOGZmOGVhNGQxNjQ0MTNhNTkyZTQ0MzVkMmM2"
                     + "ZjlkYyJ9fX0=";
+
+    private static final UUID PROFILE_ID_DE =
+            UUID.nameUUIDFromBytes(TEXTURE_DE.getBytes(StandardCharsets.UTF_8));
+    private static final UUID PROFILE_ID_EN =
+            UUID.nameUUIDFromBytes(TEXTURE_EN.getBytes(StandardCharsets.UTF_8));
+    private static final Pattern LINE_BREAK = Pattern.compile("\\R");
 
     // ---- Root-page slots (package-private for tests) ----
     static final int SLOT_LANGUAGE = 26;
@@ -191,11 +198,11 @@ public final class SettingsGui {
 
     /** Creates a textured player-head for the given language using the approved flag textures. */
     static ItemStack flagHead(PlayerLanguage language, Component displayName) {
-        String texture = language == PlayerLanguage.DE ? TEXTURE_DE : TEXTURE_EN;
+        boolean german = language == PlayerLanguage.DE;
+        String texture = german ? TEXTURE_DE : TEXTURE_EN;
         ItemStack stack = new ItemStack(Material.PLAYER_HEAD);
         SkullMeta meta = (SkullMeta) stack.getItemMeta();
-        PlayerProfile profile = Bukkit.createProfile(
-                UUID.nameUUIDFromBytes(texture.getBytes(StandardCharsets.UTF_8)));
+        PlayerProfile profile = Bukkit.createProfile(german ? PROFILE_ID_DE : PROFILE_ID_EN);
         profile.setProperty(new ProfileProperty("textures", texture));
         meta.setPlayerProfile(profile);
         meta.displayName(displayName.decoration(TextDecoration.ITALIC, false));
@@ -408,7 +415,7 @@ public final class SettingsGui {
     private static void appendLoreLines(Component component, Style inherited, List<Component> lines) {
         Style style = component.style().merge(inherited, Style.Merge.Strategy.IF_ABSENT_ON_TARGET);
         if (component instanceof TextComponent text) {
-            String[] parts = text.content().split("\\R", -1);
+            String[] parts = LINE_BREAK.split(text.content(), -1);
             for (int i = 0; i < parts.length; i++) {
                 if (i > 0) {
                     lines.add(Component.empty());
