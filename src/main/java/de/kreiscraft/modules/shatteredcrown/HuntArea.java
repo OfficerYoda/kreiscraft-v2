@@ -12,6 +12,7 @@ final class HuntArea {
     TextDisplay indicator;
     double age;
     AttackSurface surface;
+    private Location[] ringPoints;
 
     HuntArea(Location center, double radius) {
         this(center, radius, 0, 360);
@@ -41,6 +42,27 @@ final class HuntArea {
         Location point = center.clone().add(Math.cos(angle) * distance, 0, Math.sin(angle) * distance);
         Location ground = surface == null ? null : surface.project(point);
         return ground == null ? point : ground;
+    }
+
+    Location[] ringPoints() {
+        if (ringPoints != null) {
+            return ringPoints;
+        }
+        Location[] points = new Location[halfAngle == Math.PI ? 32 : 32 + 18];
+        int index = 0;
+        for (int point = 0; point < 32; point++) {
+            double angle = direction - halfAngle + point * halfAngle * 2 / 31;
+            points[index++] = point(angle, radius).add(0, 0.15, 0);
+        }
+        if (halfAngle != Math.PI) {
+            for (int point = 0; point <= 8; point++) {
+                double distance = radius * point / 8;
+                points[index++] = point(direction - halfAngle, distance).add(0, 0.15, 0);
+                points[index++] = point(direction + halfAngle, distance).add(0, 0.15, 0);
+            }
+        }
+        ringPoints = points;
+        return ringPoints;
     }
 
     /** Full Smash damage through half the radius, then linear falloff to half damage at the edge. */

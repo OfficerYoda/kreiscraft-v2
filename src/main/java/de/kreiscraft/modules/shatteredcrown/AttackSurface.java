@@ -50,21 +50,25 @@ final class AttackSurface {
     }
 
     static Location column(Location reference, int up, int down) {
-        int max = Math.min(reference.getWorld().getMaxHeight() - 2, reference.getBlockY() + up);
-        int min = Math.max(reference.getWorld().getMinHeight() + 1, reference.getBlockY() - down);
+        World world = reference.getWorld();
+        int x = reference.getBlockX();
+        int z = reference.getBlockZ();
+        int max = Math.min(world.getMaxHeight() - 2, reference.getBlockY() + up);
+        int min = Math.max(world.getMinHeight() + 1, reference.getBlockY() - down);
         for (int y = max; y >= min; y--) {
-            Location spot = reference.clone();
-            spot.setY(y);
-            if (footing(spot)) {
+            if (footing(world, x, y, z)) {
+                Location spot = reference.clone();
+                spot.setY(y);
                 return spot;
             }
         }
         return null;
     }
 
-    private static boolean footing(Location spot) {
-        return spot.getBlock().getRelative(0, -1, 0).getType().isSolid()
-                && spot.getBlock().isEmpty() && spot.getBlock().getRelative(0, 1, 0).isEmpty();
+    private static boolean footing(World world, int x, int y, int z) {
+        return world.getBlockAt(x, y - 1, z).getType().isSolid()
+                && world.getBlockAt(x, y, z).isEmpty()
+                && world.getBlockAt(x, y + 1, z).isEmpty();
     }
 
     Location project(Location spot) {
@@ -78,17 +82,17 @@ final class AttackSurface {
     }
 
     boolean containsHeight(Location spot) {
-        Location ground = project(spot);
+        Integer y = heights.get(key(spot.getBlockX(), spot.getBlockZ()));
         // Expanded overlap checks may have a cloud center outside the captured footprint.
-        return ground == null ? Math.abs(spot.getY() - referenceY) <= 9
-                : Math.abs(spot.getY() - ground.getY()) <= 3;
+        return y == null ? Math.abs(spot.getY() - referenceY) <= 9
+                : Math.abs(spot.getY() - y) <= 3;
     }
 
     boolean unchanged() {
         for (var entry : heights.entrySet()) {
             int x = (int) (entry.getKey() >> 32);
             int z = (int) (long) entry.getKey();
-            if (!footing(new Location(world, x, entry.getValue(), z))) {
+            if (!footing(world, x, entry.getValue(), z)) {
                 return false;
             }
         }

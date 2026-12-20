@@ -1,5 +1,7 @@
 package de.kreiscraft.modules.shatteredcrown;
 
+import java.util.ArrayList;
+import java.util.List;
 import org.bukkit.Location;
 import org.bukkit.entity.TextDisplay;
 
@@ -13,6 +15,7 @@ final class BreathLane {
     double age;
     AttackSurface surface;
     boolean active;
+    private Location[] edgePoints;
 
     BreathLane(Location center, double length, double width, boolean eastWest) {
         this.center = center.clone();
@@ -32,5 +35,28 @@ final class BreathLane {
         Location point = center.clone().add(eastWest ? along : across, 0, eastWest ? across : along);
         Location ground = surface == null ? null : surface.project(point);
         return ground == null ? point : ground;
+    }
+
+    Location[] edgePoints() {
+        if (edgePoints != null) {
+            return edgePoints;
+        }
+        int steps = (int) Math.ceil(length);
+        List<Location> points = new ArrayList<>((steps + 1) * 2);
+        double halfWidth = width / 2;
+        for (int point = 0; point <= steps; point++) {
+            double along = -length / 2 + point * length / steps;
+            for (int side = -1; side <= 1; side += 2) {
+                double across = side * halfWidth;
+                Location raw = center.clone().add(eastWest ? along : across, 0, eastWest ? across : along);
+                Location edge = surface == null ? raw : surface.project(raw);
+                if (edge == null) {
+                    continue; // Never invent a floating warning above a hole.
+                }
+                points.add(edge.add(0, 0.15, 0));
+            }
+        }
+        edgePoints = points.toArray(Location[]::new);
+        return edgePoints;
     }
 }

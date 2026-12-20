@@ -1346,6 +1346,30 @@ class LifecycleEncounterTest {
     }
 
     @Test
+    void removedOwnedProjectilesPruneOwnershipWithoutClearingMobAttribution() throws Exception {
+        var encounter = new EncounterController(server, battles, config.get(ShatteredCrownConfig.class),
+                scheduler, context.messages());
+        context.events().register(encounter);
+        try {
+            encounter.start();
+            scheduler.advance(Duration.ZERO);
+            encounter.debugWave(2, player);
+            var shooter = defenders().getFirst();
+            var arrow = end.spawn(shooter.getLocation(), org.bukkit.entity.Arrow.class,
+                    shot -> assertThat(encounter.inheritOwnership(shot, shooter)).isTrue());
+            assertThat(encounter.ownsCombatant(arrow)).isTrue();
+            assertThat(encounter.owns(arrow)).isTrue();
+            server.getPluginManager().callEvent(new org.bukkit.event.entity.EntityRemoveEvent(arrow,
+                    org.bukkit.event.entity.EntityRemoveEvent.Cause.HIT));
+            assertThat(encounter.ownsCombatant(arrow)).isFalse();
+            assertThat(encounter.owns(arrow)).isFalse();
+            assertThat(encounter.ownsCombatant(shooter)).isTrue();
+        } finally {
+            encounter.close();
+        }
+    }
+
+    @Test
     void ownershipExistsBeforeSpawnAndDescendantsKeepTheOriginalGateAfterParentDeath() throws Exception {
         var encounter = new EncounterController(server, battles, config.get(ShatteredCrownConfig.class),
                 scheduler, context.messages());

@@ -33,12 +33,22 @@ final class EncounterWork implements AutoCloseable {
     }
 
     boolean owns(Entity entity) {
-        return entities.contains(entity) || children.stream().anyMatch(child -> child.owns(entity));
+        if (entities.contains(entity)) {
+            return true;
+        }
+        for (EncounterWork child : children) {
+            if (child.owns(entity)) {
+                return true;
+            }
+        }
+        return false;
     }
 
     /** An unloaded replacement must not make a later stale entity look like active work. */
     void forget(Entity entity) {
-        entities.remove(entity);
+        if (!closed) {
+            entities.remove(entity);
+        }
     }
 
     boolean hasWork() {
