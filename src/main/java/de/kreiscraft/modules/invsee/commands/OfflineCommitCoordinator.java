@@ -17,8 +17,9 @@ import org.bukkit.entity.Player;
 /**
  * Shared two-phase commit orchestration for the offline inventory and Ender Chest commands.
  *
- * <p>Stages the full edited inventory and Ender Chest (each command supplies its untouched half so
- * unrelated data survives), then commits in one server-main-thread turn and reports the outcome.
+ * <p>Snapshots the edited inventory and Ender Chest on the main thread, stages the compressed-NBT
+ * write asynchronously (each command supplies its untouched half so unrelated data survives), then
+ * commits in one server-main-thread turn and reports the outcome.
  */
 final class OfflineCommitCoordinator {
 
@@ -34,41 +35,53 @@ final class OfflineCommitCoordinator {
             MessageService messages,
             Scheduler scheduler,
             Server server) {
-        StagedOfflineWrite staged;
-        try {
-            staged = session.stage(inventory, enderItems);
-        } catch (IOException e) {
-            messages.send(viewer, "invsee.write-error");
-            return;
-        }
-        scheduler.runOnMain(
+        List<SlottedItem> inventorySnapshot = List.copyOf(inventory);
+        List<SlottedItem> enderItemsSnapshot = List.copyOf(enderItems);
+        scheduler.runAsync(
                 () -> {
-                    OfflineCommitResult result;
+                    StagedOfflineWrite staged;
                     try {
-                        result =
-                                session.commit(
-                                        staged, () -> server.getPlayer(targetId) == null);
+                        staged = session.stage(inventorySnapshot, enderItemsSnapshot);
                     } catch (IOException e) {
-                        messages.send(viewer, "invsee.write-error");
+                        scheduler.runOnMain(() -> messages.send(viewer, "invsee.write-error"));
                         return;
                     }
-                    switch (result) {
-                        case COMMITTED -> {
-                            server.getPluginManager().callEvent(new OfflineInventoryCommittedEvent(targetId,
-                                    new OfflinePlayerSnapshot(inventory, enderItems)));
-                            messages.send(viewer, "invsee.saved", "player", displayName);
-                        }
-                        case ABORTED_TARGET_ONLINE -> messages.send(
-                                viewer,
-                                "invsee.commit-player-online",
-                                "player",
-                                displayName);
-                        case ABORTED_SOURCE_CHANGED -> messages.send(
-                                viewer,
-                                "invsee.commit-source-changed",
-                                "player",
-                                displayName);
-                    }
+                    scheduler.runOnMain(
+                            () -> {
+                                OfflineCommitResult result;
+                                try {
+                                    result =
+                                            session.commit(
+                                                    staged,
+                                                    () -> server.getPlayer(targetId) == null);
+                                } catch (IOException e) {
+                                    messages.send(viewer, "invsee.write-error");
+                                    return;
+                                }
+                                switch (result) {
+                                    case COMMITTED -> {
+                                        server.getPluginManager()
+                                                .callEvent(
+                                                        new OfflineInventoryCommittedEvent(
+                                                                targetId,
+                                                                new OfflinePlayerSnapshot(
+                                                                        inventorySnapshot,
+                                                                        enderItemsSnapshot)));
+                                        messages.send(
+                                                viewer, "invsee.saved", "player", displayName);
+                                    }
+                                    case ABORTED_TARGET_ONLINE -> messages.send(
+                                            viewer,
+                                            "invsee.commit-player-online",
+                                            "player",
+                                            displayName);
+                                    case ABORTED_SOURCE_CHANGED -> messages.send(
+                                            viewer,
+                                            "invsee.commit-source-changed",
+                                            "player",
+                                            displayName);
+                                }
+                            });
                 });
     }
 }

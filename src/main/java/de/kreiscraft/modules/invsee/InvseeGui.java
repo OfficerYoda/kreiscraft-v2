@@ -119,8 +119,9 @@ public final class InvseeGui {
         ItemMeta meta = filler.getItemMeta();
         meta.displayName(Component.text(" "));
         filler.setItemMeta(meta);
+        Item fillerItem = Item.simple(filler);
         for (int i = OFFLINE_FILLER_FIRST; i <= OFFLINE_FILLER_LAST; i++) {
-            gui.setItem(i, Item.simple(filler));
+            gui.setItem(i, fillerItem);
         }
         // Main inventory: GUI index equals the Bukkit slot (9-35).
         for (int slot = 9; slot <= 35; slot++) {
@@ -214,9 +215,24 @@ public final class InvseeGui {
             BooleanSupplier eggModuleEnabled) {
         // InvUI validates the proposed destination before changing the source, including swaps, bundles and drags.
         contents.addPreUpdateHandler(event -> {
-            if (eggModuleEnabled.getAsBoolean() && ItemContents.containsDragonEgg(event.getNewItem())
-                    && (event.getPreviousItem() == null || !event.getPreviousItem().isSimilar(event.getNewItem())
-                            || event.getNewItem().getAmount() > event.getPreviousItem().getAmount())) {
+            if (!eggModuleEnabled.getAsBoolean()) {
+                return;
+            }
+            ItemStack newItem = event.getNewItem();
+            if (newItem == null || newItem.getType().isAir() || newItem.getAmount() == 0) {
+                return;
+            }
+            ItemStack previousItem = event.getPreviousItem();
+            if (previousItem != null
+                    && newItem.getAmount() <= previousItem.getAmount()
+                    && previousItem.isSimilar(newItem)) {
+                return;
+            }
+            // ponytail: skip ItemContents.containsDragonEgg (and its getItemMeta() copy) when the
+            // stack is directly a dragon egg or has no metadata that could hold nested items.
+            boolean hasEgg = newItem.getType() == Material.DRAGON_EGG
+                    || (newItem.hasItemMeta() && ItemContents.containsDragonEgg(newItem));
+            if (hasEgg) {
                 event.setCancelled(true);
                 if (event.getUpdateReason() instanceof PlayerUpdateReason reason) {
                     rejected.accept(reason.player());

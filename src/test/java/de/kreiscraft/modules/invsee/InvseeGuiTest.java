@@ -130,6 +130,21 @@ class InvseeGuiTest {
     }
 
     @Test
+    void offlineEnderChestAllowsPlainItemsAndStackReductionsWhileEggModuleIsEnabled() {
+        var contents = new VirtualInventory(27);
+        contents.setItem(null, 0, new ItemStack(Material.DRAGON_EGG, 2));
+        var rejected = new java.util.ArrayList<org.bukkit.entity.Player>();
+        InvseeGui.buildOfflineEnderChest(contents, rejected::add, () -> true);
+        var click = new xyz.xenondevs.invui.inventory.event.PlayerUpdateReason.Click(
+                new xyz.xenondevs.invui.Click(player, ClickType.LEFT));
+
+        assertThat(contents.setItem(click, 1, new ItemStack(Material.COBBLESTONE, 16))).isTrue();
+        assertThat(contents.setItem(click, 0, new ItemStack(Material.DRAGON_EGG, 1))).isTrue();
+        assertThat(contents.setItem(click, 0, new ItemStack(Material.DRAGON_EGG, 2))).isFalse();
+        assertThat(rejected).containsExactly(player);
+    }
+
+    @Test
     void buildOfflineInventory_placesArmorAndOffhandInTopRow() {
         OfflinePlayerSnapshot snapshot =
                 OfflinePlayerSnapshot.ofInventory(

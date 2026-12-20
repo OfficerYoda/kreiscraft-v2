@@ -16,7 +16,6 @@ import java.io.IOException;
 import java.util.UUID;
 import java.util.function.BooleanSupplier;
 import net.kyori.adventure.text.Component;
-import org.bukkit.Bukkit;
 import org.bukkit.OfflinePlayer;
 import org.bukkit.Server;
 import org.bukkit.entity.Player;
@@ -68,7 +67,7 @@ public final class EnderChestCommand {
                                             }
                                             String name =
                                                     StringArgumentType.getString(ctx, "target");
-                                            Player target = Bukkit.getPlayer(name);
+                                            Player target = server.getPlayer(name);
                                             if (target != null) {
                                                 openEnderChest(viewer, target, gui, messages, eggModuleEnabled);
                                             } else {
@@ -110,7 +109,7 @@ public final class EnderChestCommand {
             OfflinePlayerDataEditor offlineEditor,
             Scheduler scheduler,
             Server server, BooleanSupplier eggModuleEnabled) {
-        OfflinePlayer offline = Bukkit.getOfflinePlayer(name);
+        OfflinePlayer offline = server.getOfflinePlayer(name);
         openOfflineEnderChest(
                 viewer, offline, name, gui, messages, offlineEditor, scheduler, server, eggModuleEnabled);
     }
@@ -119,7 +118,7 @@ public final class EnderChestCommand {
      * Opens the editable offline Ender Chest snapshot.
      *
      * <p>Package-private so tests can inject a pre-built {@link OfflinePlayer} mock directly
-     * without triggering {@code Bukkit.getOfflinePlayer} (which hits NMS state in tests).
+     * without triggering {@code server.getOfflinePlayer} (which hits NMS state in tests).
      */
     static void openOfflineEnderChest(
             Player viewer,
@@ -141,34 +140,58 @@ public final class EnderChestCommand {
             messages.send(viewer, "invsee.target-not-found", "player", displayName);
             return;
         }
-        OfflinePlayerEditSession session;
-        try {
-            session = offlineEditor.openForEdit(offline.getUniqueId()).orElse(null);
-        } catch (IOException e) {
-            messages.send(viewer, "invsee.read-error");
-            return;
-        }
-        if (session == null) {
-            messages.send(viewer, "invsee.offline-empty-ec", "player", displayName);
-            return;
-        }
-        VirtualInventory contents = InvseeGui.offlineEnderChestContents(session.snapshot());
-        xyz.xenondevs.invui.gui.Gui invuiGui = InvseeGui.buildOfflineEnderChest(contents,
-                actor -> messages.send(actor, "dragon-egg.ender-chest-blocked"), eggModuleEnabled);
-        Component title = messages.renderFor(viewer, "invsee.gui-title-ec", "player", displayName);
-        gui.open(
-                viewer,
-                invuiGui,
-                title,
-                reason -> commitOfflineEnderChest(
-                        viewer,
-                        offline.getUniqueId(),
-                        displayName,
-                        contents,
-                        session,
-                        messages,
-                        scheduler,
-                        server));
+        UUID targetId = offline.getUniqueId();
+        scheduler.runAsync(
+                () -> {
+                    OfflinePlayerEditSession session;
+                    try {
+                        session = offlineEditor.openForEdit(targetId).orElse(null);
+                    } catch (IOException e) {
+                        scheduler.runOnMain(() -> messages.send(viewer, "invsee.read-error"));
+                        return;
+                    }
+                    scheduler.runOnMain(
+                            () -> {
+                                if (session == null) {
+                                    messages.send(
+                                            viewer,
+                                            "invsee.offline-empty-ec",
+                                            "player",
+                                            displayName);
+                                    return;
+                                }
+                                if (!viewer.isOnline()) {
+                                    return;
+                                }
+                                VirtualInventory contents =
+                                        InvseeGui.offlineEnderChestContents(session.snapshot());
+                                xyz.xenondevs.invui.gui.Gui invuiGui =
+                                        InvseeGui.buildOfflineEnderChest(
+                                                contents,
+                                                actor -> messages.send(
+                                                        actor, "dragon-egg.ender-chest-blocked"),
+                                                eggModuleEnabled);
+                                Component title =
+                                        messages.renderFor(
+                                                viewer,
+                                                "invsee.gui-title-ec",
+                                                "player",
+                                                displayName);
+                                gui.open(
+                                        viewer,
+                                        invuiGui,
+                                        title,
+                                        reason -> commitOfflineEnderChest(
+                                                viewer,
+                                                targetId,
+                                                displayName,
+                                                contents,
+                                                session,
+                                                messages,
+                                                scheduler,
+                                                server));
+                            });
+                });
     }
 
     /**

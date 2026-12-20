@@ -277,6 +277,26 @@ class InvseeCommandTest {
         verify(gui, never()).open(any(), any(), any(), any());
     }
 
+    @Test
+    void openOfflineInventory_readsAsyncAndSkipsOpeningIfViewerDisconnected() throws IOException {
+        PlayerMock viewer = server.addPlayer("viewer");
+        UUID uuid = UUID.randomUUID();
+        OfflinePlayer offline = offlineWithInventory(uuid, new ItemStack(Material.DIRT));
+        var deferred = new OfflineCommitCoordinatorTest.DeferredScheduler();
+
+        InvseeCommand.openOfflineInventory(
+                viewer, offline, "ghost", gui, messages, editor, deferred, server);
+
+        verify(editor, never()).openForEdit(any());
+        deferred.runNextAsync();
+        verify(editor).openForEdit(uuid);
+        verify(gui, never()).open(any(), any(), any(), any());
+
+        viewer.disconnect();
+        deferred.runNextMain();
+        verify(gui, never()).open(any(), any(), any(), any());
+    }
+
     // -----------------------------------------------------------------------
     // Execution: offline commit path (triggered by window close)
     // -----------------------------------------------------------------------
