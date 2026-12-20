@@ -13,6 +13,7 @@ public final class StatsOverviewRoutes {
 
     public static void register(Javalin app, StatsSnapshotHolder snapshots, IntSupplier onlinePlayerCount) {
         app.get("/records/overview", StatsRoutes.snapshotHandler(snapshots,
-                (snapshot, ctx) -> StatsOverview.of(snapshot, onlinePlayerCount.getAsInt())));
+                (snapshot, ctx) -> new StatsRoutes.RawJson(
+                        snapshot.overviewJson(ctx.jsonMapper(), onlinePlayerCount.getAsInt()))));
     }
 }

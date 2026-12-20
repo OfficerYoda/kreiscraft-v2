@@ -147,10 +147,18 @@ public final class StatsStore implements AutoCloseable {
      * {@code last_seen_at} and only get the latest name, earliest first join and new statistics.
      */
     public synchronized void recordRefreshes(List<PlayerRefresh> refreshes) throws StatsStoreException {
+        if (refreshes.isEmpty()) {
+            return;
+        }
         inTransaction(() -> {
-            for (PlayerRefresh refresh : refreshes) {
-                upsertPlayer(refresh.uuid(), refresh.name(), refresh.firstJoinedAt(), refresh.lastSeenAt(), false);
-                writeReading(refresh.uuid(), refresh.reading());
+            try (PreparedStatement upsert = connection.prepareStatement(upsertPlayerSql(false));
+                    ReadingStatements stmts = prepareReadingStatements()) {
+                for (PlayerRefresh refresh : refreshes) {
+                    bindUpsertPlayer(upsert, refresh.uuid(), refresh.name(), refresh.firstJoinedAt(),
+                            refresh.lastSeenAt());
+                    upsert.executeUpdate();
+                    writeReading(stmts, refresh.uuid(), refresh.reading());
+                }
             }
         });
     }
@@ -353,76 +361,149 @@ public final class StatsStore implements AutoCloseable {
         }
     }
 
+    private static String upsertPlayerSql(boolean overwriteLastSeen) {
+        return "INSERT INTO player (uuid, name, first_joined_at, last_seen_at) VALUES (?, ?, ?, ?) "
+                + "ON CONFLICT(uuid) DO UPDATE SET name = excluded.name, "
+                + "first_joined_at = MIN(first_joined_at, excluded.first_joined_at)"
+                + (overwriteLastSeen ? ", last_seen_at = excluded.last_seen_at" : "");
+    }
+
+    private static void bindUpsertPlayer(PreparedStatement ps, UUID uuid, String name, long firstJoinedAt,
+            Long lastSeenAt) throws SQLException {
+        ps.setString(1, uuid.toString());
+        ps.setString(2, name);
+        ps.setLong(3, firstJoinedAt);
+        if (lastSeenAt == null) {
+            ps.setNull(4, Types.INTEGER);
+        } else {
+            ps.setLong(4, lastSeenAt);
+        }
+    }
+
     /**
      * Inserts the player or updates the latest name and earliest first join. {@code lastSeenAt} is
      * written to an existing row only when {@code overwriteLastSeen} is set; a new row always gets it.
      */
     private void upsertPlayer(UUID uuid, String name, long firstJoinedAt, Long lastSeenAt,
             boolean overwriteLastSeen) throws SQLException {
-        String sql = "INSERT INTO player (uuid, name, first_joined_at, last_seen_at) VALUES (?, ?, ?, ?) "
-                + "ON CONFLICT(uuid) DO UPDATE SET name = excluded.name, "
-                + "first_joined_at = MIN(first_joined_at, excluded.first_joined_at)"
-                + (overwriteLastSeen ? ", last_seen_at = excluded.last_seen_at" : "");
-        try (PreparedStatement ps = connection.prepareStatement(sql)) {
-            ps.setString(1, uuid.toString());
-            ps.setString(2, name);
-            ps.setLong(3, firstJoinedAt);
-            if (lastSeenAt == null) {
-                ps.setNull(4, Types.INTEGER);
-            } else {
-                ps.setLong(4, lastSeenAt);
-            }
+        try (PreparedStatement ps = connection.prepareStatement(upsertPlayerSql(overwriteLastSeen))) {
+            bindUpsertPlayer(ps, uuid, name, firstJoinedAt, lastSeenAt);
             ps.executeUpdate();
         }
     }
 
     private void writeReading(UUID uuid, StatsReading reading) throws SQLException {
-        String id = uuid.toString();
-        deleteRows("DELETE FROM stat WHERE uuid = ?", id);
-        deleteRows("DELETE FROM distance_mode WHERE uuid = ?", id);
-        try (PreparedStatement ps = connection.prepareStatement(
-                "INSERT INTO stat (uuid, key, value) VALUES (?, ?, ?)")) {
-            for (Map.Entry<String, Double> e : reading.stats().entrySet()) {
-                ps.setString(1, id);
-                ps.setString(2, e.getKey());
-                ps.setDouble(3, e.getValue());
-                ps.executeUpdate();
-            }
+        try (ReadingStatements stmts = prepareReadingStatements()) {
+            writeReading(stmts, uuid, reading);
         }
-        try (PreparedStatement ps = connection.prepareStatement(
-                "INSERT INTO distance_mode (uuid, mode, blocks) VALUES (?, ?, ?)")) {
-            for (Map.Entry<String, Double> e : reading.distanceByMode().entrySet()) {
-                ps.setString(1, id);
-                ps.setString(2, e.getKey());
-                ps.setDouble(3, e.getValue());
-                ps.executeUpdate();
+    }
+
+    private void writeReading(ReadingStatements stmts, UUID uuid, StatsReading reading) throws SQLException {
+        String id = uuid.toString();
+        stmts.deleteStat.setString(1, id);
+        stmts.deleteStat.executeUpdate();
+        stmts.deleteDistance.setString(1, id);
+        stmts.deleteDistance.executeUpdate();
+        if (!reading.stats().isEmpty()) {
+            for (Map.Entry<String, Double> e : reading.stats().entrySet()) {
+                stmts.insertStat.setString(1, id);
+                stmts.insertStat.setString(2, e.getKey());
+                stmts.insertStat.setDouble(3, e.getValue());
+                stmts.insertStat.addBatch();
             }
+            stmts.insertStat.executeBatch();
+        }
+        if (!reading.distanceByMode().isEmpty()) {
+            for (Map.Entry<String, Double> e : reading.distanceByMode().entrySet()) {
+                stmts.insertDistance.setString(1, id);
+                stmts.insertDistance.setString(2, e.getKey());
+                stmts.insertDistance.setDouble(3, e.getValue());
+                stmts.insertDistance.addBatch();
+            }
+            stmts.insertDistance.executeBatch();
         }
         for (Map.Entry<String, List<Tally>> list : reading.tallies().entrySet()) {
-            try (PreparedStatement delete = connection.prepareStatement(
-                    "DELETE FROM tally WHERE uuid = ? AND list = ?")) {
-                delete.setString(1, id);
-                delete.setString(2, list.getKey());
-                delete.executeUpdate();
-            }
-            try (PreparedStatement ps = connection.prepareStatement(
-                    "INSERT INTO tally (uuid, list, id, name, count) VALUES (?, ?, ?, ?, ?)")) {
-                for (Tally tally : list.getValue()) {
-                    ps.setString(1, id);
-                    ps.setString(2, list.getKey());
-                    ps.setString(3, tally.id());
-                    ps.setString(4, tally.name());
-                    ps.setLong(5, tally.count());
-                    ps.executeUpdate();
+            stmts.deleteTally.setString(1, id);
+            stmts.deleteTally.setString(2, list.getKey());
+            stmts.deleteTally.executeUpdate();
+            List<Tally> entries = list.getValue();
+            if (!entries.isEmpty()) {
+                for (Tally tally : entries) {
+                    stmts.insertTally.setString(1, id);
+                    stmts.insertTally.setString(2, list.getKey());
+                    stmts.insertTally.setString(3, tally.id());
+                    stmts.insertTally.setString(4, tally.name());
+                    stmts.insertTally.setLong(5, tally.count());
+                    stmts.insertTally.addBatch();
                 }
+                stmts.insertTally.executeBatch();
             }
         }
     }
 
-    private void deleteRows(String sql, String uuid) throws SQLException {
-        try (PreparedStatement ps = connection.prepareStatement(sql)) {
-            ps.setString(1, uuid);
-            ps.executeUpdate();
+    private ReadingStatements prepareReadingStatements() throws SQLException {
+        PreparedStatement deleteStat = null;
+        PreparedStatement deleteDistance = null;
+        PreparedStatement insertStat = null;
+        PreparedStatement insertDistance = null;
+        PreparedStatement deleteTally = null;
+        PreparedStatement insertTally = null;
+        try {
+            deleteStat = connection.prepareStatement("DELETE FROM stat WHERE uuid = ?");
+            deleteDistance = connection.prepareStatement("DELETE FROM distance_mode WHERE uuid = ?");
+            insertStat = connection.prepareStatement("INSERT INTO stat (uuid, key, value) VALUES (?, ?, ?)");
+            insertDistance = connection.prepareStatement(
+                    "INSERT INTO distance_mode (uuid, mode, blocks) VALUES (?, ?, ?)");
+            deleteTally = connection.prepareStatement("DELETE FROM tally WHERE uuid = ? AND list = ?");
+            insertTally = connection.prepareStatement(
+                    "INSERT INTO tally (uuid, list, id, name, count) VALUES (?, ?, ?, ?, ?)");
+            return new ReadingStatements(deleteStat, deleteDistance, insertStat, insertDistance, deleteTally,
+                    insertTally);
+        } catch (SQLException e) {
+            closeQuietly(insertTally);
+            closeQuietly(deleteTally);
+            closeQuietly(insertDistance);
+            closeQuietly(insertStat);
+            closeQuietly(deleteDistance);
+            closeQuietly(deleteStat);
+            throw e;
+        }
+    }
+
+    private record ReadingStatements(PreparedStatement deleteStat, PreparedStatement deleteDistance,
+            PreparedStatement insertStat, PreparedStatement insertDistance, PreparedStatement deleteTally,
+            PreparedStatement insertTally) implements AutoCloseable {
+
+        @Override
+        public void close() throws SQLException {
+            SQLException first = null;
+            for (PreparedStatement ps : new PreparedStatement[] {
+                    insertTally, deleteTally, insertDistance, insertStat, deleteDistance, deleteStat
+            }) {
+                try {
+                    ps.close();
+                } catch (SQLException e) {
+                    if (first == null) {
+                        first = e;
+                    } else {
+                        first.addSuppressed(e);
+                    }
+                }
+            }
+            if (first != null) {
+                throw first;
+            }
+        }
+    }
+
+    private static void closeQuietly(PreparedStatement ps) {
+        if (ps == null) {
+            return;
+        }
+        try {
+            ps.close();
+        } catch (SQLException ignored) {
+            // Best-effort cleanup on prepare failure.
         }
     }
 

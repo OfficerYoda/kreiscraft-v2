@@ -43,6 +43,7 @@ public final class ChatWebSocketRoutes {
     private final Set<WsContext> connectedClients = ConcurrentHashMap.newKeySet();
     private final ScheduledExecutorService heartbeat;
     private volatile ChatBridge.Subscription chatSubscription;
+    private volatile String pingPayload;
 
     /**
      * Production constructor. Creates a daemon heartbeat thread named
@@ -224,27 +225,69 @@ public final class ChatWebSocketRoutes {
                         return true;
                     }
                 });
-        connectedClients.forEach(
-                ctx -> sendToClient(
-                        ctx,
-                        new WebSocketMessage(WebSocketMessageType.PING, "heartbeat ping")));
+        if (connectedClients.isEmpty()) {
+            return;
+        }
+        String payload = pingPayload;
+        if (payload == null) {
+            payload = serialize(new WebSocketMessage(WebSocketMessageType.PING, "heartbeat ping"));
+            if (payload == null) {
+                return;
+            }
+            pingPayload = payload;
+        }
+        for (WsContext ctx : connectedClients) {
+            sendRaw(ctx, payload);
+        }
     }
 
     private void broadcastToWsClients(Object msg) {
-        connectedClients.forEach(ctx -> sendToClient(ctx, msg));
+        if (connectedClients.isEmpty()) {
+            return;
+        }
+        String payload = serialize(msg);
+        if (payload == null) {
+            return;
+        }
+        for (WsContext ctx : connectedClients) {
+            sendRaw(ctx, payload);
+        }
     }
 
     private void broadcastToWsClientsExcept(WsContext except, Object msg) {
-        connectedClients.stream()
-                .filter(ctx -> !ctx.equals(except))
-                .forEach(ctx -> sendToClient(ctx, msg));
+        if (connectedClients.isEmpty() || (connectedClients.size() == 1 && connectedClients.contains(except))) {
+            return;
+        }
+        String payload = serialize(msg);
+        if (payload == null) {
+            return;
+        }
+        for (WsContext ctx : connectedClients) {
+            if (!ctx.equals(except)) {
+                sendRaw(ctx, payload);
+            }
+        }
     }
 
     private void sendToClient(WsContext ctx, Object msg) {
+        String payload = serialize(msg);
+        if (payload != null) {
+            sendRaw(ctx, payload);
+        }
+    }
+
+    private String serialize(Object msg) {
         try {
-            ctx.send(mapper.writeValueAsString(msg));
+            return mapper.writeValueAsString(msg);
         } catch (JsonProcessingException e) {
             logger.log(Level.WARNING, "Failed to serialize WebSocket message", e);
+            return null;
+        }
+    }
+
+    private void sendRaw(WsContext ctx, String payload) {
+        try {
+            ctx.send(payload);
         } catch (Exception e) {
             logger.log(Level.FINE, "Failed to send WebSocket message to client", e);
         }

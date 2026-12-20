@@ -13,6 +13,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.TreeMap;
 import java.util.UUID;
 import java.util.function.Consumer;
 import java.util.regex.Pattern;
@@ -35,6 +36,8 @@ public final class WhitelistRequests {
     private final ObjectMapper mapper;
     private final Clock clock;
     private final Consumer<Entry> onSubmission;
+    private final Map<String, Entry> cache = new TreeMap<>();
+    private boolean listed;
     private long windowStart;
     private int submissions;
 
@@ -147,18 +150,27 @@ public final class WhitelistRequests {
     }
 
     public synchronized List<Entry> list() throws IOException {
-        if (!Files.exists(directory)) {
-            return List.of();
-        }
-        try (var files = Files.list(directory)) {
-            var entries = new java.util.ArrayList<Entry>();
-            for (Path file : files.filter(p -> !p.getFileName().toString().startsWith(".")
-                    && p.getFileName().toString().endsWith(".json")).sorted().toList()) {
-                String filename = file.getFileName().toString();
-                entries.add(read(filename.substring(0, filename.length() - 5)));
+        if (!listed) {
+            if (Files.exists(directory)) {
+                try (var files = Files.list(directory)) {
+                    List<Path> paths = files.filter(p -> !p.getFileName().toString().startsWith(".")
+                            && p.getFileName().toString().endsWith(".json")).sorted().toList();
+                    for (Path file : paths) {
+                        String filename = file.getFileName().toString();
+                        String name = filename.substring(0, filename.length() - 5);
+                        String key = name.toLowerCase(Locale.ROOT);
+                        if (!cache.containsKey(key)) {
+                            Entry entry = readFile(name, key);
+                            if (entry != null) {
+                                cache.put(key, entry);
+                            }
+                        }
+                    }
+                }
             }
-            return List.copyOf(entries);
+            listed = true;
         }
+        return List.copyOf(cache.values());
     }
 
     /** Compare the snapshot before writing so stale menus cannot overwrite another decision or reopening. */
@@ -166,7 +178,11 @@ public final class WhitelistRequests {
         if (status == null || status == Status.PENDING) {
             throw new IllegalArgumentException("A review must approve or decline");
         }
-        if (!expected.equals(read(expected.playerName()))) {
+        if (expected.playerName() == null || !NAME.matcher(expected.playerName()).matches()) {
+            throw new IOException("Invalid whitelist name");
+        }
+        String key = expected.playerName().toLowerCase(Locale.ROOT);
+        if (!expected.equals(readFile(expected.playerName(), key))) {
             throw new IOException("Whitelist request changed; refresh the menu");
         }
         write(new Entry(expected.playerName(), expected.requestedAt(), expected.submissionId(), status,
@@ -177,7 +193,23 @@ public final class WhitelistRequests {
         if (name == null || !NAME.matcher(name).matches()) {
             throw new IOException("Invalid whitelist name");
         }
-        Path file = directory.resolve(name.toLowerCase(Locale.ROOT) + ".json");
+        String key = name.toLowerCase(Locale.ROOT);
+        Entry cached = cache.get(key);
+        if (cached != null) {
+            return cached;
+        }
+        if (listed) {
+            return null;
+        }
+        Entry entry = readFile(name, key);
+        if (entry != null) {
+            cache.put(key, entry);
+        }
+        return entry;
+    }
+
+    private Entry readFile(String name, String key) throws IOException {
+        Path file = directory.resolve(key + ".json");
         if (!Files.exists(file)) {
             return null;
         }
@@ -194,15 +226,17 @@ public final class WhitelistRequests {
     private void write(Entry entry) throws IOException {
         Files.createDirectories(directory);
         Path temporary = Files.createTempFile(directory, ".request-", ".json");
+        String key = entry.playerName().toLowerCase(Locale.ROOT);
         try {
             mapper.writeValue(temporary.toFile(), entry);
             try (var channel = FileChannel.open(temporary, StandardOpenOption.WRITE)) {
                 channel.force(true);
             }
-            Files.move(temporary, directory.resolve(entry.playerName().toLowerCase(Locale.ROOT) + ".json"),
+            Files.move(temporary, directory.resolve(key + ".json"),
                     StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING);
         } finally {
             Files.deleteIfExists(temporary);
         }
+        cache.put(key, entry);
     }
 }

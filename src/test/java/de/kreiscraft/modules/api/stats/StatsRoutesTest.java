@@ -1,7 +1,12 @@
 package de.kreiscraft.modules.api.stats;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.spy;
+import static org.mockito.Mockito.times;
+import static org.mockito.Mockito.verify;
 
+import com.fasterxml.jackson.databind.ObjectMapper;
 import de.kreiscraft.testsupport.OpenApiContract;
 import io.javalin.Javalin;
 import io.javalin.json.JavalinJackson;
@@ -223,6 +228,35 @@ class StatsRoutesTest {
 
             assertThat(response.code()).isEqualTo(503);
             assertThat(response.body().string()).isEqualTo("{\"error\":\"stats_unavailable\"}");
+        });
+    }
+
+    @Test
+    void playersAndOfflineJsonAreCachedPerSnapshotInstance() throws Exception {
+        ObjectMapper mapper = spy(new ObjectMapper());
+        var holder = new StatsSnapshotHolder();
+        holder.publish(StatsSnapshot.build(List.of(
+                player(1, "Alice", 1_700_000_000_000L, 60, 1),
+                player(2, "Bob", null, 10, 0)), Set.of()));
+        Javalin app = Javalin.create(cfg -> cfg.jsonMapper(new JavalinJackson(mapper, true)));
+        StatsRoutes.register(app, holder);
+
+        JavalinTest.test(app, (server, client) -> {
+            String first = client.get("/records/players").body().string();
+            var secondResp = client.get("/records/players");
+            assertThat(secondResp.body().string()).isEqualTo(first);
+            assertThat(secondResp.header("Cache-Control")).isEqualTo("public, max-age=30");
+            assertThat(secondResp.header("Content-Type")).startsWith("application/json");
+
+            String offline1 = client.get("/records/offline").body().string();
+            String offline2 = client.get("/records/offline").body().string();
+            assertThat(offline2).isEqualTo(offline1);
+
+            verify(mapper, times(2)).writeValueAsString(any());
+
+            holder.publish(StatsSnapshot.build(List.of(player(1, "Alice", 1_700_000_000_000L, 120, 2)), Set.of()));
+            assertThat(client.get("/records/players").body().string()).contains("\"playtimeSeconds\":120");
+            verify(mapper, times(3)).writeValueAsString(any());
         });
     }
 }

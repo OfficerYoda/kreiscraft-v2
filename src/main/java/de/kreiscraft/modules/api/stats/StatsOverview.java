@@ -30,18 +30,34 @@ public record StatsOverview(int playerCount, int onlinePlayerCount, Map<String, 
     }
 
     static StatsOverview of(StatsSnapshot snapshot, int onlinePlayerCount) {
-        StatRankings rankings = snapshot.rankings();
+        return snapshot.overview(onlinePlayerCount);
+    }
+
+    static StatsOverview compute(List<StoredPlayer> players, StatRankings rankings, int onlinePlayerCount) {
+        int totalKeyCount = TOTAL_KEYS.size();
+        double[] sums = new double[totalKeyCount];
+        for (StoredPlayer p : players) {
+            for (int i = 0; i < totalKeyCount; i++) {
+                sums[i] += p.stat(TOTAL_KEYS.get(i));
+            }
+        }
         Map<String, Double> totals = new LinkedHashMap<>();
-        for (String key : TOTAL_KEYS) {
-            totals.put(key, snapshot.players().stream().mapToDouble(p -> p.stat(key)).sum());
+        for (int i = 0; i < totalKeyCount; i++) {
+            totals.put(TOTAL_KEYS.get(i), sums[i]);
         }
         Map<String, List<LeaderboardEntry>> boards = new LinkedHashMap<>();
         for (String key : HEADLINE_KEYS) {
-            boards.put(key, rankings.order(key).stream().limit(LEADERBOARD_SIZE)
-                    .map(p -> new LeaderboardEntry(rankings.rank(p.uuid(), key), p.uuid().toString(), p.name(),
-                            p.stat(key)))
-                    .toList());
+            List<StoredPlayer> order = rankings.order(key);
+            int limit = Math.min(LEADERBOARD_SIZE, order.size());
+            List<LeaderboardEntry> entries = new java.util.ArrayList<>(limit);
+            for (int i = 0; i < limit; i++) {
+                StoredPlayer p = order.get(i);
+                entries.add(new LeaderboardEntry(rankings.rank(p.uuid(), key), p.uuid().toString(), p.name(),
+                        p.stat(key)));
+            }
+            boards.put(key, List.copyOf(entries));
         }
-        return new StatsOverview(rankings.playerCount(), onlinePlayerCount, totals, boards);
+        return new StatsOverview(rankings.playerCount(), onlinePlayerCount,
+                java.util.Collections.unmodifiableMap(totals), java.util.Collections.unmodifiableMap(boards));
     }
 }
