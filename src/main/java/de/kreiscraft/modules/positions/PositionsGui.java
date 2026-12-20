@@ -5,11 +5,15 @@ import java.time.ZoneId;
 import java.time.format.DateTimeFormatter;
 import java.time.format.FormatStyle;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.function.BiConsumer;
 import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.format.TextDecoration;
+import net.kyori.adventure.text.serializer.plain.PlainTextComponentSerializer;
 import org.bukkit.Material;
 import org.bukkit.entity.Player;
 import org.bukkit.event.inventory.ClickType;
@@ -35,6 +39,10 @@ public final class PositionsGui {
 
     /** Width of the GUI (fixed at the standard chest width). */
     private static final int WIDTH = 9;
+
+    private static final ZoneId BERLIN = ZoneId.of("Europe/Berlin");
+    private static final ConcurrentHashMap<Locale, DateTimeFormatter> FORMATTERS =
+            new ConcurrentHashMap<>();
 
     /**
      * Builds an InvUI Gui for the given positions.
@@ -87,19 +95,27 @@ public final class PositionsGui {
                         .build();
 
         // Inner slots: rows 1..(rows-2), columns 1..7
-        List<Map.Entry<String, PositionEntry>> entries =
-                new ArrayList<>(positions.entrySet());
-        int innerRows = rows - 2;
-        for (int r = 0; r < innerRows; r++) {
-            for (int c = 0; c < 7; c++) {
-                int slot = (r + 1) * WIDTH + (c + 1);
-                int idx = r * 7 + c;
-                if (idx < entries.size()) {
-                    Map.Entry<String, PositionEntry> e = entries.get(idx);
-                    gui.setItem(slot, createPositionItem(e.getKey(), e.getValue(),
-                            config.teleportOnClick(), messages, player, onTeleport));
-                }
+        int maxSlots = (rows - 2) * 7;
+        Map<Player, Component> teleportHints = messages == null ? null : new HashMap<>(2);
+        Map<Player, String> legacyLabels = messages == null ? null : new HashMap<>(2);
+        int idx = 0;
+        for (Map.Entry<String, PositionEntry> e : positions.entrySet()) {
+            if (idx >= maxSlots) {
+                break;
             }
+            int slot = ((idx / 7) + 1) * WIDTH + ((idx % 7) + 1);
+            gui.setItem(
+                    slot,
+                    createPositionItem(
+                            e.getKey(),
+                            e.getValue(),
+                            config.teleportOnClick(),
+                            messages,
+                            player,
+                            onTeleport,
+                            teleportHints,
+                            legacyLabels));
+            idx++;
         }
 
         return gui;
@@ -108,6 +124,14 @@ public final class PositionsGui {
     // -----------------------------------------------------------------------
     // Helpers
     // -----------------------------------------------------------------------
+
+    private static DateTimeFormatter formatterFor(Locale locale) {
+        return FORMATTERS.computeIfAbsent(
+                locale,
+                l -> DateTimeFormatter.ofLocalizedDateTime(FormatStyle.MEDIUM)
+                        .withLocale(l)
+                        .withZone(BERLIN));
+    }
 
     private static String[] buildStructure(int rows) {
         String[] lines = new String[rows];
@@ -125,7 +149,9 @@ public final class PositionsGui {
             boolean teleportOnClick,
             MessageService messages,
             Player player,
-            BiConsumer<Player, PositionEntry> onTeleport) {
+            BiConsumer<Player, PositionEntry> onTeleport,
+            Map<Player, Component> teleportHints,
+            Map<Player, String> legacyLabels) {
 
         Material material = materialFor(entry.location());
 
@@ -147,20 +173,20 @@ public final class PositionsGui {
                             material, Component.text(name), List.of(Component.text(coordLine))));
                 }
                 String saver = entry.savedByName() == null
-                        ? plain(messages.renderFor(viewer, "positions.gui-legacy"))
+                        ? legacyLabels.computeIfAbsent(
+                                viewer, v -> plain(messages.renderFor(v, "positions.gui-legacy")))
                         : entry.savedByName();
                 String savedAt = entry.savedAt() == null
-                        ? plain(messages.renderFor(viewer, "positions.gui-legacy"))
-                        : DateTimeFormatter.ofLocalizedDateTime(FormatStyle.MEDIUM)
-                                .withLocale(messages.localeFor(viewer))
-                                .withZone(ZoneId.of("Europe/Berlin"))
-                                .format(entry.savedAt());
-                List<Component> lore = new ArrayList<>();
+                        ? legacyLabels.computeIfAbsent(
+                                viewer, v -> plain(messages.renderFor(v, "positions.gui-legacy")))
+                        : formatterFor(messages.localeFor(viewer)).format(entry.savedAt());
+                List<Component> lore = new ArrayList<>(4);
                 lore.add(messages.renderFor(viewer, "positions.gui-location", "location", coordLine));
                 lore.add(messages.renderFor(viewer, "positions.gui-saver", "player", saver));
                 lore.add(messages.renderFor(viewer, "positions.gui-saved-at", "time", savedAt));
                 if (teleportOnClick && player.hasPermission("kreiscraft.positions.teleport")) {
-                    lore.add(messages.renderFor(viewer, "positions.gui-teleport-hint"));
+                    lore.add(teleportHints.computeIfAbsent(
+                            viewer, v -> messages.renderFor(v, "positions.gui-teleport-hint")));
                 }
                 return new ItemWrapper(createItemStack(
                         material,
@@ -183,16 +209,21 @@ public final class PositionsGui {
         ItemStack stack = new ItemStack(material);
         stack.editMeta(meta -> {
             meta.displayName(displayName.decoration(TextDecoration.ITALIC, false));
-            meta.lore(lore.stream()
-                    .map(line -> line.decoration(TextDecoration.ITALIC, false))
-                    .toList());
+            if (lore.isEmpty()) {
+                meta.lore(List.of());
+            } else {
+                List<Component> lines = new ArrayList<>(lore.size());
+                for (Component line : lore) {
+                    lines.add(line.decoration(TextDecoration.ITALIC, false));
+                }
+                meta.lore(lines);
+            }
         });
         return stack;
     }
 
     private static String plain(Component component) {
-        return net.kyori.adventure.text.serializer.plain.PlainTextComponentSerializer.plainText()
-                .serialize(component);
+        return PlainTextComponentSerializer.plainText().serialize(component);
     }
 
     /**

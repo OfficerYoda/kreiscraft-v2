@@ -60,9 +60,12 @@ public final class PositionsData extends DataFile<Map<UUID, Map<String, Position
             throws SerializationException {
         node.set(null);
         for (var uuidEntry : state.entrySet()) {
+            if (uuidEntry.getValue().isEmpty()) {
+                continue;
+            }
+            ConfigurationNode playerNode = node.node(uuidEntry.getKey().toString());
             for (var nameEntry : uuidEntry.getValue().entrySet()) {
-                ConfigurationNode entryNode =
-                        node.node(uuidEntry.getKey().toString(), nameEntry.getKey());
+                ConfigurationNode entryNode = playerNode.node(nameEntry.getKey());
                 PositionEntry entry = nameEntry.getValue();
                 entryNode.node("location").set(org.bukkit.Location.class, entry.location());
                 if (entry.savedBy() != null) {

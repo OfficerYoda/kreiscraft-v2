@@ -3,6 +3,7 @@ package de.kreiscraft.modules.positions;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import java.io.IOException;
+import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Clock;
 import java.time.Instant;
@@ -120,6 +121,26 @@ class DefaultPositionsServiceTest {
         // Should not throw
         service.remove(uuid, "doesnotexist");
         assertThat(service.forPlayer(uuid)).isEmpty();
+    }
+
+    @Test
+    void remove_doesNotMarkDirty_whenEntryMissing() throws IOException {
+        UUID uuid = UUID.randomUUID();
+        Path file = tmp.resolve("data/positions.yml");
+
+        // Missing player
+        service.remove(uuid, "doesnotexist");
+        data.flushIfDirty();
+        assertThat(Files.exists(file)).isFalse();
+
+        // Existing player, missing position name
+        service.set(uuid, "home", new Location(server.getWorld("world"), 1, 64, 2));
+        data.flushIfDirty();
+        Files.delete(file);
+
+        service.remove(uuid, "other");
+        data.flushIfDirty();
+        assertThat(Files.exists(file)).isFalse();
     }
 
     @Test

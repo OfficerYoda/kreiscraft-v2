@@ -5,11 +5,13 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
 import de.kreiscraft.core.message.ConfigurateMessageService;
+import de.kreiscraft.core.message.MessageService;
 import java.io.IOException;
 import java.nio.file.Path;
 import java.time.Instant;
 import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.atomic.AtomicInteger;
@@ -19,6 +21,7 @@ import net.kyori.adventure.text.serializer.plain.PlainTextComponentSerializer;
 import org.bukkit.Location;
 import org.bukkit.Material;
 import org.bukkit.World;
+import org.bukkit.command.CommandSender;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -232,6 +235,88 @@ class PositionsGuiTest {
         List<Component> lore = gui.getItem(10).getItemProvider(viewer).get().getItemMeta().lore();
         assertThat(lore).extracting(PositionsGuiTest::plain).containsExactly(
                 "Location: world 1 64 2", "Saved by: Unknown (legacy)", "Saved at: Unknown (legacy)");
+    }
+
+    @Test
+    void build_hoistsStaticTeleportHintAndLegacyLabelPerViewer(@TempDir Path tmp)
+            throws IOException {
+        ConfigurateMessageService delegate =
+                new ConfigurateMessageService(tmp, getClass().getClassLoader(), "en", server);
+        AtomicInteger hintRenders = new AtomicInteger();
+        AtomicInteger legacyRenders = new AtomicInteger();
+        MessageService counting = new MessageService() {
+            @Override
+            public Component render(String key, Object... placeholders) {
+                return delegate.render(key, placeholders);
+            }
+
+            @Override
+            public Component renderFor(CommandSender recipient, String key, Object... placeholders) {
+                if ("positions.gui-teleport-hint".equals(key)) {
+                    hintRenders.incrementAndGet();
+                } else if ("positions.gui-legacy".equals(key)) {
+                    legacyRenders.incrementAndGet();
+                }
+                return delegate.renderFor(recipient, key, placeholders);
+            }
+
+            @Override
+            public Locale localeFor(CommandSender recipient) {
+                return delegate.localeFor(recipient);
+            }
+
+            @Override
+            public void send(CommandSender sender, String key, Object... placeholders) {
+                delegate.send(sender, key, placeholders);
+            }
+
+            @Override
+            public void broadcast(String key, Object... placeholders) {
+                delegate.broadcast(key, placeholders);
+            }
+
+            @Override
+            public void reload() throws IOException {
+                delegate.reload();
+            }
+        };
+
+        player.addAttachment(plugin, "kreiscraft.positions.teleport", true);
+        PlayerMock viewer = server.addPlayer("Viewer");
+        Location loc = new Location(server.getWorld("world"), 1, 64, 2);
+        Map<String, PositionEntry> positions = new LinkedHashMap<>();
+        positions.put("legacy1", new PositionEntry(loc));
+        positions.put("legacy2", new PositionEntry(loc));
+        positions.put(
+                "dated",
+                new PositionEntry(
+                        loc, UUID.randomUUID(), "Alex", Instant.parse("2026-10-08T12:34:56Z")));
+
+        Gui gui = PositionsGui.build(
+                positions, new PositionsConfig(6, true), counting, player, (p, e) -> {
+                });
+
+        List<Component> lore0 = gui.getItem(10).getItemProvider(viewer).get().getItemMeta().lore();
+        List<Component> lore1 = gui.getItem(11).getItemProvider(viewer).get().getItemMeta().lore();
+        List<Component> lore2 = gui.getItem(12).getItemProvider(viewer).get().getItemMeta().lore();
+
+        assertThat(hintRenders).hasValue(1);
+        assertThat(legacyRenders).hasValue(1);
+        assertThat(lore0).extracting(PositionsGuiTest::plain).containsExactly(
+                "Location: world 1 64 2",
+                "Saved by: Unknown (legacy)",
+                "Saved at: Unknown (legacy)",
+                "Click to teleport");
+        assertThat(lore1).extracting(PositionsGuiTest::plain).containsExactly(
+                "Location: world 1 64 2",
+                "Saved by: Unknown (legacy)",
+                "Saved at: Unknown (legacy)",
+                "Click to teleport");
+        assertThat(lore2).extracting(PositionsGuiTest::plain).satisfiesExactly(
+                line -> assertThat(line).isEqualTo("Location: world 1 64 2"),
+                line -> assertThat(line).isEqualTo("Saved by: Alex"),
+                line -> assertThat(line).startsWith("Saved at: Oct 8, 2026, 2:34:56"),
+                line -> assertThat(line).isEqualTo("Click to teleport"));
     }
 
     private static String plain(Component component) {

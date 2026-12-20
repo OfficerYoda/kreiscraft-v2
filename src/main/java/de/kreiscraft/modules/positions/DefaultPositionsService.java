@@ -54,11 +54,18 @@ public final class DefaultPositionsService implements PositionsService {
 
     @Override
     public void remove(UUID uuid, String name) {
+        Map<String, PositionEntry> existing = data.get().get(uuid);
+        if (existing == null || !existing.containsKey(name)) {
+            return;
+        }
         data.update(
                 m -> {
                     Map<String, PositionEntry> positions = m.get(uuid);
                     if (positions != null) {
                         positions.remove(name);
+                        if (positions.isEmpty()) {
+                            m.remove(uuid);
+                        }
                     }
                 });
     }
