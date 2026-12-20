@@ -1,10 +1,10 @@
 # Kreiscraft
 
-A combined Paper 26.x plugin for the kreiscraft.de Minecraft server — a single JAR that replaces several standalone plugins with 27 opt-in feature modules and an embedded HTTP + WebSocket API for the web frontend.
+A combined Paper 26.x plugin for the kreiscraft.de Minecraft server — a single JAR that replaces several standalone plugins with 28 opt-in feature modules and an embedded HTTP + WebSocket API for the web frontend.
 
 ## Highlights
 
-- **Runtime module system.** 26 opt-in feature modules toggled from `config.yml`. Startup uses topological sorting on declared dependencies.
+- **Runtime module system.** 28 opt-in feature modules toggled from `config.yml`. Startup uses topological sorting on declared dependencies.
 - **Modern Paper APIs.** Brigadier commands via `LifecycleEvents.COMMANDS`, Adventure + MiniMessage everywhere, no legacy `CommandExecutor` / `§`-code strings.
 - **Clean lifecycle.** Every module registers through a `ModuleContext` dependency bag; teardown is tracked so `disable()` cleans up listeners, commands, scheduled tasks, and GUIs.
 - **Config vs. state.** Admin-managed settings live in `config.yml`; runtime state lives in dirty-tracked `DataFile<T>` YAMLs under `data/` with periodic auto-save.
@@ -44,7 +44,7 @@ src/main/java/de/kreiscraft/
 │                                scheduler, events, commands, services
 ├── platform/                    Paper-specific adapters
 ├── shared/                      cross-module services (ChatBridge, GUI, user, whitelist)
-└── modules/                     the 27 feature modules
+└── modules/                     the 28 feature modules
 ```
 
 - `src/main/resources/config.yml` — default config template
@@ -55,7 +55,7 @@ src/main/java/de/kreiscraft/
 
 ## Modules
 
-27 modules. Toggle each with `modules.<id>.enabled: true|false` in `config.yml`. Most ship enabled; `effects`, `firework`, and `positions` ship **disabled by default**. Shattered Crown requires the enabled Wither module. Effects starts neutral and emits nothing until a player selects a particle. See the [Module Catalog](docs/reference/module-catalog.md), [Configuration](docs/reference/configuration.md), [Commands & Permissions](docs/reference/commands-and-permissions.md), and [four-player Crown RC guide](docs/shattered-crown-release-candidate.md).
+28 modules. Toggle each with `modules.<id>.enabled: true|false` in `config.yml`. Most ship enabled; `effects`, `firework`, and `positions` ship **disabled by default**. Shattered Crown requires the enabled Wither module. Effects starts neutral and emits nothing until a player selects a particle. See the [Module Catalog](docs/reference/module-catalog.md), [Configuration](docs/reference/configuration.md), [Commands & Permissions](docs/reference/commands-and-permissions.md), and [four-player Crown RC guide](docs/shattered-crown-release-candidate.md).
 
 | Module ID | Summary |
 |---|---|
@@ -68,6 +68,7 @@ src/main/java/de/kreiscraft/
 | `clickthrough` | Per-player toggle to open containers and Ender Chests through wall signs and filled item frames; toggled through always-available player preferences |
 | `combat` | Combat tag and elytra-block during combat, with a per-player display preference (module default when unset) |
 | `effects` | `/effects` — player-toggled particle trails |
+| `custom-recipes` | Registers custom crafting recipes; currently one block of quartz crafts into 4 nether quartz |
 | `firework` | Custom firework rocket crafting recipe with configurable custom model data |
 | `dragon-egg` | Compass + dragon head tracks the single gameplay egg with one-minute pings |
 | `invsee` | `/invsee` and `/enderchest` (`/ec`) — inspect online and offline players' inventories |

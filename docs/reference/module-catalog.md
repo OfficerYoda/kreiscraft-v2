@@ -2,7 +2,7 @@
 title: Module Catalog
 ---
 
-Catalog of all 27 Kreiscraft modules: purpose, dependencies, services, and events.
+Catalog of all 28 Kreiscraft modules: purpose, dependencies, services, and events.
 
 ---
 

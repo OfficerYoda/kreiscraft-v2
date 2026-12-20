@@ -71,16 +71,16 @@ The `run-paper` Gradle plugin downloads a Paper server on first run and places e
 On first run you will see Paper bootstrap output followed by plugin startup. Look for the `[Kreiscraft]` prefix in the log. The last line from the plugin is the startup summary:
 
 ```
-[Kreiscraft] [INFO] 24 modules enabled, 3 disabled, 0 failed.
+[Kreiscraft] [INFO] 25 modules enabled, 3 disabled, 0 failed.
 ```
 
 If you have configured the language to `de` (in `config.yml` → `core.language: de`) it reads:
 
 ```
-[Kreiscraft] [INFO] 24 Module aktiv, 3 deaktiviert, 0 fehlgeschlagen.
+[Kreiscraft] [INFO] 25 Module aktiv, 3 deaktiviert, 0 fehlgeschlagen.
 ```
 
-The counts come from `StartupSummary` — enabled modules are those with `enabled: true` in `config.yml` under `modules.<id>`. Of the 27 modules, the bundled `config.yml` ships 24 enabled; `effects`, `firework`, and `positions` are disabled by default, so a clean run reports 24 enabled and 3 disabled.
+The counts come from `StartupSummary` — enabled modules are those with `enabled: true` in `config.yml` under `modules.<id>`. Of the 28 modules, the bundled `config.yml` ships 25 enabled; `effects`, `firework`, and `positions` are disabled by default, so a clean run reports 25 enabled and 3 disabled.
 
 If any module fails to start, the log also prints a `SEVERE` line with the module id and exception before the summary. Check that line first when troubleshooting.
 
