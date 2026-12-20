@@ -297,9 +297,10 @@ save cycle cheap.
 Data files are saved by `AutoSaveTask`, a repeating scheduler task created in `KreiscraftBootstrap`
 with an interval controlled by `core.auto-save-interval` in `config.yml` (default 5 minutes).
 Each module registers its data file with `ConfigService.register(dataFile)` during `enable()`,
-and `AutoSaveTask` calls `flushIfDirty()` on all registered files at every tick. When the plugin
-shuts down, `autoSave.stop()` cancels the task and then calls `flushAll()` synchronously to
-ensure no dirty state is lost on server stop.
+and `AutoSaveTask` snapshots every dirty file on the main thread and writes the snapshots
+asynchronously off the main thread. When the plugin shuts down, `autoSave.stop()` cancels the
+task and then flushes every dirty file synchronously to ensure no dirty state is lost on server
+stop.
 
 The `api` module's statistics feature is the exception to the YAML rule. Its roster totals and append-only activity feed live in SQLite (`stats.db`), written from one writer thread and outside `AutoSaveTask`. `GET /records/overview` and `/records/players*` answer from an in-memory snapshot and `GET /records/feed` pages the feed from SQLite; no `/records/*` handler calls Bukkit.
 
