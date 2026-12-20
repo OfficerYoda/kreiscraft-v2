@@ -9,6 +9,7 @@ import static org.mockito.Mockito.verify;
 
 import de.kreiscraft.shared.whitelist.WhitelistService;
 import java.io.IOException;
+import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Instant;
 import java.util.UUID;
@@ -263,6 +264,34 @@ class DefaultBedrockServiceTest {
         UUID uuid = UUID.randomUUID();
         svc.handleLogin(".steve", uuid);
         svc.handleLogin(".steve", uuid);
+        assertThat(svc.knownPlayers()).hasSize(1);
+    }
+
+    @Test
+    void handleLogin_repeatLoginDoesNotDirtyPlayerData(@TempDir Path tmp) throws IOException {
+        BedrockData players = new BedrockData(tmp);
+        players.load();
+        BedrockAuthorizationData authorizations = new BedrockAuthorizationData(tmp);
+        authorizations.load();
+        DefaultBedrockService svc = new DefaultBedrockService(
+                players,
+                authorizations,
+                () -> new BedrockConfig("."),
+                whitelist,
+                Logger.getLogger("DefaultBedrockServiceTest"));
+
+        UUID uuid = UUID.randomUUID();
+        svc.handleLogin(".steve", uuid);
+        players.flushIfDirty();
+
+        Path file = tmp.resolve(players.relativePath());
+        assertThat(file).exists();
+        Files.delete(file);
+
+        svc.handleLogin(".steve", uuid);
+        players.flushIfDirty();
+
+        assertThat(file).doesNotExist();
         assertThat(svc.knownPlayers()).hasSize(1);
     }
 

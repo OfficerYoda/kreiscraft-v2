@@ -2,6 +2,7 @@ package de.kreiscraft.modules.bedrock;
 
 import de.kreiscraft.core.event.PriorityListener;
 import de.kreiscraft.core.scheduler.Scheduler;
+import java.util.UUID;
 import org.bukkit.event.EventHandler;
 import org.bukkit.event.EventPriority;
 import org.bukkit.event.player.AsyncPlayerPreLoginEvent;
@@ -25,11 +26,11 @@ public final class BedrockListener implements PriorityListener {
 
     @EventHandler(priority = EventPriority.MONITOR)
     public void onPreLogin(AsyncPlayerPreLoginEvent event) {
-        if (!service.isBedrock(event.getName())) {
+        String name = event.getName();
+        if (!service.isBedrock(name)) {
             return;
         }
-        String name = event.getName();
-        java.util.UUID uuid = event.getUniqueId();
+        UUID uuid = event.getUniqueId();
         scheduler.runOnMain(() -> service.handleLogin(name, uuid));
     }
 }

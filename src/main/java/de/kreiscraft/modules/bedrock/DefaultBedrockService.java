@@ -109,8 +109,10 @@ public final class DefaultBedrockService implements BedrockService {
     public BedrockLoginOutcome handleLogin(String name, UUID uuid) {
         Objects.requireNonNull(name, "name");
         Objects.requireNonNull(uuid, "uuid");
-        playerData.update(
-                map -> map.computeIfAbsent(uuid, id -> new BedrockRecord(name, id, Instant.now())));
+        if (!playerData.get().containsKey(uuid)) {
+            playerData.update(
+                    map -> map.put(uuid, new BedrockRecord(name, uuid, Instant.now())));
+        }
 
         Map<String, PendingBedrockAuthorization> authorizations = authorizationData.get();
         PendingBedrockAuthorization auth = authorizations.get(normalize(name));
