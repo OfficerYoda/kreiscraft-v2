@@ -5,12 +5,15 @@ import java.io.InputStream;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.HashMap;
-import java.util.HashSet;
+import java.util.IdentityHashMap;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.logging.Level;
 import java.util.logging.Logger;
 import net.kyori.adventure.text.Component;
@@ -29,8 +32,8 @@ import org.spongepowered.configurate.yaml.YamlConfigurationLoader;
  *
  * <p>Recipient preference takes precedence over the server language ({@code core.language}). An
  * unknown stored locale, or a locale with no matching tree, warns once and falls back to the server
- * language so malformed data never blanks a player's output. Broadcasts render per online player so
- * each recipient sees their own language; the console receives the server language.
+ * language so malformed data never blanks a player's output. Broadcasts render once per distinct
+ * effective recipient language; the console receives the server language.
  */
 public final class ConfigurateMessageService implements MessageService {
 
@@ -43,9 +46,9 @@ public final class ConfigurateMessageService implements MessageService {
     private final String defaultLanguage;
     private final Server server;
     private final RecipientLocaleResolver localeResolver;
-    private final Set<String> warnedKeys = new HashSet<>();
-    private final Set<String> warnedLocales = new HashSet<>();
-    private final Map<String, ConfigurationNode> trees = new HashMap<>();
+    private final Set<String> warnedKeys = ConcurrentHashMap.newKeySet();
+    private final Set<String> warnedLocales = ConcurrentHashMap.newKeySet();
+    private volatile Map<String, LangTree> trees = Map.of();
 
     public ConfigurateMessageService(
             Path dataFolder, ClassLoader jarLoader, String defaultLanguage, Server server)
@@ -86,17 +89,37 @@ public final class ConfigurateMessageService implements MessageService {
 
     @Override
     public void reload() throws IOException {
-        trees.clear();
+        Map<String, LangTree> loaded = new LinkedHashMap<>();
         for (Path file : listLanguageFiles()) {
             String name = file.getFileName().toString();
             String code = name.substring(0, name.length() - ".yml".length()).toLowerCase(Locale.ROOT);
-            trees.put(code, YamlConfigurationLoader.builder().path(file).build().load());
+            ConfigurationNode root = YamlConfigurationLoader.builder().path(file).build().load();
+            Map<String, String> flat = new HashMap<>();
+            flatten(root, "", flat);
+            loaded.put(code, new LangTree(Map.copyOf(flat)));
         }
-        if (treeForLocale(defaultLanguage) == null && !trees.isEmpty()) {
+        Map<String, LangTree> snapshot = Collections.unmodifiableMap(loaded);
+        this.trees = snapshot;
+        if (treeForLocale(snapshot, defaultLanguage) == null && !snapshot.isEmpty()) {
             LOGGER.log(
                     Level.WARNING,
                     "no language file for server language ''{0}''; available: {1}",
-                    new Object[] {defaultLanguage, trees.keySet()});
+                    new Object[] {defaultLanguage, snapshot.keySet()});
+        }
+    }
+
+    private static void flatten(ConfigurationNode node, String prefix, Map<String, String> out) {
+        if (node.isMap()) {
+            for (Map.Entry<Object, ? extends ConfigurationNode> entry : node.childrenMap().entrySet()) {
+                String childKey =
+                        prefix.isEmpty() ? entry.getKey().toString() : prefix + "." + entry.getKey();
+                flatten(entry.getValue(), childKey, out);
+            }
+        } else if (!prefix.isEmpty()) {
+            String value = node.getString();
+            if (value != null) {
+                out.put(prefix, value);
+            }
         }
     }
 
@@ -110,31 +133,33 @@ public final class ConfigurateMessageService implements MessageService {
         return files;
     }
 
-    private ConfigurationNode treeForLocale(String code) {
+    private static LangTree treeForLocale(Map<String, LangTree> snapshot, String code) {
         if (code == null) {
             return null;
         }
-        return trees.get(code.toLowerCase(Locale.ROOT));
+        return snapshot.get(code.toLowerCase(Locale.ROOT));
     }
 
     /** The server-language tree, used whenever no recipient preference applies. */
-    private ConfigurationNode serverTree() {
-        ConfigurationNode tree = treeForLocale(defaultLanguage);
-        if (tree == null && !trees.isEmpty()) {
-            tree = trees.values().iterator().next();
+    private LangTree serverTree(Map<String, LangTree> snapshot) {
+        LangTree tree = treeForLocale(snapshot, defaultLanguage);
+        if (tree == null && !snapshot.isEmpty()) {
+            tree = snapshot.values().iterator().next();
         }
         return tree;
     }
 
     @Override
     public Component render(String key, Object... placeholders) {
-        return renderFrom(serverTree(), key, placeholders);
+        return renderFrom(serverTree(this.trees), key, placeholders);
     }
 
     @Override
     public Locale localeFor(CommandSender recipient) {
+        Map<String, LangTree> snapshot = this.trees;
         String code = localeResolver.localeCodeFor(recipient).orElse(null);
-        String effective = (code != null && treeForLocale(code) != null) ? code : defaultLanguage;
+        String effective =
+                (code != null && treeForLocale(snapshot, code) != null) ? code : defaultLanguage;
         return localeOf(effective);
     }
 
@@ -150,8 +175,12 @@ public final class ConfigurateMessageService implements MessageService {
 
     @Override
     public Component renderFor(CommandSender recipient, String key, Object... placeholders) {
+        return renderFrom(resolveTreeFor(this.trees, recipient), key, placeholders);
+    }
+
+    private LangTree resolveTreeFor(Map<String, LangTree> snapshot, CommandSender recipient) {
         String code = localeResolver.localeCodeFor(recipient).orElse(null);
-        ConfigurationNode tree = treeForLocale(code);
+        LangTree tree = treeForLocale(snapshot, code);
         if (code != null && tree == null) {
             if (warnedLocales.add(code)) {
                 LOGGER.log(
@@ -160,47 +189,52 @@ public final class ConfigurateMessageService implements MessageService {
                         new Object[] {code, defaultLanguage});
             }
         }
-        return renderFrom(tree != null ? tree : serverTree(), key, placeholders);
+        return tree != null ? tree : serverTree(snapshot);
     }
 
-    private Component renderFrom(ConfigurationNode root, String key, Object... placeholders) {
-        if (root == null) {
+    private Component renderFrom(LangTree tree, String key, Object... placeholders) {
+        if (tree == null) {
             return MM.deserialize("<red>[?" + key + "]</red>");
         }
-        ConfigurationNode node = navigate(root, key);
-        String raw = node.getString();
+        if (placeholders.length == 0) {
+            Component cached = tree.staticCache.get(key);
+            if (cached != null) {
+                return cached;
+            }
+        }
+        String raw = tree.messages.get(key);
         if (raw == null) {
             if (warnedKeys.add(key)) {
                 LOGGER.log(Level.WARNING, "missing message key: {0}", key);
             }
             return MM.deserialize("<red>[?" + key + "]</red>");
         }
-        TagResolver[] resolvers = buildResolvers(root, placeholders);
+        if (placeholders.length == 0) {
+            return tree.staticCache.computeIfAbsent(key, k -> MM.deserialize(raw, tree.prefixResolver));
+        }
+        TagResolver[] resolvers = buildResolvers(tree, placeholders);
         return MM.deserialize(raw, resolvers);
     }
 
-    private static ConfigurationNode navigate(ConfigurationNode root, String key) {
-        String[] parts = key.split("\\.");
-        return root.node((Object[]) parts);
-    }
-
-    private static TagResolver[] buildResolvers(ConfigurationNode root, Object[] placeholders) {
+    private static TagResolver[] buildResolvers(LangTree tree, Object[] placeholders) {
         if (placeholders.length % 2 != 0) {
             throw new IllegalArgumentException("placeholders must be name/value pairs");
         }
         TagResolver[] out = new TagResolver[(placeholders.length / 2) + 1];
         // add global <prefix>
-        String prefix = root.node("prefix").getString("");
-        out[0] = Placeholder.parsed("prefix", prefix);
+        out[0] = tree.prefixResolver;
         for (int i = 0; i < placeholders.length; i += 2) {
             String name = (String) placeholders[i];
             Object value = placeholders[i + 1];
             // Component placeholders keep their own styling and recipient-language rendering;
-            // everything else is treated as MiniMessage-aware text.
-            out[1 + (i / 2)] =
-                    value instanceof Component component
-                            ? Placeholder.component(name, component)
-                            : Placeholder.parsed(name, String.valueOf(value));
+            // numbers cannot contain MiniMessage tags; everything else is MiniMessage-aware text.
+            if (value instanceof Component component) {
+                out[1 + (i / 2)] = Placeholder.component(name, component);
+            } else if (value instanceof Number) {
+                out[1 + (i / 2)] = Placeholder.unparsed(name, String.valueOf(value));
+            } else {
+                out[1 + (i / 2)] = Placeholder.parsed(name, String.valueOf(value));
+            }
         }
         return out;
     }
@@ -212,12 +246,36 @@ public final class ConfigurateMessageService implements MessageService {
 
     @Override
     public void broadcast(String key, Object... placeholders) {
+        Map<String, LangTree> snapshot = this.trees;
+        Map<LangTree, Component> rendered = new IdentityHashMap<>();
         for (Player player : server.getOnlinePlayers()) {
-            player.sendMessage(renderFor(player, key, placeholders));
+            LangTree tree = resolveTreeFor(snapshot, player);
+            Component message = rendered.get(tree);
+            if (message == null) {
+                message = renderFrom(tree, key, placeholders);
+                rendered.put(tree, message);
+            }
+            player.sendMessage(message);
         }
         CommandSender console = server.getConsoleSender();
         if (console != null) {
-            console.sendMessage(render(key, placeholders));
+            LangTree serverTree = serverTree(snapshot);
+            Component message = rendered.get(serverTree);
+            if (message == null) {
+                message = renderFrom(serverTree, key, placeholders);
+            }
+            console.sendMessage(message);
+        }
+    }
+
+    private static final class LangTree {
+        private final Map<String, String> messages;
+        private final TagResolver prefixResolver;
+        private final ConcurrentHashMap<String, Component> staticCache = new ConcurrentHashMap<>();
+
+        private LangTree(Map<String, String> messages) {
+            this.messages = messages;
+            this.prefixResolver = Placeholder.parsed("prefix", messages.getOrDefault("prefix", ""));
         }
     }
 }

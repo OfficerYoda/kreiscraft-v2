@@ -40,15 +40,18 @@ public record PlayerPreferences(
         }
     }
 
+    private static final PlayerPreferences EMPTY =
+            new PlayerPreferences(
+                    Optional.empty(),
+                    Optional.empty(),
+                    Optional.empty(),
+                    Optional.empty(),
+                    Optional.empty(),
+                    Optional.empty());
+
     /** A snapshot with no preference set. */
     public static PlayerPreferences empty() {
-        return new PlayerPreferences(
-                Optional.empty(),
-                Optional.empty(),
-                Optional.empty(),
-                Optional.empty(),
-                Optional.empty(),
-                Optional.empty());
+        return EMPTY;
     }
 
     public PlayerPreferences withLanguage(PlayerLanguage value) {

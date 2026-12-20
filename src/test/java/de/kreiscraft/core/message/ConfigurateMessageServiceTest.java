@@ -155,6 +155,54 @@ class ConfigurateMessageServiceTest {
     }
 
     @Test
+    void broadcast_groupsMultiLocaleRecipientsAndRendersWithPlaceholders(@TempDir Path tmp)
+            throws IOException {
+        ConfigurateMessageService svc = new ConfigurateMessageService(
+                tmp,
+                getClass().getClassLoader(),
+                "de",
+                server,
+                recipient -> switch (recipient.getName()) {
+                    case "Alice", "Carol" -> Optional.of("en");
+                    case "Dave" -> Optional.of("fr");
+                    default -> Optional.empty();
+                });
+        PlayerMock alice = server.addPlayer("Alice");
+        PlayerMock bob = server.addPlayer("Bob");
+        PlayerMock carol = server.addPlayer("Carol");
+        PlayerMock dave = server.addPlayer("Dave");
+
+        svc.broadcast("core.startup.summary", "enabled", 3, "disabled", 1, "failed", 0);
+
+        assertThat(alice.nextMessage()).contains("3 modules enabled").contains("1 disabled");
+        assertThat(carol.nextMessage()).contains("3 modules enabled").contains("1 disabled");
+        assertThat(bob.nextMessage()).contains("3 Module aktiv").contains("1 deaktiviert");
+        assertThat(dave.nextMessage()).contains("3 Module aktiv").contains("1 deaktiviert");
+    }
+
+    @Test
+    void reload_invalidatesStaticComponentCache(@TempDir Path tmp) throws IOException {
+        ConfigurateMessageService svc =
+                new ConfigurateMessageService(tmp, getClass().getClassLoader(), "en", server);
+
+        Component first = svc.render("core.reload.success");
+        Component second = svc.render("core.reload.success");
+        assertThat(second).isSameAs(first);
+        assertThat(plain(first)).contains("Configuration reloaded");
+
+        Path enFile = tmp.resolve("lang/en.yml");
+        String updated = Files.readString(enFile)
+                .replace("Configuration reloaded.", "Reloaded v2!");
+        Files.writeString(enFile, updated);
+
+        svc.reload();
+
+        Component afterReload = svc.render("core.reload.success");
+        assertThat(afterReload).isNotSameAs(first);
+        assertThat(plain(afterReload)).contains("Reloaded v2!");
+    }
+
+    @Test
     void localeFor_usesRecipientLanguageAndFallsBackToServerLanguage(@TempDir Path tmp)
             throws IOException {
         ConfigurateMessageService svc = new ConfigurateMessageService(

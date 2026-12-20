@@ -77,6 +77,23 @@ class PlaceholderResolverTest {
     }
 
     @Test
+    void resolvesPlaytimeOverOneHundredHours() {
+        PlayerMock alice = server.addPlayer("Alice");
+        int ticks = (int) (((123L * 3600L) + (5L * 60L) + 9L) * 20L);
+        alice.setStatistic(Statistic.PLAY_ONE_MINUTE, ticks);
+        PlaceholderResolver r = new PlaceholderResolver(server, ZoneId.of("UTC"), Clock.systemUTC());
+        assertThat(r.resolveString("%playtime%", alice)).isEqualTo("123:05:09");
+    }
+
+    @Test
+    void templateWithoutTokens_isReturnedUnchanged() {
+        PlaceholderResolver r = new PlaceholderResolver(server, ZoneId.of("UTC"), Clock.systemUTC());
+        String plain = "plain text without tokens";
+        assertThat(r.resolveString(plain, null)).isSameAs(plain);
+        assertThat(r.resolveString("100% done", null)).isEqualTo("100% done");
+    }
+
+    @Test
     void resolvesTpsCappedAtTwenty() {
         Server mockServer = mock(Server.class);
         when(mockServer.getTPS()).thenReturn(new double[] {21.5});

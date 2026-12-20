@@ -19,11 +19,13 @@ public final class PlaceholderResolver {
     private final Server server;
     private final ZoneId zone;
     private final Clock clock;
+    private final Clock zonedClock;
 
     public PlaceholderResolver(Server server, ZoneId zone, Clock clock) {
         this.server = server;
         this.zone = zone;
         this.clock = clock;
+        this.zonedClock = clock.withZone(zone);
     }
 
     /**
@@ -44,15 +46,26 @@ public final class PlaceholderResolver {
     }
 
     public String resolveString(String template, Player context) {
-        Matcher m = TOKEN.matcher(template);
-        StringBuilder out = new StringBuilder();
-        while (m.find()) {
-            String value = resolveOne(m.group(1), context);
-            m.appendReplacement(out, value == null
-                    ? Matcher.quoteReplacement(m.group())
-                    : Matcher.quoteReplacement(value));
+        if (template.indexOf('%') < 0) {
+            return template;
         }
-        m.appendTail(out);
+        Matcher m = TOKEN.matcher(template);
+        if (!m.find()) {
+            return template;
+        }
+        StringBuilder out = new StringBuilder(template.length());
+        int lastEnd = 0;
+        do {
+            out.append(template, lastEnd, m.start());
+            String value = resolveOne(m.group(1), context);
+            if (value != null) {
+                out.append(value);
+            } else {
+                out.append(template, m.start(), m.end());
+            }
+            lastEnd = m.end();
+        } while (m.find());
+        out.append(template, lastEnd, template.length());
         return out.toString();
     }
 
@@ -61,7 +74,7 @@ public final class PlaceholderResolver {
             case "player_name" -> context == null ? null : context.getName();
             case "server_players" -> String.valueOf(server.getOnlinePlayers().size());
             case "tps" -> formatTps(server.getTPS()[0]);
-            case "system_time" -> LocalTime.now(clock.withZone(zone)).format(TIME_FMT);
+            case "system_time" -> LocalTime.now(zonedClock).format(TIME_FMT);
             case "ping" -> context == null ? null : String.valueOf(context.getPing());
             case "playtime" -> context == null ? null
                     : formatPlaytime(context.getStatistic(Statistic.PLAY_ONE_MINUTE));
@@ -86,6 +99,19 @@ public final class PlaceholderResolver {
         long hours = seconds / 3600L;
         long minutes = (seconds % 3600L) / 60L;
         long secs = seconds % 60L;
-        return String.format("%02d:%02d:%02d", hours, minutes, secs);
+        StringBuilder sb = new StringBuilder(8);
+        if (hours >= 0 && hours < 10) {
+            sb.append('0');
+        }
+        sb.append(hours).append(':');
+        if (minutes >= 0 && minutes < 10) {
+            sb.append('0');
+        }
+        sb.append(minutes).append(':');
+        if (secs >= 0 && secs < 10) {
+            sb.append('0');
+        }
+        sb.append(secs);
+        return sb.toString();
     }
 }

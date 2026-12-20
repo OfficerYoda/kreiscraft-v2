@@ -1,14 +1,18 @@
 package de.kreiscraft.core.command;
 
 import com.mojang.brigadier.suggestion.SuggestionProvider;
-import com.mojang.brigadier.suggestion.SuggestionsBuilder;
 import io.papermc.paper.command.brigadier.CommandSourceStack;
 import io.papermc.paper.command.brigadier.MessageComponentSerializer;
 import java.util.Arrays;
+import java.util.Collections;
+import java.util.List;
 import java.util.Locale;
-import java.util.Objects;
+import java.util.Map;
 import java.util.Set;
 import java.util.TreeSet;
+import java.util.UUID;
+import java.util.WeakHashMap;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.function.Function;
 import net.kyori.adventure.text.Component;
 import org.bukkit.OfflinePlayer;
@@ -36,6 +40,25 @@ import org.bukkit.entity.Player;
  */
 public final class SuggestionProviders {
 
+    private static final List<String> SPAWNABLE_ENTITY_TYPES =
+            Arrays.stream(EntityType.values())
+                    .filter(EntityType::isSpawnable)
+                    .map(type -> type.name().toLowerCase(Locale.ROOT))
+                    .sorted()
+                    .toList();
+
+    private static final List<String> PARTICLE_NAMES =
+            Arrays.stream(Particle.values())
+                    .map(particle -> particle.name().toLowerCase(Locale.ROOT))
+                    .sorted()
+                    .toList();
+
+    // ponytail: caches confirmed hasPlayedBefore() UUIDs per Server (true never reverts to false)
+    // so repeated tab-completions skip .dat disk checks; swap for a join-event cache if
+    // getOfflinePlayers() directory listing itself becomes a bottleneck.
+    private static final Map<Server, Set<UUID>> CONFIRMED_OFFLINE_UUIDS =
+            Collections.synchronizedMap(new WeakHashMap<>());
+
     private SuggestionProviders() {}
 
     /** Suggests the names of every currently-online player. */
@@ -44,12 +67,17 @@ public final class SuggestionProviders {
         return gated(
                 permission,
                 (ctx, builder) -> {
-                    server.getOnlinePlayers().stream()
-                            .map(Player::getName)
-                            .filter(Objects::nonNull)
-                            .distinct()
-                            .sorted(String.CASE_INSENSITIVE_ORDER)
-                            .forEach(name -> suggestMatching(builder, name));
+                    String remaining = builder.getRemainingLowerCase();
+                    Set<String> names = new TreeSet<>(String.CASE_INSENSITIVE_ORDER);
+                    for (Player online : server.getOnlinePlayers()) {
+                        String name = online.getName();
+                        if (name != null && matchesPrefix(name, remaining)) {
+                            names.add(name);
+                        }
+                    }
+                    for (String name : names) {
+                        builder.suggest(name);
+                    }
                     return builder.buildFuture();
                 });
     }
@@ -60,20 +88,37 @@ public final class SuggestionProviders {
      */
     public static SuggestionProvider<CommandSourceStack> onlineAndKnownOfflineProfiles(
             Server server, String permission) {
+        Set<UUID> confirmed =
+                CONFIRMED_OFFLINE_UUIDS.computeIfAbsent(
+                        server, ignored -> ConcurrentHashMap.newKeySet());
         return gated(
                 permission,
                 (ctx, builder) -> {
+                    String remaining = builder.getRemainingLowerCase();
                     Set<String> names = new TreeSet<>(String.CASE_INSENSITIVE_ORDER);
-                    server.getOnlinePlayers().stream()
-                            .map(Player::getName)
-                            .filter(Objects::nonNull)
-                            .forEach(names::add);
-                    for (OfflinePlayer offline : server.getOfflinePlayers()) {
-                        if (offline != null && offline.hasPlayedBefore() && offline.getName() != null) {
-                            names.add(offline.getName());
+                    for (Player online : server.getOnlinePlayers()) {
+                        String name = online.getName();
+                        if (name != null && matchesPrefix(name, remaining)) {
+                            names.add(name);
                         }
                     }
-                    names.forEach(name -> suggestMatching(builder, name));
+                    for (OfflinePlayer offline : server.getOfflinePlayers()) {
+                        if (offline == null) {
+                            continue;
+                        }
+                        String name = offline.getName();
+                        if (name == null
+                                || !matchesPrefix(name, remaining)
+                                || names.contains(name)) {
+                            continue;
+                        }
+                        if (hasPlayedBefore(offline, confirmed)) {
+                            names.add(name);
+                        }
+                    }
+                    for (String name : names) {
+                        builder.suggest(name);
+                    }
                     return builder.buildFuture();
                 });
     }
@@ -87,13 +132,20 @@ public final class SuggestionProviders {
         return gated(
                 permission,
                 (ctx, builder) -> {
-                    suggestMatching(builder, "all");
-                    server.getOnlinePlayers().stream()
-                            .map(Player::getName)
-                            .filter(Objects::nonNull)
-                            .distinct()
-                            .sorted(String.CASE_INSENSITIVE_ORDER)
-                            .forEach(name -> suggestMatching(builder, name));
+                    String remaining = builder.getRemainingLowerCase();
+                    if (matchesPrefix("all", remaining)) {
+                        builder.suggest("all");
+                    }
+                    Set<String> names = new TreeSet<>(String.CASE_INSENSITIVE_ORDER);
+                    for (Player online : server.getOnlinePlayers()) {
+                        String name = online.getName();
+                        if (name != null && matchesPrefix(name, remaining)) {
+                            names.add(name);
+                        }
+                    }
+                    for (String name : names) {
+                        builder.suggest(name);
+                    }
                     return builder.buildFuture();
                 });
     }
@@ -103,11 +155,12 @@ public final class SuggestionProviders {
         return gated(
                 permission,
                 (ctx, builder) -> {
-                    Arrays.stream(EntityType.values())
-                            .filter(EntityType::isSpawnable)
-                            .map(type -> type.name().toLowerCase(Locale.ROOT))
-                            .sorted()
-                            .forEach(name -> suggestMatching(builder, name));
+                    String remaining = builder.getRemainingLowerCase();
+                    for (String name : SPAWNABLE_ENTITY_TYPES) {
+                        if (name.startsWith(remaining)) {
+                            builder.suggest(name);
+                        }
+                    }
                     return builder.buildFuture();
                 });
     }
@@ -142,14 +195,14 @@ public final class SuggestionProviders {
                     Component tooltip =
                             preferred == null ? null : preferenceTooltip.apply(source);
 
-                    Arrays.stream(Particle.values())
-                            .map(particle -> particle.name().toLowerCase(Locale.ROOT))
-                            .filter(name -> !name.equals(preferredName))
-                            .sorted()
-                            .forEach(name -> suggestMatching(builder, name));
+                    String remaining = builder.getRemainingLowerCase();
+                    for (String name : PARTICLE_NAMES) {
+                        if (!name.equals(preferredName) && name.startsWith(remaining)) {
+                            builder.suggest(name);
+                        }
+                    }
 
-                    if (preferredName != null
-                            && preferredName.startsWith(builder.getRemainingLowerCase())) {
+                    if (preferredName != null && preferredName.startsWith(remaining)) {
                         if (tooltip != null) {
                             builder.suggest(
                                     preferredName,
@@ -172,9 +225,21 @@ public final class SuggestionProviders {
         };
     }
 
-    private static void suggestMatching(SuggestionsBuilder builder, String value) {
-        if (value.toLowerCase(Locale.ROOT).startsWith(builder.getRemainingLowerCase())) {
-            builder.suggest(value);
+    private static boolean hasPlayedBefore(OfflinePlayer offline, Set<UUID> confirmed) {
+        UUID id = offline.getUniqueId();
+        if (id != null && confirmed.contains(id)) {
+            return true;
         }
+        if (!offline.hasPlayedBefore()) {
+            return false;
+        }
+        if (id != null) {
+            confirmed.add(id);
+        }
+        return true;
+    }
+
+    private static boolean matchesPrefix(String value, String remainingLowerCase) {
+        return value.regionMatches(true, 0, remainingLowerCase, 0, remainingLowerCase.length());
     }
 }
