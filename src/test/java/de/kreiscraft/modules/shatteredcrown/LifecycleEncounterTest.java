@@ -1699,7 +1699,7 @@ class LifecycleEncounterTest {
     }
 
     @Test
-    void removingTheSectionOnDiskReloadDisablesTheAttemptAndReturnCannotRestartIt() throws Exception {
+    void nullingTheSectionOnDiskReloadDisablesTheAttemptAndReturnCannotRestartIt() throws Exception {
         var yaml = new de.kreiscraft.core.config.YamlConfigService(data, getClass().getClassLoader(),
                 ShatteredCrownConfig::validateCandidate);
         java.nio.file.Files.writeString(data.resolve("config.yml"), """
@@ -1716,7 +1716,7 @@ class LifecycleEncounterTest {
         assertThat(crystals()).hasSize(4);
         assertThat(dragon.getHealth()).isEqualTo(800);
 
-        java.nio.file.Files.writeString(data.resolve("config.yml"), "modules: {}\n");
+        java.nio.file.Files.writeString(data.resolve("config.yml"), "modules: {shattered-crown: null}\n");
         yaml.reload();
         assertThat(ShatteredCrownConfig.load(yaml.module("shattered-crown")).maxHealth()).isEqualTo(1000);
         module.onConfigReload(yaml.module("shattered-crown"));

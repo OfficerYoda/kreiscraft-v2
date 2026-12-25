@@ -17,6 +17,8 @@ import java.util.Collections;
 import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.logging.Level;
+import java.util.logging.Logger;
 import org.spongepowered.configurate.ConfigurateException;
 import org.spongepowered.configurate.ConfigurationNode;
 import org.spongepowered.configurate.ConfigurationOptions;
@@ -45,7 +47,10 @@ import org.yaml.snakeyaml.representer.Representer;
  */
 public final class YamlConfigService implements ConfigService {
 
+    private static final Logger LOGGER = Logger.getLogger(YamlConfigService.class.getName());
+
     private final Path configFile;
+    private final ClassLoader jarResourceLoader;
     private final YamlConfigurationLoader loader;
     private final ConfigurationOptions options;
     private final ConfigFileReplacer replacer;
@@ -84,6 +89,7 @@ public final class YamlConfigService implements ConfigService {
             }
         }
         this.replacer = replacer;
+        this.jarResourceLoader = jarResourceLoader;
         this.options =
                 ConfigurationOptions.defaults()
                         .serializers(KreiscraftSerializers.builder().build());
@@ -100,6 +106,11 @@ public final class YamlConfigService implements ConfigService {
 
     @Override
     public void reload() throws IOException {
+        List<String> added = BundledDefaults.addMissing(configFile, jarResourceLoader, "config.yml");
+        if (!added.isEmpty()) {
+            LOGGER.log(Level.INFO, "added {0} missing keys to config.yml: {1}",
+                    new Object[] {added.size(), String.join(", ", added)});
+        }
         ConfigurationNode candidate = loader.load();
         Optional<String> invalid = candidateValidator.validate(candidate);
         if (invalid.isPresent()) {
