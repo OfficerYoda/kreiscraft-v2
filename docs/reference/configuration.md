@@ -21,6 +21,10 @@ second-wave totals/species are balanced across Anchors. Wave three scales to `ma
 `max(2, ceil(0.4*p))` Withers (2+2 at 1–4, 10+8 at 20 or above), plus owned minions.
 At most `max-defenders` (default 200, integer 16–1000) defenders live at once across all Anchors; the rest of each
 roster queues and spawns as defenders die.
+`witch-support` controls the second-wave Witches' support splashes for fellow defenders: `enabled` (default true),
+`range-blocks` (8, 2–24), `cooldown-seconds` (3, 1–30, shared with her next attack), `fire-resistance-seconds`
+(30, 1–300), `heal-threshold-health` (4, 1–40) and `regeneration-seconds` (45, 1–300). Burning allies get fire
+resistance first, then allies at or below the threshold get healing, then injured allies get regeneration.
 See the [encounter guide](/shattered-crown/) for the formula.
 Bosses and species are evenly distributed across the four Anchors. Zero-population debug waves start exposed.
 Both modules must be enabled

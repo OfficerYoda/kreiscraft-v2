@@ -467,6 +467,13 @@ public final class ServerConfigSchema {
                 ConfigValidators.integerRange(0, 16), ConfigLifecycle.HOT_RELOAD));
         fields.add(field(path("modules", "shattered-crown", "defender-type"), ConfigFieldType.ENUM,
                 ConfigValidators.oneOf("HUSK", "ZOMBIE"), ConfigLifecycle.HOT_RELOAD));
+        fields.add(field(path("modules", "shattered-crown", "witch-support", "enabled"), ConfigFieldType.BOOLEAN,
+                ConfigValidators.booleanValue(), ConfigLifecycle.HOT_RELOAD));
+        fields.add(crownWitchNumber("range-blocks", 2, 24));
+        fields.add(crownWitchNumber("cooldown-seconds", 1, 30));
+        fields.add(crownWitchNumber("fire-resistance-seconds", 1, 300));
+        fields.add(crownWitchNumber("heal-threshold-health", 1, 40));
+        fields.add(crownWitchNumber("regeneration-seconds", 1, 300));
 
         // ── wither ──────────────────────────────────────────────────────────
         fields.add(field(
@@ -541,6 +548,11 @@ public final class ServerConfigSchema {
 
     private static ConfigField crownNumber(String key, double min, double max) {
         return field(path("modules", "shattered-crown", key), ConfigFieldType.DOUBLE,
+                ConfigValidators.decimalRange(min, max), ConfigLifecycle.HOT_RELOAD);
+    }
+
+    private static ConfigField crownWitchNumber(String key, double min, double max) {
+        return field(path("modules", "shattered-crown", "witch-support", key), ConfigFieldType.DOUBLE,
                 ConfigValidators.decimalRange(min, max), ConfigLifecycle.HOT_RELOAD);
     }
 

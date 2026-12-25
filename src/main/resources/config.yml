@@ -263,6 +263,13 @@ modules:
     final-pool-lifetime-factor: 0.5
     explosion-window-seconds: 2.0
     explosion-window-budget: 40.0
+    witch-support:
+      enabled: true
+      range-blocks: 8.0
+      cooldown-seconds: 3.0
+      fire-resistance-seconds: 30.0
+      heal-threshold-health: 4.0
+      regeneration-seconds: 45.0
   wither:
     enabled: true
     max-health: 600.0
