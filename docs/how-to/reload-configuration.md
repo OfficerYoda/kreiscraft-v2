@@ -21,8 +21,8 @@ On success you see `core.reload.success`. Reload is not transactional: modules t
 
 | Step | Method | Effect |
 |------|--------|--------|
-| 1 | `ConfigService.reload()` | Re-reads `config.yml` from disk into a new `ConfigurationNode`. |
-| 2 | `MessageService.reload()` | Re-reads the active lang file (e.g. `lang/de.yml`). |
+| 1 | `ConfigService.reload()` | Adds any missing bundled keys to `config.yml`, then re-reads it from disk into a new `ConfigurationNode`. |
+| 2 | `MessageService.reload()` | Adds any missing bundled keys to the language files, then re-reads every language tree from disk. |
 | 3 | `ModuleRegistry.reloadConfigs(newRoot)` | Calls `onConfigReload(moduleNode)` on every **enabled** module, passing only that module's sub-node (`modules.<id>`). Modules are called in the order they were enabled. |
 
 If `onConfigReload` throws for a particular module, `ModuleRegistry.reloadConfigs()` catches it, logs at `WARNING`, and continues with the remaining modules.

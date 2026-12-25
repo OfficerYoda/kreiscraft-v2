@@ -51,6 +51,8 @@ half its radius, then falls linearly to50% at the edge; its warning, knockback a
 
 On first start, `YamlConfigService` copies `config.yml` from the JAR into the data folder if the file does not yet exist. The lang files follow the same pattern: if the file is absent it is copied from the JAR resources.
 
+On every reload, `BundledDefaults` adds keys that the bundled resource defines but the server's copy lacks, so a plugin update that introduces new configuration or language entries writes them to disk. Only missing mapping keys are added; existing values, including nulls, lists, and keys the bundled resource no longer knows, are left untouched. The file keeps its comments and scalar styles, and added keys carry their bundled comments. The file is rewritten only when something was added, and the added keys are logged at `INFO`.
+
 Data files (subclasses of `DataFile<T>`) are module-managed YAML files stored under `plugins/Kreiscraft/data/`. They are loaded on demand, flushed on each auto-save tick, and are not part of the main `config.yml`. Player preferences are the exception: `data/settings.yml` is owned by the always-available `PlayerPreferencesService` published by the composition root, not by a module, so a player's language, click-through, combat display, effects, and TPS bar preferences persist even when the settings GUI or the consuming module is disabled.
 
 ---
