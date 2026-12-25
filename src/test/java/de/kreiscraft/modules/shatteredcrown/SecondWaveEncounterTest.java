@@ -26,6 +26,7 @@ import org.bukkit.entity.EntityType;
 import org.bukkit.entity.Mob;
 import org.bukkit.event.entity.EntityDamageByEntityEvent;
 import org.bukkit.event.entity.EntityDamageEvent;
+import org.bukkit.potion.PotionEffectType;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -57,6 +58,8 @@ class SecondWaveEncounterTest {
     private PlayerMock player;
     private MockScheduler scheduler;
     private EncounterController encounter;
+    private DragonBattleAccess battles;
+    private ModuleContext context;
 
     @BeforeEach
     void start() throws Exception {
@@ -76,7 +79,7 @@ class SecondWaveEncounterTest {
         scheduler = new MockScheduler();
         var config = BasicConfigurationNode.root();
         config.node("world-key").set(end.getKey().toString());
-        var battles = new DragonBattleAccess() {
+        battles = new DragonBattleAccess() {
             @Override
             public org.bukkit.boss.DragonBattle battle(World world) {
                 return world == end ? dragon.getDragonBattle() : null;
@@ -109,8 +112,24 @@ class SecondWaveEncounterTest {
                 // MockBukkit has no Brute/Breeze Brain; native arrival transitions are exercised by SecondWaveProbe.
                 defender.setTarget(target);
             }
+
+            @Override
+            public boolean hasLineOfSight(Mob viewer, Entity target) {
+                return true; // MockBukkit has no ray tracing; SecondWaveProbe sees the native check.
+            }
+
+            @Override
+            public void launchSplashPotion(Mob thrower, org.bukkit.util.Vector velocity,
+                    java.util.function.Consumer<org.bukkit.entity.ThrownPotion> setup) {
+                // MockBukkit has no projectile launch; spawn the same tagged potion at the thrower's eyes.
+                thrower.getWorld().spawn(thrower.getEyeLocation(), org.bukkit.entity.SplashPotion.class, potion -> {
+                    potion.setShooter(thrower);
+                    potion.setVelocity(velocity);
+                    setup.accept(potion);
+                });
+            }
         };
-        var context = new ModuleContext(plugin, config,
+        context = new ModuleContext(plugin, config,
                 new ConfigurateMessageService(data, getClass().getClassLoader(), "en", server),
                 new ServiceRegistry(), scheduler, mock(CommandRegistrar.class), new EventBus(plugin));
         encounter = new EncounterController(server, battles, config.get(ShatteredCrownConfig.class), scheduler,
@@ -384,6 +403,141 @@ class SecondWaveEncounterTest {
         assertThat(dragon.getHealth()).isEqualTo(200);
         assertThat(crystals()).isEmpty();
         module.disable();
+    }
+
+    @Test
+    void witchSplashesBurningAllyWithFireResistanceBeforeHealingOrRegeneration() {
+        encounter.debugWave(2, server.getConsoleSender());
+        var witch = witch();
+        var burning = ally(witch, 2);
+        var dying = ally(witch, 1);
+        burning.setFireTicks(100);
+        dying.setHealth(2);
+        scheduler.advance(Duration.ofSeconds(1));
+        var thrown = supportPotions();
+        assertThat(thrown).hasSize(1);
+        assertThat(thrown.getFirst().getShooter()).isSameAs(witch);
+        assertThat(thrown.getFirst().getEffects()).extracting(effect -> effect.getType())
+                .containsExactly(PotionEffectType.FIRE_RESISTANCE);
+        assertThat(thrown.getFirst().getEffects().iterator().next().getDuration()).isEqualTo(600);
+        thrown.getFirst().remove();
+        scheduler.advance(Duration.ofSeconds(1));
+        assertThat(supportPotions()).as("cooldown holds the next throw").isEmpty();
+        burning.setFireTicks(0);
+        scheduler.advance(Duration.ofSeconds(3));
+        assertThat(supportPotions()).singleElement().satisfies(potion -> assertThat(potion.getEffects())
+                .extracting(effect -> effect.getType()).containsExactly(PotionEffectType.INSTANT_HEALTH));
+    }
+
+    @Test
+    void witchRegeneratesOnlyInjuredAlliesAndIgnoresFullHealthOnes() {
+        encounter.debugWave(2, server.getConsoleSender());
+        var witch = witch();
+        var ally = ally(witch, 2);
+        scheduler.advance(Duration.ofSeconds(2));
+        assertThat(supportPotions()).isEmpty();
+        ally.setHealth(ally.getHealth() - 5);
+        scheduler.advance(Duration.ofSeconds(1));
+        assertThat(supportPotions()).singleElement().satisfies(potion -> {
+            assertThat(potion.getEffects()).extracting(effect -> effect.getType())
+                    .containsExactly(PotionEffectType.REGENERATION);
+            assertThat(potion.getEffects().iterator().next().getDuration()).isEqualTo(900);
+        });
+    }
+
+    @Test
+    void supportSplashHelpsOnlyFellowDefendersAndReplacesTheWitchsNextAttack() {
+        encounter.debugWave(2, server.getConsoleSender());
+        var witch = witch();
+        var ally = ally(witch, 2);
+        ally.setFireTicks(100);
+        scheduler.advance(Duration.ofSeconds(1));
+        var support = supportPotions().getFirst();
+        var ordinary = end.spawn(player.getLocation(), org.bukkit.entity.Zombie.class);
+        var affected = new java.util.HashMap<org.bukkit.entity.LivingEntity, Double>();
+        for (var entity : List.<org.bukkit.entity.LivingEntity>of(ally, player, dragon, ordinary)) {
+            affected.put(entity, 1.0);
+        }
+        var splash = new org.bukkit.event.entity.PotionSplashEvent(support, null, null, null, affected);
+        server.getPluginManager().callEvent(splash);
+        assertThat(splash.getIntensity(ally)).isEqualTo(1.0);
+        assertThat(splash.getIntensity(player)).isZero();
+        assertThat(splash.getIntensity(dragon)).isZero();
+        assertThat(splash.getIntensity(ordinary)).isZero();
+        var healing = end.spawn(witch.getEyeLocation(), org.bukkit.entity.SplashPotion.class,
+                potion -> potion.setItem(CrownWitches.potion(CrownWitches.Kind.HEALING,
+                        new ShatteredCrownConfig.WitchSupport(null, null, null, null, null, null))));
+        assertThat(CrownWitches.harmedBy(healing, ordinary)).as("healing hurts undead").isTrue();
+        assertThat(CrownWitches.harmedBy(healing, ally)).isFalse();
+        assertThat(CrownWitches.harmedBy(support, ordinary)).isFalse();
+        healing.remove();
+
+        var attack = end.spawn(witch.getEyeLocation(), org.bukkit.entity.SplashPotion.class,
+                potion -> potion.setShooter(witch));
+        var launch = new org.bukkit.event.entity.ProjectileLaunchEvent(attack);
+        server.getPluginManager().callEvent(launch);
+        assertThat(launch.isCancelled()).isTrue();
+        ally.setFireTicks(0);
+        scheduler.advance(Duration.ofSeconds(3));
+        var later = new org.bukkit.event.entity.ProjectileLaunchEvent(attack);
+        server.getPluginManager().callEvent(later);
+        assertThat(later.isCancelled()).isFalse();
+    }
+
+    @Test
+    void disabledWitchSupportNeverThrows() throws Exception {
+        encounter.close();
+        var config = BasicConfigurationNode.root();
+        config.node("world-key").set(end.getKey().toString());
+        config.node("witch-support", "enabled").set(false);
+        encounter = new EncounterController(server, battles, ShatteredCrownConfig.load(config), scheduler,
+                context.messages());
+        context.events().register(encounter);
+        encounter.start();
+        scheduler.advance(Duration.ZERO);
+        encounter.debugWave(2, server.getConsoleSender());
+        var witch = witch();
+        ally(witch, 2).setFireTicks(100);
+        scheduler.advance(Duration.ofSeconds(2));
+        assertThat(supportPotions()).isEmpty();
+    }
+
+    @Test
+    void witchSupportBoundsAreValidated() throws Exception {
+        var config = BasicConfigurationNode.root();
+        assertThat(ShatteredCrownConfig.load(config).witchSupport())
+                .isEqualTo(new ShatteredCrownConfig.WitchSupport(true, 8.0, 3.0, 30.0, 4.0, 45.0));
+        for (String key : List.of("range-blocks", "cooldown-seconds", "fire-resistance-seconds",
+                "heal-threshold-health", "regeneration-seconds")) {
+            var invalid = BasicConfigurationNode.root();
+            invalid.node("witch-support", key).raw(0.5);
+            org.assertj.core.api.Assertions.assertThatThrownBy(() -> ShatteredCrownConfig.load(invalid))
+                    .rootCause().hasMessageContaining("shattered-crown.witch-support." + key);
+        }
+        var notBoolean = BasicConfigurationNode.root();
+        notBoolean.node("witch-support", "enabled").raw("sometimes");
+        org.assertj.core.api.Assertions.assertThatThrownBy(() -> ShatteredCrownConfig.load(notBoolean))
+                .hasMessageContaining("witch-support.enabled");
+    }
+
+    private org.bukkit.entity.Witch witch() {
+        var witch = (org.bukkit.entity.Witch) defenders().stream().filter(org.bukkit.entity.Witch.class::isInstance)
+                .findFirst().orElseThrow();
+        witch.teleport(new Location(end, 30, 64, 30));
+        return witch;
+    }
+
+    /** Moves a full-health non-witch defender beside the witch, away from every other defender. */
+    private Mob ally(org.bukkit.entity.Witch witch, int index) {
+        var ally = defenders().stream().filter(mob -> !(mob instanceof org.bukkit.entity.Witch))
+                .filter(mob -> !(mob instanceof org.bukkit.entity.Blaze)).skip(index).findFirst().orElseThrow();
+        ally.teleport(witch.getLocation().add(index + 1, 0, 0));
+        return ally;
+    }
+
+    private List<org.bukkit.entity.ThrownPotion> supportPotions() {
+        return end.getEntitiesByClass(org.bukkit.entity.ThrownPotion.class).stream().filter(Entity::isValid)
+                .filter(CrownWitches::isSupport).toList();
     }
 
     private List<Entity> staleRoster() {

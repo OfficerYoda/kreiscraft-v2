@@ -30,7 +30,27 @@ public record ShatteredCrownConfig(String worldKey, Double maxHealth, Integer de
         Integer openingArmorPercentage, Integer maxDefenders,
         Double smashCraterRadius, Integer smashCraterDepth, Double debrisLifetimeSeconds,
         Double smashShockwaveRadius, Double smashShockwaveSeconds, Double smashShockwaveDamagePercentage,
-        Double smashShockwaveKnockback, Double diveVerticalKnockback, Double smashVerticalKnockback) {
+        Double smashShockwaveKnockback, Double diveVerticalKnockback, Double smashVerticalKnockback,
+        WitchSupport witchSupport) {
+    /** Witches splashing fellow defenders: fire resistance first, then healing, then regeneration. */
+    @ConfigSerializable
+    public record WitchSupport(Boolean enabled, Double rangeBlocks, Double cooldownSeconds,
+            Double fireResistanceSeconds, Double healThresholdHealth, Double regenerationSeconds) {
+        public WitchSupport {
+            enabled = enabled == null ? true : enabled;
+            rangeBlocks = rangeBlocks == null ? 8.0 : rangeBlocks;
+            cooldownSeconds = cooldownSeconds == null ? 3.0 : cooldownSeconds;
+            fireResistanceSeconds = fireResistanceSeconds == null ? 30.0 : fireResistanceSeconds;
+            healThresholdHealth = healThresholdHealth == null ? 4.0 : healThresholdHealth;
+            regenerationSeconds = regenerationSeconds == null ? 45.0 : regenerationSeconds;
+            bounded("witch-support.range-blocks", rangeBlocks, 2, 24);
+            bounded("witch-support.cooldown-seconds", cooldownSeconds, 1, 30);
+            bounded("witch-support.fire-resistance-seconds", fireResistanceSeconds, 1, 300);
+            bounded("witch-support.heal-threshold-health", healThresholdHealth, 1, 40);
+            bounded("witch-support.regeneration-seconds", regenerationSeconds, 1, 300);
+        }
+    }
+
     /** Validate full reloads and Crown edits, without blocking unrelated edits on a broken section. */
     public static Optional<String> validateCandidate(ConfigurationNode candidate) {
         Object[] path = candidate.path().array();
@@ -79,10 +99,18 @@ public record ShatteredCrownConfig(String worldKey, Double maxHealth, Integer de
                 throw new SerializationException("shattered-crown.movement-attacks " + invalid.get());
             }
         }
+        if (!node.node("witch-support", "enabled").virtual()) {
+            var invalid = de.kreiscraft.core.config.ConfigValidators.booleanValue()
+                    .validate(node.node("witch-support", "enabled"));
+            if (invalid.isPresent()) {
+                throw new SerializationException("shattered-crown.witch-support.enabled " + invalid.get());
+            }
+        }
         return node.get(ShatteredCrownConfig.class);
     }
 
     public ShatteredCrownConfig {
+        witchSupport = witchSupport == null ? new WitchSupport(null, null, null, null, null, null) : witchSupport;
         openingArmorPercentage = openingArmorPercentage == null ? 35 : openingArmorPercentage;
         bounded("opening-armor-percentage", openingArmorPercentage, 0, 50);
         maxDefenders = maxDefenders == null ? 200 : maxDefenders;

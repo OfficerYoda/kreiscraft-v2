@@ -354,7 +354,7 @@ class ServerConfigGuiTest {
                 }
             }
         }
-        assertThat(names).hasSize(63).doesNotHaveDuplicates();
+        assertThat(names).hasSize(69).doesNotHaveDuplicates();
         pages.setPage(0);
         click(gui, 52);
         assertThat(pages.getPage()).isEqualTo(1);
@@ -391,6 +391,16 @@ class ServerConfigGuiTest {
                         "Schockwellenschaden (% des Bodenschlags)", "Bodenschlag-Schockwellenrückstoß",
                         "Sturzflug-Aufwärtsrückstoß", "Bodenschlag-Aufwärtsrückstoß"};
         for (String label : labels) {
+            assertThat(names).anyMatch(name -> name.startsWith(label));
+        }
+        String[] witchLabels = locale.equals("en")
+                ? new String[] {"Witch support enabled", "Witch support range (blocks)",
+                        "Witch support cooldown (seconds)", "Fire resistance duration (seconds)",
+                        "Healing below health", "Regeneration duration (seconds)"}
+                : new String[] {"Hexen-Unterstützung aktiv", "Hexen-Reichweite (Blöcke)",
+                        "Hexen-Abklingzeit (Sekunden)", "Feuerresistenz-Dauer (Sekunden)",
+                        "Heilung unter Lebenspunkten", "Regenerationsdauer (Sekunden)"};
+        for (String label : witchLabels) {
             assertThat(names).anyMatch(name -> name.startsWith(label));
         }
         pages.setPage(thresholdPage);

@@ -56,6 +56,11 @@ Wave two has **two Piglin Brutes and one each of Blaze, Breeze, Evoker, Witch an
 plus **`ceil(1.5 * p)` Guardians**, **`ceil(1.5 * p)` Vindicators** and **`ceil(0.7 * p)` Ravagers**.
 There are no Ghasts. Evokers summon their own Vexes; those inherit the Evoker's Anchor and count
 toward the living cap, but are not part of the roster.
+Witches support fellow defenders the way raid Witches support raiders. Every
+`witch-support.cooldown-seconds`, a Witch splashes the neediest fellow defender she can see within
+`witch-support.range-blocks`. A burning defender gets fire resistance first. Otherwise, one at or below
+`witch-support.heal-threshold-health` gets healing, and otherwise an injured one gets regeneration.
+A support throw replaces her next attack, players are never affected, undead are never healed, and the dragon is skipped.
 Round each species upward across the whole wave, never separately per Anchor:
 
 | Players | Ravagers | Guardians / Vindicators | Wave-two total |

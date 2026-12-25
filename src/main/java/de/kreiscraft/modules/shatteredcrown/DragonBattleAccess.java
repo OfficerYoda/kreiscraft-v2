@@ -88,4 +88,15 @@ public interface DragonBattleAccess {
     default void faceWarningToViewer(TextDisplay warning) {
         warning.setBillboard(Display.Billboard.CENTER);
     }
+
+    /** Native sight check for Witch support throws. */
+    default boolean hasLineOfSight(Mob viewer, org.bukkit.entity.Entity target) {
+        return viewer.hasLineOfSight(target);
+    }
+
+    /** Native splash potion launch; {@code setup} runs before the launch and spawn events fire. */
+    default void launchSplashPotion(Mob thrower, org.bukkit.util.Vector velocity,
+            java.util.function.Consumer<org.bukkit.entity.ThrownPotion> setup) {
+        thrower.launchProjectile(org.bukkit.entity.SplashPotion.class, velocity, setup::accept);
+    }
 }

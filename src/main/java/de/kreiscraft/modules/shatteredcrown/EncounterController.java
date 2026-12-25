@@ -91,6 +91,8 @@ public final class EncounterController implements Listener, AutoCloseable, Encou
     private List<Location> batchOccupied;
     private final java.util.Map<UUID, Anchor> combatOwners = new java.util.HashMap<>();
     private final Set<UUID> groundedArrows = new HashSet<>();
+    /** Encounter tick until which each Witch's support throw also stands in for her own attack. */
+    private final java.util.Map<UUID, Long> witchSupportUntil = new java.util.HashMap<>();
     private final java.util.Map<UUID, org.bukkit.event.entity.EntityRemoveEvent.Cause> removalCauses =
             new java.util.HashMap<>();
     private final java.util.Map<UUID, java.util.function.Consumer<Mob>> defenderInitializers =
@@ -649,6 +651,7 @@ public final class EncounterController implements Listener, AutoCloseable, Encou
         explosionBuckets = new double[(int) Math.ceil(config.explosionWindowSeconds() * 20) + 1];
         startExplosionClock();
         clockWork.repeating(Duration.ofMillis(50), Duration.ofMillis(50), this::targetSlice);
+        clockWork.repeating(Duration.ofMillis(500), Duration.ofMillis(500), this::witchSupport);
         arena = candidateArena;
         originalMaxHealth = dragon.getAttribute(Attribute.MAX_HEALTH).getBaseValue();
         dragon.getPersistentDataContainer().set(ORIGINAL_HEALTH, PersistentDataType.DOUBLE, originalMaxHealth);
@@ -722,6 +725,7 @@ public final class EncounterController implements Listener, AutoCloseable, Encou
                 waveWork.close();
             }
             defenders.clear();
+            witchSupportUntil.clear();
             unassigned.clear();
             cycleQueue.clear();
             removalCauses.clear();
@@ -2557,6 +2561,34 @@ public final class EncounterController implements Listener, AutoCloseable, Encou
         }
     }
 
+    /** Witches spend their next attack on the neediest nearby fellow defender, like native raid support. */
+    private void witchSupport() {
+        var settings = config.witchSupport();
+        if (!settings.enabled() || dragon == null || defenders.isEmpty()) {
+            return;
+        }
+        long cooldown = Math.round(settings.cooldownSeconds() * 20);
+        try {
+            for (Mob defender : List.copyOf(defenders)) {
+                if (!(defender instanceof org.bukkit.entity.Witch witch) || !witch.isValid()
+                        || witch.isDrinkingPotion() || supportCooling(witch)) {
+                    continue;
+                }
+                var choice = CrownWitches.choose(witch, defenders, settings, battles);
+                if (choice.isPresent()) {
+                    witchSupportUntil.put(witch.getUniqueId(), encounterTicks + cooldown);
+                    CrownWitches.throwAt(witch, choice.get(), settings, battles);
+                }
+            }
+        } catch (RuntimeException exception) {
+            abort(exception);
+        }
+    }
+
+    private boolean supportCooling(org.bukkit.entity.Witch witch) {
+        return witchSupportUntil.getOrDefault(witch.getUniqueId(), Long.MIN_VALUE) > encounterTicks;
+    }
+
     private void refillSoon() {
         if (!closed && dragon != null && !refillQueued) {
             refillQueued = true;
@@ -3003,6 +3035,14 @@ public final class EncounterController implements Listener, AutoCloseable, Encou
 
     @EventHandler(priority = EventPriority.HIGHEST, ignoreCancelled = true)
     public void onPotion(org.bukkit.event.entity.PotionSplashEvent event) {
+        if (CrownWitches.isSupport(event.getEntity())) {
+            // Support splashes only ever help fellow defenders.
+            event.getAffectedEntities().stream()
+                    .filter(entity -> !(entity instanceof Mob && ownsCombatant(entity)) || entity.equals(dragon)
+                            || CrownWitches.harmedBy(event.getEntity(), entity))
+                    .forEach(entity -> event.setIntensity(entity, 0));
+            return;
+        }
         if (ownsCombatant(event.getEntity())
                 || event.getEntity().getShooter() instanceof Entity source && ownsCombatant(source)) {
             event.getAffectedEntities().stream().filter(this::combatAlly)
@@ -3048,6 +3088,19 @@ public final class EncounterController implements Listener, AutoCloseable, Encou
         if (isProtectedArrival(projectile.getLocation())
                 || projectile.getShooter() instanceof Entity shooter && protectedSource(shooter)) {
             projectile.getPersistentDataContainer().set(PROTECTED_SHOT, PersistentDataType.BYTE, (byte) 1);
+        }
+    }
+
+    @EventHandler(priority = EventPriority.HIGHEST, ignoreCancelled = true)
+    public void onWitchAttack(ProjectileLaunchEvent event) {
+        // A support throw stands in for the Witch's next attack, as it does for native raid Witches.
+        if (event.getEntity() instanceof org.bukkit.entity.ThrownPotion potion && !CrownWitches.isSupport(potion)
+                && potion.getShooter() instanceof org.bukkit.entity.Witch witch && ownsCombatant(witch)
+                && supportCooling(witch)) {
+            event.setCancelled(true);
+            if (combatOwners.remove(potion.getUniqueId()) != null && waveWork != null && !waveWork.isClosed()) {
+                waveWork.forget(potion);
+            }
         }
     }
 
@@ -3385,6 +3438,7 @@ public final class EncounterController implements Listener, AutoCloseable, Encou
             absence = null;
         }
         defenders.clear();
+        witchSupportUntil.clear();
         unassigned.clear();
         cycleQueue.clear();
         removalCauses.clear();
