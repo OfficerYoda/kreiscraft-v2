@@ -124,8 +124,8 @@ class YamlConfigServiceEditTest {
         assertThat(after).contains("# Keep this header comment.");
         assertThat(after).contains("# language selection");
         assertThat(after).contains("language: de");
-        assertThat(after).contains("enabled: false");
-        assertThat(after).doesNotContain("enabled: true");
+        assertThat(after).contains("enabled: false # combat toggle");
+        assertThat(after).doesNotContain("enabled: true   # combat toggle");
     }
 
     @Test

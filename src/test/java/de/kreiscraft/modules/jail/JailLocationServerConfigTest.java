@@ -54,8 +54,8 @@ class JailLocationServerConfigTest {
     }
 
     @Test
-    void jailLocation_returnsEmpty_whenAbsentFromConfig() throws IOException {
-        Files.writeString(tmp.resolve("config.yml"), "modules:\n  jail:\n    enabled: true\n");
+    void jailLocation_returnsEmpty_whenUnsetInConfig() throws IOException {
+        Files.writeString(tmp.resolve("config.yml"), "modules:\n  jail:\n    enabled: true\n    location:\n");
         config.reload();
 
         assertThat(service.jailLocation()).isEmpty();

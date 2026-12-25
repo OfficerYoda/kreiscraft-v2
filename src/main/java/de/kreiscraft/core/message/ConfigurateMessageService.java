@@ -1,5 +1,6 @@
 package de.kreiscraft.core.message;
 
+import de.kreiscraft.core.config.BundledDefaults;
 import java.io.IOException;
 import java.io.InputStream;
 import java.nio.file.Files;
@@ -40,6 +41,7 @@ public final class ConfigurateMessageService implements MessageService {
     private static final Logger LOGGER =
             Logger.getLogger(ConfigurateMessageService.class.getName());
     private static final MiniMessage MM = MiniMessage.miniMessage();
+    private static final List<String> BUNDLED_LANGUAGES = List.of("de.yml", "en.yml");
 
     private final Path langFolder;
     private final ClassLoader jarLoader;
@@ -69,8 +71,9 @@ public final class ConfigurateMessageService implements MessageService {
         this.server = server;
         this.localeResolver = localeResolver;
         Files.createDirectories(langFolder);
-        copyIfMissing("de.yml");
-        copyIfMissing("en.yml");
+        for (String name : BUNDLED_LANGUAGES) {
+            copyIfMissing(name);
+        }
         reload();
     }
 
@@ -89,6 +92,16 @@ public final class ConfigurateMessageService implements MessageService {
 
     @Override
     public void reload() throws IOException {
+        for (String name : BUNDLED_LANGUAGES) {
+            List<String> added =
+                    BundledDefaults.addMissing(langFolder.resolve(name), jarLoader, "lang/" + name);
+            if (!added.isEmpty()) {
+                LOGGER.log(
+                        Level.INFO,
+                        "added {0} missing keys to lang/{1}: {2}",
+                        new Object[] {added.size(), name, String.join(", ", added)});
+            }
+        }
         Map<String, LangTree> loaded = new LinkedHashMap<>();
         for (Path file : listLanguageFiles()) {
             String name = file.getFileName().toString();

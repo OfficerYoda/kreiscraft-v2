@@ -69,15 +69,33 @@ class YamlConfigServiceTest {
     }
 
     @Test
-    void missingAndNullCrownSectionsCanBePublishedByReload(@TempDir Path tmp) throws IOException {
+    void nullCrownSectionCanBePublishedByReload(@TempDir Path tmp) throws IOException {
         YamlConfigService cfg = new YamlConfigService(tmp, getClass().getClassLoader(),
                 ShatteredCrownConfig::validateCandidate);
-        for (String modules : List.of("{}", "{shattered-crown: null}")) {
-            Files.writeString(tmp.resolve("config.yml"), "modules: " + modules + "\n");
-            cfg.reload();
-            assertThat(cfg.module("shattered-crown").isNull()).isTrue();
-            assertThat(ShatteredCrownConfig.load(cfg.module("shattered-crown")).maxHealth()).isEqualTo(1000);
-        }
+        Files.writeString(tmp.resolve("config.yml"), "modules: {shattered-crown: null}\n");
+        cfg.reload();
+        assertThat(cfg.module("shattered-crown").isNull()).isTrue();
+        assertThat(ShatteredCrownConfig.load(cfg.module("shattered-crown")).maxHealth()).isEqualTo(1000);
+    }
+
+    @Test
+    void reload_addsKeysTheBundledConfigHasButTheServerFileLacks(@TempDir Path tmp) throws IOException {
+        Files.writeString(tmp.resolve("config.yml"), """
+                core:
+                  language: de
+                modules:
+                  combat:
+                    enabled: false
+                """);
+        YamlConfigService cfg = new YamlConfigService(tmp, getClass().getClassLoader());
+        assertThat(cfg.root().node("core", "language").getString()).isEqualTo("de");
+        assertThat(cfg.module("combat").node("enabled").getBoolean()).isFalse();
+        assertThat(cfg.module("combat").node("tag-duration").getString()).isEqualTo("5s");
+
+        Files.writeString(tmp.resolve("config.yml"), "modules: {}\n");
+        cfg.reload();
+        assertThat(cfg.module("shattered-crown").node("max-health").getDouble()).isEqualTo(1000);
+        assertThat(Files.readString(tmp.resolve("config.yml"))).contains("max-health: 1000.0");
     }
 
     @Test
