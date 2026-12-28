@@ -478,6 +478,8 @@ shattered-crown:
   debug-started: "<prefix> <green>Started <attack> targeting <gold><player></gold>; automatic attacks paused.</green>"
   debug-started-all: "<prefix> <green>Started <attack> targeting every eligible combat player; automatic attacks paused.</green>"
   debug-wave: "<prefix> <green>Entered Anchor wave <wave> with fresh scaling; automatic attacks paused.</green>"
+  debug-players: "<prefix> <green>Wave rosters now scale for <gold><players></gold> players until this fight ends.</green>"
+  debug-players-reset: "<prefix> <green>Wave rosters scale with real player counts again.</green>"
   debug-disabled: "<prefix> <red>Shattered Crown is disabled. Enable it and restart first.</red>"
   debug-target-required: "<prefix> <red>Console requires a player: /dragondebug trigger <attack> <player></red>"
   debug-target-missing: "<prefix> <red>Player <gold><player></gold> is not online.</red>"

@@ -38,6 +38,12 @@ final class DragonDebugCommand {
                                     ctx.getSource().getSender(), encounter, messages))));
         }
         root.then(wave);
+        root.then(Commands.literal("players")
+                .then(Commands.literal("reset")
+                        .executes(ctx -> players(null, ctx.getSource().getSender(), encounter, messages)))
+                .then(Commands.argument("players", IntegerArgumentType.integer(0))
+                        .executes(ctx -> players(IntegerArgumentType.getInteger(ctx, "players"),
+                                ctx.getSource().getSender(), encounter, messages))));
         var trigger = Commands.literal("trigger");
         for (var attack : EncounterController.DebugAttack.values()) {
             trigger.then(Commands.literal(attack.name().toLowerCase(Locale.ROOT))
@@ -76,6 +82,17 @@ final class DragonDebugCommand {
             return 0;
         }
         encounter.debugWave(selected, population, sender);
+        return Command.SINGLE_SUCCESS;
+    }
+
+    private static int players(Integer population, CommandSender sender, Supplier<EncounterController> supplier,
+            MessageService messages) {
+        var encounter = supplier.get();
+        if (encounter == null) {
+            messages.send(sender, "shattered-crown.debug-disabled");
+            return 0;
+        }
+        encounter.debugPlayers(population, sender);
         return Command.SINGLE_SUCCESS;
     }
 

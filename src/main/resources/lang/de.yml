@@ -478,6 +478,8 @@ shattered-crown:
   debug-started: "<prefix> <green>Gestartet: <attack> mit Ziel <gold><player></gold>; automatische Angriffe pausiert.</green>"
   debug-started-all: "<prefix> <green>Gestartet: <attack> mit allen teilnahmeberechtigten Kampfspielern; automatische Angriffe pausiert.</green>"
   debug-wave: "<prefix> <green>Ankerwelle <wave> mit neuer Skalierung gestartet; automatische Angriffe pausiert.</green>"
+  debug-players: "<prefix> <green>Wellen skalieren bis zum Kampfende für <gold><players></gold> Spieler.</green>"
+  debug-players-reset: "<prefix> <green>Wellen skalieren wieder mit der echten Spielerzahl.</green>"
   debug-disabled: "<prefix> <red>Die zersplitterte Krone ist deaktiviert. Aktiviere sie und starte den Server neu.</red>"
   debug-target-required: "<prefix> <red>Die Konsole benötigt einen Spieler: /dragondebug trigger <attack> <player></red>"
   debug-target-missing: "<prefix> <red>Spieler <gold><player></gold> ist nicht online.</red>"

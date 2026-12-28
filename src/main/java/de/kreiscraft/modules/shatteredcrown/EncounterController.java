@@ -205,6 +205,7 @@ public final class EncounterController implements Listener, AutoCloseable, Encou
     private boolean landingNeedsRangedTurn;
     private UUID populationWorld;
     private int entryPopulation;
+    private Integer playersOverride;
     private long graceTicks;
     private Scheduler.Task entryDiscovery;
 
@@ -248,6 +249,15 @@ public final class EncounterController implements Listener, AutoCloseable, Encou
             }
         }
         return count;
+    }
+
+    /** Debug-only simulated player count for wave rosters in the current attempt; {@code null} uses real counts. */
+    public Integer playersOverride() {
+        return playersOverride;
+    }
+
+    private int rosterPopulation(int real) {
+        return playersOverride != null ? playersOverride : real;
     }
 
     public int combatPopulation() {
@@ -333,7 +343,9 @@ public final class EncounterController implements Listener, AutoCloseable, Encou
                         + "/4"
                         + ", defenders=" + defenders.size() + ", wave-population=" + wavePopulation
                         + ", mob-population=" + Math.min(wavePopulation, MAX_MOB_POPULATION)
-                        + ", roster-units=" + rosterUnits + ", unlocked=" + unlockedAttacks());
+                        + ", roster-units=" + rosterUnits
+                        + ", players-override=" + (playersOverride == null ? "none" : playersOverride)
+                        + ", unlocked=" + unlockedAttacks());
     }
 
     void debugWave(int selected, CommandSender sender) {
@@ -359,6 +371,22 @@ public final class EncounterController implements Listener, AutoCloseable, Encou
             throw new IllegalArgumentException("Wave must be 1, 2 or 3");
         }
         debugPause();
+        if (!replaceWaveWork()) {
+            return;
+        }
+        clearedWaves = selected - 1;
+        entryPopulation = server.getOnlinePlayers().size();
+        dragon.setHealth(attemptMaxHealth * (selected == 1 ? 1 : selected == 2 ? 0.65 : 0.30));
+        enterWave(selected, population != null ? population
+                : rosterPopulation(selected == 1 ? entryPopulation : scalingPopulation()));
+        if (dragon != null) {
+            messages.send(sender, "shattered-crown.debug-wave", "wave", selected);
+            debugStatus(sender);
+        }
+    }
+
+    /** Discards owned wave/extension work and pending gate acceptance; false if the attempt ended meanwhile. */
+    private boolean replaceWaveWork() {
         if (finalAcceptance != null) {
             finalAcceptance.cancel();
             finalAcceptance = null;
@@ -372,18 +400,48 @@ public final class EncounterController implements Listener, AutoCloseable, Encou
         EncounterWork replaced = work;
         work.close(); // Includes generic extension-owned entities/tasks, not just current attacks/Anchors.
         if (closed || dragon != source || work != replaced) {
-            return;
+            return false;
         }
         work = new EncounterWork(scheduler, server.getLogger());
         waveWork = null;
         combatOwners.clear();
         defenderInitializers.clear();
-        clearedWaves = selected - 1;
-        entryPopulation = server.getOnlinePlayers().size();
-        dragon.setHealth(attemptMaxHealth * (selected == 1 ? 1 : selected == 2 ? 0.65 : 0.30));
-        enterWave(selected, population != null ? population : selected == 1 ? entryPopulation : scalingPopulation());
+        return true;
+    }
+
+    /**
+     * Sizes this attempt's wave rosters as if exactly {@code population} players were present, or restores real
+     * counts for {@code null}. A shielded wave is rebuilt at once; manual/automatic mode, health and unlocks stay.
+     */
+    void debugPlayers(Integer population, CommandSender sender) {
+        if (population != null && population < 0) {
+            throw new IllegalArgumentException("Population must not be negative");
+        }
+        if (closed) {
+            messages.send(sender, "shattered-crown.debug-disabled");
+            return;
+        }
+        if (dragon == null) {
+            pulse();
+        }
+        if (dragon == null) {
+            messages.send(sender, "shattered-crown.debug-no-encounter");
+            return;
+        }
+        playersOverride = population;
+        if (shielded() && !installingWave) {
+            resetAttacks();
+            if (!replaceWaveWork()) {
+                return;
+            }
+            enterWave(waveNumber, rosterPopulation(waveNumber == 1 ? entryPopulation : scalingPopulation()));
+        }
         if (dragon != null) {
-            messages.send(sender, "shattered-crown.debug-wave", "wave", selected);
+            if (population == null) {
+                messages.send(sender, "shattered-crown.debug-players-reset");
+            } else {
+                messages.send(sender, "shattered-crown.debug-players", "players", population);
+            }
             debugStatus(sender);
         }
     }
@@ -660,7 +718,7 @@ public final class EncounterController implements Listener, AutoCloseable, Encou
         dragon.setHealth(attemptMaxHealth);
         openingGround.addAll(grounds);
         graceTicks = Math.round(config.openingGraceSeconds() * 20);
-        enterWave(1, entryPopulation);
+        enterWave(1, rosterPopulation(entryPopulation));
         if (dragon != candidate || closed) {
             return;
         }
@@ -703,7 +761,7 @@ public final class EncounterController implements Listener, AutoCloseable, Encou
         if (waveNumber >= 3 || dragon == null || shielded()) {
             return;
         }
-        enterWave(waveNumber + 1, scalingPopulation());
+        enterWave(waveNumber + 1, rosterPopulation(scalingPopulation()));
     }
 
     private void enterWave(int selected, int population) {
@@ -3474,6 +3532,7 @@ public final class EncounterController implements Listener, AutoCloseable, Encou
         attemptMaxHealth = 0;
         populationWorld = null;
         entryPopulation = 0;
+        playersOverride = null;
     }
 
     @Override

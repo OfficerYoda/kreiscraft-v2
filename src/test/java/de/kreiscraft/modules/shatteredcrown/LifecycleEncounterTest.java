@@ -1229,6 +1229,70 @@ class LifecycleEncounterTest {
         }
     }
 
+    @Test
+    void debugPlayersOverrideRebuildsShieldedWavesStaysAutomaticAndEndsWithTheFight() throws Exception {
+        var encounter = new EncounterController(server, battles, config.get(ShatteredCrownConfig.class),
+                scheduler, context.messages());
+        context.events().register(encounter);
+        try {
+            encounter.start();
+            scheduler.advance(Duration.ZERO);
+            var dispatcher =
+                    new com.mojang.brigadier.CommandDispatcher<io.papermc.paper.command.brigadier.CommandSourceStack>();
+            dispatcher.getRoot().addChild(DragonDebugCommand.build(() -> encounter, context.messages(), server));
+            var source = mock(io.papermc.paper.command.brigadier.CommandSourceStack.class);
+            org.mockito.Mockito.when(source.getSender()).thenReturn(server.getConsoleSender());
+            assertThat(defenders()).hasSize(22);
+            assertThat(status(encounter)).contains("players-override=none", "mode=automatic");
+
+            var old = defenders();
+            double health = dragon.getHealth();
+            assertThat(dispatcher.execute("dragondebug players 5", source)).isEqualTo(1);
+            assertThat(old).noneMatch(Entity::isValid);
+            assertThat(defenders()).hasSize(110);
+            assertThat(crystals()).hasSize(4);
+            assertThat(dragon.getHealth()).isEqualTo(health);
+            assertThat(encounter.wavePopulation()).isEqualTo(5);
+            assertThat(encounter.scalingPopulation()).isEqualTo(1);
+            assertThat(status(encounter)).contains("wave=1", "players-override=5", "mode=automatic", "shield=true");
+
+            clearWave();
+            acceptedDragonHit(100000);
+            assertThat(encounter.waveNumber()).isEqualTo(2);
+            assertThat(encounter.wavePopulation()).isEqualTo(5);
+            assertThat(defenders()).hasSize(55);
+            assertThat(status(encounter)).contains("mode=automatic");
+
+            clearWave();
+            assertThat(status(encounter)).contains("shield=false");
+            dispatcher.execute("dragondebug players 2", source);
+            assertThat(crystals()).isEmpty();
+            assertThat(encounter.wavePopulation()).isEqualTo(5);
+            assertThat(status(encounter)).contains("shield=false", "players-override=2");
+            acceptedDragonHit(100000);
+            assertThat(encounter.waveNumber()).isEqualTo(3);
+            assertThat(encounter.wavePopulation()).isEqualTo(2);
+            assertThat(encounter.rosterUnits()).isEqualTo(2);
+
+            dispatcher.execute("dragondebug players reset", source);
+            assertThat(encounter.playersOverride()).isNull();
+            assertThat(encounter.wavePopulation()).isEqualTo(1);
+            assertThat(status(encounter)).contains("wave=3", "players-override=none", "mode=automatic");
+
+            dispatcher.execute("dragondebug players 4", source);
+            dispatcher.execute("dragondebug wave 2 3", source);
+            assertThat(encounter.wavePopulation()).isEqualTo(3);
+            dispatcher.execute("dragondebug wave 2", source);
+            assertThat(encounter.wavePopulation()).isEqualTo(4);
+            assertThat(status(encounter)).contains("mode=manual", "players-override=4");
+            assertThatThrownBy(() -> dispatcher.execute("dragondebug players -1", source))
+                    .isInstanceOf(com.mojang.brigadier.exceptions.CommandSyntaxException.class);
+        } finally {
+            encounter.close();
+        }
+        assertThat(encounter.playersOverride()).isNull();
+    }
+
     @org.junit.jupiter.params.ParameterizedTest
     @org.junit.jupiter.params.provider.ValueSource(strings = {"-1", "twenty", "1.5", "2147483648"})
     void debugWaveRejectsInvalidPlayerArgumentsWithoutReplacingTheWave(String population) throws Exception {

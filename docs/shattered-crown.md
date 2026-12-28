@@ -215,6 +215,14 @@ use `0` for empty, exposed crystals. For twenty simulated players, waves one/two
 The override stays frozen for that wave and does not carry into later waves.
 It pauses automatic attacks; `/dragondebug resume` resumes the
 selected production shield/hunt phase. Opening Grace is not restarted or bypassed by phase jumps.
+
+`/dragondebug players <n>` sizes every wave roster for the rest of the current fight as if exactly `n`
+(non-negative) players were present, so a small group can face a full-size fight. It does not change
+manual/automatic mode, dragon health, unlocks, Opening Grace, combat eligibility or Marked Prey (which keeps
+using real players). While a shield is up the current wave is rebuilt at once (all four Anchors restored);
+during a hunt the value applies from the next wave. `/dragondebug wave <w> <p>` still wins for that wave.
+`/dragondebug players reset` restores real counts (rebuilding a shielded wave); victory, reset or abort
+clears the override. Status shows `players-override=<n|none>`.
 Status reports wave, shield, destroyed crystals out of four, defenders, raw frozen `wave-population`,
 capped `mob-population`, roster units,
 unlocks and manual/automatic mode alongside existing population/grace/attack diagnostics.
@@ -393,6 +401,7 @@ Operators (or holders of `kreiscraft.shatteredcrown.debug`) can test production 
 /dragondebug status
 /dragondebug pause
 /dragondebug wave <1|2|3> [players]
+/dragondebug players <count|reset>
 /dragondebug trigger <dive|smash|prey|bombardment|landing> [player]
 /dragondebug cancel
 /dragondebug resume
